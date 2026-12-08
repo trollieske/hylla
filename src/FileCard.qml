@@ -29,8 +29,25 @@ Item {
     width: edge
     height: edge + 52
 
-    readonly property color panel: Style.panel
     readonly property bool hasThumb: thumb !== ""
+    // A card without a picture says what kind of file it is in that kind's own
+    // color, so a shelf of spreadsheets and a shelf of PDFs don't look alike.
+    readonly property color kindColor: {
+        const name = kind.toLowerCase();
+        if (name === "pdf")
+            return theme.colors.red || Style.secondary;
+        if (["xls", "xlsx", "csv", "tsv", "ods"].indexOf(name) >= 0)
+            return theme.colors.green || Style.secondary;
+        if (["ppt", "pptx", "odp"].indexOf(name) >= 0)
+            return theme.colors.orange || Style.secondary;
+        if (["zip", "tar", "gz", "zst", "7z", "rar", "xz", "bz2", "iso"].indexOf(name) >= 0)
+            return theme.colors.magenta || Style.secondary;
+        if (["doc", "docx", "odt", "rtf", "txt", "md", "org", "tex", "json", "yaml", "yml", "toml"].indexOf(name) >= 0)
+            return theme.colors.blue || Style.secondary;
+        if (isDir)
+            return theme.accent;
+        return Style.secondary;
+    }
 
     // Dragging a card takes the file with it, into a mail, a chat or another
     // file manager. Dragging is what a press that moves does; a press that
@@ -47,7 +64,7 @@ Item {
         width: card.edge
         height: card.edge
         radius: theme.radius
-        color: card.panel
+        color: Style.panel
         border.width: card.current || card.picked ? 2 : 0
         border.color: theme.accent
 
@@ -76,7 +93,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 name: card.isDir ? "folder" : card.preview === "audio" ? "music" : card.preview === "video" ? "videos" : card.preview === "image" ? "images" : card.kind === "PDF" ? "documents" : "documents"
                 size: Math.min(44, Math.round(card.edge / 4))
-                color: Style.secondary
+                color: card.kindColor
             }
 
             Text {
@@ -85,7 +102,7 @@ Item {
                 font.pixelSize: Math.max(9, Math.round(card.edge / 18))
                 font.letterSpacing: 1
                 font.weight: Font.DemiBold
-                color: Style.secondary
+                color: card.kindColor
             }
         }
 

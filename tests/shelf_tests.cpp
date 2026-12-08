@@ -256,6 +256,77 @@ private slots:
         QCOMPARE(backend.fileCount(), 3);
     }
 
+    void trashMovesFilesOutOfTheLibrary() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        const QString doomed = makeFile(dir.path(), "doomed.txt");
+        makeFile(dir.path(), "kept.txt");
+
+        // The trash is gio's, and where it works depends on the mount. A fake
+        // one on PATH stands in for it, so the test says what the app does
+        // with the answer without moving the user's own files anywhere.
+        QTemporaryDir fake;
+        const QString trashDir = fake.path() + "/trashed";
+        QVERIFY(QDir(fake.path()).mkpath("bin"));
+        const QString gio = fake.path() + "/bin/gio";
+        QVERIFY(write(gio, "#!/bin/bash\nshift\nmkdir -p '" + trashDir.toUtf8() + "'\nfor path in \"$@\"; do mv \"$path\" '"
+                             + trashDir.toUtf8() + "/'; done\n"));
+        QFile::setPermissions(gio, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const QByteArray oldPath = qgetenv("PATH");
+        qputenv("PATH", fake.path().toUtf8() + "/bin:" + oldPath);
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()});
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        QCOMPARE(backend.fileCount(), 2);
+
+        backend.trashPaths({doomed});
+        // The move happens in gio, off the GUI thread, so the window keeps
+        // working while a big file goes.
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(doomed), 10000);
+        QVERIFY(QFileInfo::exists(trashDir + "/doomed.txt"));
+        QTRY_COMPARE_WITH_TIMEOUT(backend.fileCount(), 1, 10000);
+        QVERIFY(backend.message().contains("trash", Qt::CaseInsensitive));
+
+        qputenv("PATH", oldPath);
+    }
+
+    void quickWindowLoads() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        makeFile(dir.path(), "invoice.pdf");
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()});
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        QQmlApplicationEngine engine;
+        engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider);
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/QuickWindow.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        auto *field = item(window->contentItem(), "quickField");
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        for (const char letter : std::string("invoice"))
+            QTest::keyClick(window, letter);
+        QTRY_COMPARE(backend.fileCount(), 1);
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
     void duplicatesAreFoundByContent() {
         QTemporaryDir dir;
         makeFile(dir.path(), "one.jpg", 30000);
