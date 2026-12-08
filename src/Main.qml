@@ -63,6 +63,13 @@ ApplicationWindow {
         return paths.length > 0 ? paths : (backend.current.path ? [backend.current.path] : []);
     }
 
+    function askRename() {
+        if (backend.current.isApp === true)
+            return;
+        renameField.text = backend.current.name || "";
+        renameDialog.open();
+    }
+
     function focusSearch() {
         searchField.forceActiveFocus();
         searchField.selectAll();
@@ -719,7 +726,7 @@ ApplicationWindow {
         MenuItem { text: qsTr("Open"); onTriggered: backend.open(contextMenu.row) }
         MenuItem { text: qsTr("Quick look"); onTriggered: quickLook.open() }
         MenuItem { text: qsTr("Show in folder"); onTriggered: backend.reveal(contextMenu.row) }
-        MenuItem { text: qsTr("Rename…"); enabled: !backend.current.isApp; onTriggered: renameField.text = backend.current.name || "", renameDialog.open() }
+        MenuItem { text: qsTr("Rename…"); enabled: !backend.current.isApp; onTriggered: win.askRename() }
         MenuSeparator {}
         MenuItem { text: qsTr("Copy"); onTriggered: backend.copyPaths(win.pickedPaths()) }
         MenuItem { text: qsTr("Copy path"); onTriggered: backend.copyPath(backend.current.path || "") }
@@ -776,7 +783,7 @@ ApplicationWindow {
     Shortcut { sequence: "Delete"; enabled: !win.typing && !quickLook.opened; onActivated: backend.trashPaths(win.pickedPaths()) }
     Shortcut { sequence: "Ctrl+V"; enabled: !win.typing; onActivated: backend.pasteInto(backend.folder) }
     Shortcut { sequence: "Ctrl+Shift+N"; enabled: !win.typing; onActivated: backend.newFolder() }
-    Shortcut { sequence: "F2"; enabled: !win.typing && !backend.current.isApp; onActivated: renameField.text = backend.current.name || "", renameDialog.open() }
+    Shortcut { sequence: "F2"; enabled: !win.typing && !backend.current.isApp; onActivated: win.askRename() }
     Shortcut { sequence: "Ctrl+C"; enabled: !win.typing; onActivated: backend.copyPaths(win.pickedPaths()) }
     Shortcut { sequence: "/"; enabled: !win.typing; onActivated: win.focusSearch() }
     Shortcut { sequence: "Ctrl+F"; onActivated: win.focusSearch() }
