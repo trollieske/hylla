@@ -559,18 +559,28 @@ void Backend::goHome() {
 }
 
 void Backend::goBack() {
-    if (!m_history.isEmpty()) {
-        const QString previous = m_history.takeLast();
-        const QString here = m_folder;
-        navigate(previous);
-        m_history.removeAll(here);
-        emit viewChanged();
+    // The back arrow means one thing: whatever is one step up from here. A
+    // folder goes to the folder it was opened from, then to its parent; the
+    // cards of a clean up review go back to the cards; everything else goes
+    // home. A back arrow that does nothing is worse than no arrow at all.
+    if (m_section == QLatin1String("folder")) {
+        if (!m_history.isEmpty()) {
+            openFolder(m_history.takeLast(), false);
+            return;
+        }
+        const QString parent = QFileInfo(m_folder).absolutePath();
+        if (!m_folder.isEmpty() && parent != m_folder && QFileInfo(parent).isDir() && parent != QDir::homePath())
+            openFolder(parent, false);
+        else
+            goHome();
         return;
     }
-    if (m_view == QLatin1String("library") && m_section != QLatin1String("recents") && m_section != QLatin1String("search")
-        && !m_section.startsWith(QStringLiteral("cleanup"))) {
-        goHome();
+    if (m_section.startsWith(QStringLiteral("cleanup:"))) {
+        setSection(QStringLiteral("cleanup"));
+        return;
     }
+    if (m_view != QLatin1String("home"))
+        goHome();
 }
 
 void Backend::navigate(const QString &path) {
@@ -579,9 +589,12 @@ void Backend::navigate(const QString &path) {
         openPath(path);
         return;
     }
-    const QString clean = info.absoluteFilePath();
+    openFolder(info.absoluteFilePath(), true);
+}
+
+void Backend::openFolder(const QString &clean, bool remember) {
     m_folderEntries = readFolder(clean);
-    if (!m_folder.isEmpty() && m_folder != clean) {
+    if (remember && !m_folder.isEmpty() && m_folder != clean) {
         m_history.append(m_folder);
         if (m_history.size() > 64)
             m_history.removeFirst();

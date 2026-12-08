@@ -121,6 +121,7 @@ public:
     Q_INVOKABLE void goHome();
     Q_INVOKABLE void goBack();
     Q_INVOKABLE void navigate(const QString &path);
+    void openFolder(const QString &path, bool remember);
     Q_INVOKABLE void setQuery(const QString &query);
     Q_INVOKABLE void removeChip(int index);
     Q_INVOKABLE void clearQuery();

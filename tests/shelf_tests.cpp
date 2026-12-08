@@ -328,6 +328,57 @@ private slots:
         QCoreApplication::removeTranslator(&translator);
     }
 
+    void backTakesAWholeStepEveryTime() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        QVERIFY(QDir(dir.path()).mkpath("sub/deep"));
+        makeFile(dir.path() + "/sub/deep", "file.txt");
+        const QString installer = makeFile(dir.path(), "old.deb");
+        QFile deb(installer);
+        QVERIFY(deb.open(QIODevice::ReadWrite));
+        QVERIFY(deb.setFileTime(QDateTime::currentDateTime().addYears(-1), QFileDevice::FileModificationTime));
+        deb.close();
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        // A folder goes up through the folders it was opened from.
+        backend.navigate(dir.path() + "/sub/deep");
+        QCOMPARE(backend.section(), QString("folder"));
+        QCOMPARE(backend.folder(), dir.path() + "/sub/deep");
+        backend.goBack();
+        QCOMPARE(backend.folder(), dir.path() + "/sub");
+        backend.goBack();
+        QCOMPARE(backend.folder(), dir.path());
+
+        // A clean up card's review goes back to the cards.
+        backend.openCleanup("installers");
+        QVERIFY(backend.section().startsWith("cleanup:"));
+        backend.goBack();
+        QCOMPARE(backend.section(), QString("cleanup"));
+        QCOMPARE(backend.view(), QString("cleanup"));
+
+        // Duplicates and every section go home, so the arrow is never a dead end.
+        backend.setSection("duplicates");
+        QCOMPARE(backend.view(), QString("duplicates"));
+        backend.goBack();
+        QCOMPARE(backend.view(), QString("home"));
+
+        backend.setSection("documents");
+        QCOMPARE(backend.view(), QString("library"));
+        backend.goBack();
+        QCOMPARE(backend.view(), QString("home"));
+
+        backend.setQuery("old");
+        QCOMPARE(backend.view(), QString("library"));
+        backend.goBack();
+        QCOMPARE(backend.view(), QString("home"));
+
+        backend.setSection("cleanup");
+        backend.goBack();
+        QCOMPARE(backend.view(), QString("home"));
+    }
+
     void duplicatesAreFoundByContent() {
         QTemporaryDir dir;
         makeFile(dir.path(), "one.jpg", 30000);
