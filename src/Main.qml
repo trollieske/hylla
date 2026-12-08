@@ -461,6 +461,58 @@ ApplicationWindow {
                     anchors.fill: parent
                     spacing: 0
 
+                    // In the trash, the two things you can do are said out loud.
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: backend.inTrash ? 48 : 0
+                        visible: backend.inTrash
+                        color: Style.panel
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 24
+                            anchors.rightMargin: 20
+                            spacing: 10
+
+                            Glyph {
+                                name: "trash"
+                                size: 16
+                                color: theme.colors.red || theme.accent
+                            }
+                            Text {
+                                text: qsTr("Everything here was moved to the trash. Nothing is gone for good yet.")
+                                font.pixelSize: 11
+                                color: Style.secondary
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                            }
+                            Button {
+                                text: qsTr("Put back")
+                                font.pixelSize: 11
+                                Material.roundedScale: theme.radius
+                                focusPolicy: Qt.NoFocus
+                                enabled: backend.fileCount > 0
+                                onClicked: backend.restorePaths(win.pickedPaths())
+                            }
+                            Button {
+                                id: emptyTrashButton
+                                text: qsTr("Empty the trash")
+                                font.pixelSize: 11
+                                highlighted: true
+                                Material.roundedScale: theme.radius
+                                focusPolicy: Qt.NoFocus
+                                onClicked: backend.emptyTrash()
+                                contentItem: Text {
+                                    text: emptyTrashButton.text
+                                    font: emptyTrashButton.font
+                                    color: theme.accentForeground
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+                        }
+                    }
+
                     StackLayout {
                         id: pages
                         Layout.fillWidth: true
@@ -628,6 +680,7 @@ ApplicationWindow {
                     { keys: "Ctrl+C / Ctrl+V", action: qsTr("Copy and paste files") },
                     { keys: "Ctrl+Shift+N", action: qsTr("New folder") },
                     { keys: "F2", action: qsTr("Rename") },
+                    { keys: "Ctrl+Alt+T", action: qsTr("Open a terminal here") },
                     { keys: "/", action: qsTr("Search, as you would say it") },
                     { keys: "Ctrl+A", action: qsTr("Pick every file in the section") },
                     { keys: "G / L", action: qsTr("Grid or list") },
@@ -731,8 +784,35 @@ ApplicationWindow {
         MenuItem { text: qsTr("Copy"); onTriggered: backend.copyPaths(win.pickedPaths()) }
         MenuItem { text: qsTr("Copy path"); onTriggered: backend.copyPath(backend.current.path || "") }
         MenuItem { text: qsTr("Pin the folder"); onTriggered: backend.pinPath(backend.current.folder || "") }
+        MenuItem {
+            text: qsTr("Open in terminal")
+            onTriggered: backend.openTerminal(backend.current.folder || backend.folder)
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: qsTr("Compress to a .zip")
+            onTriggered: backend.compressPaths(win.pickedPaths())
+        }
+        MenuItem {
+            text: qsTr("Extract here")
+            visible: backend.current.preview !== undefined && ["ZIP", "TAR", "GZ", "TGZ", "XZ", "ZST", "7Z", "RAR", "BZ2", "ISO"]
+                .indexOf(backend.current.kind) >= 0
+            onTriggered: backend.extractArchive(backend.current.path || "")
+        }
+        MenuSeparator {}
         MenuItem { text: qsTr("Paste here"); onTriggered: backend.pasteInto(backend.current.folder || backend.folder) }
         MenuItem { text: qsTr("New folder here"); onTriggered: backend.newFolder() }
+        MenuSeparator {}
+        MenuItem {
+            text: qsTr("Put back")
+            visible: backend.inTrash
+            onTriggered: backend.restorePaths(win.pickedPaths())
+        }
+        MenuItem {
+            text: qsTr("Empty the trash")
+            visible: backend.inTrash
+            onTriggered: backend.emptyTrash()
+        }
         MenuSeparator {}
         MenuItem { text: qsTr("Move to the trash"); onTriggered: backend.trashPaths(win.pickedPaths()) }
     }
@@ -784,6 +864,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+V"; enabled: !win.typing; onActivated: backend.pasteInto(backend.folder) }
     Shortcut { sequence: "Ctrl+Shift+N"; enabled: !win.typing; onActivated: backend.newFolder() }
     Shortcut { sequence: "F2"; enabled: !win.typing && !backend.current.isApp; onActivated: win.askRename() }
+    Shortcut { sequence: "Ctrl+Alt+T"; enabled: !win.typing; onActivated: backend.openTerminal(backend.current.folder || backend.folder) }
     Shortcut { sequence: "Ctrl+C"; enabled: !win.typing; onActivated: backend.copyPaths(win.pickedPaths()) }
     Shortcut { sequence: "/"; enabled: !win.typing; onActivated: win.focusSearch() }
     Shortcut { sequence: "Ctrl+F"; onActivated: win.focusSearch() }

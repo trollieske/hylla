@@ -74,17 +74,34 @@ QString makeFile(const QString &directory, const QString &name, qint64 bytes = 1
 struct FakeTrash {
     QTemporaryDir dir;
     QString trashed;
+    QString calls;
     QByteArray oldPath;
 
     FakeTrash() {
         QDir(dir.path()).mkpath("bin");
         trashed = dir.path() + "/trashed";
+        calls = dir.path() + "/calls";
         const QString gio = dir.path() + "/bin/gio";
-        write(gio, "#!/bin/bash\nshift\nmkdir -p '" + trashed.toUtf8() + "'\nfor path in \"$@\"; do mv \"$path\" '"
-                       + trashed.toUtf8() + "/'; done\n");
+        write(gio, "#!/bin/bash\n"
+                   "echo \"$@\" >> '" + calls.toUtf8() + "'\n"
+                   "cmd=$1; shift\n"
+                   "if [ \"$cmd\" = trash ]; then\n"
+                   "  case \"$1\" in\n"
+                   "    --empty) exit 0 ;;\n"
+                   "    --restore) shift; for path in \"$@\"; do mv \"$path\" '" + trashed.toUtf8() + "/restored'; done; exit 0 ;;\n"
+                   "  esac\n"
+                   "fi\n"
+                   "mkdir -p '" + trashed.toUtf8() + "'\n"
+                   "for path in \"$@\"; do mv \"$path\" '" + trashed.toUtf8() + "/'; done\n");
         QFile::setPermissions(gio, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         oldPath = qgetenv("PATH");
         qputenv("PATH", dir.path().toUtf8() + "/bin:" + oldPath);
+    }
+    QStringList called() const {
+        QFile file(calls);
+        if (!file.open(QIODevice::ReadOnly))
+            return {};
+        return QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts);
     }
     ~FakeTrash() { qputenv("PATH", oldPath); }
 };
@@ -495,6 +512,100 @@ private slots:
         QVERIFY(QFileInfo::exists(dir.path() + "/final.txt"));
         QVERIFY(!backend.renamePath(dir.path() + "/final.txt", "with/slash.txt"));
         QVERIFY(QFileInfo::exists(dir.path() + "/final.txt"));
+    }
+
+    void trashIsListedWithWhereItCameFrom() {
+        QTemporaryDir root;
+        QVERIFY(QDir(root.path()).mkpath("files"));
+        QVERIFY(QDir(root.path()).mkpath("info"));
+        QVERIFY(write(root.path() + "/files/report.pdf", QByteArray(4096, 'x')));
+        QVERIFY(write(root.path() + "/info/report.pdf.trashinfo",
+                      "[Trash Info]\nPath=/home/someone/Documents/report.pdf\nDeletionDate=2026-12-01T10:00:00\n"));
+
+        const QVector<Entry> trashed = scanTrash(root.path());
+        QCOMPARE(trashed.size(), 1);
+        QCOMPARE(trashed.first().name, QString("report.pdf"));
+        QCOMPARE(trashed.first().folder, QString("/home/someone/Documents"));
+        QCOMPARE(trashed.first().trashedFrom, QString("/home/someone/Documents/report.pdf"));
+        QCOMPARE(QDateTime::fromMSecsSinceEpoch(trashed.first().modified).date(), QDate(2026, 12, 1));
+    }
+
+    void terminalOpensInTheFolderThatWasAskedFor() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        QTemporaryDir fake;
+        QVERIFY(QDir(fake.path()).mkpath("bin"));
+        QVERIFY(QDir(dir.path()).mkpath("project"));
+        const QString record = fake.path() + "/where";
+        const QString terminal = fake.path() + "/bin/xdg-terminal-exec";
+        QVERIFY(write(terminal, "#!/bin/bash\npwd > '" + record.toUtf8() + "'\n"));
+        QFile::setPermissions(terminal, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const QByteArray oldPath = qgetenv("PATH");
+        qputenv("PATH", fake.path().toUtf8() + "/bin:" + oldPath);
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        backend.openTerminal(dir.path() + "/project");
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(record), 10000);
+        QFile where(record);
+        QVERIFY(where.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(where.readAll()).trimmed(), QDir(dir.path() + "/project").absolutePath());
+
+        qputenv("PATH", oldPath);
+    }
+
+    void archivesGoBothWays() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        QVERIFY(QDir(dir.path()).mkpath("notes"));
+        makeFile(dir.path() + "/notes", "one.txt");
+        makeFile(dir.path() + "/notes", "two.txt");
+
+        QProcess zip;
+        zip.setWorkingDirectory(dir.path());
+        zip.start(QStringLiteral("zip"), {"-r", "-q", "notes.zip", "notes"});
+        QVERIFY(zip.waitForFinished(20000));
+        QCOMPARE(zip.exitCode(), 0);
+        QFile::remove(dir.path() + "/notes/one.txt");
+        QFile::remove(dir.path() + "/notes/two.txt");
+        QDir(dir.path() + "/notes").removeRecursively();
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        backend.extractArchive(dir.path() + "/notes.zip");
+        // Unpacked into a folder of the archive's own name.
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(dir.path() + "/notes/one.txt"), 30000);
+        QVERIFY(QFileInfo::exists(dir.path() + "/notes/two.txt"));
+
+        // And back into a zip, beside what it packed.
+        backend.compressPaths({dir.path() + "/notes/one.txt", dir.path() + "/notes/two.txt"});
+        // Beside what it packed, named after the folder the files are in.
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(dir.path() + "/notes/notes.zip"), 30000);
+        QProcess inside;
+        inside.start(QStringLiteral("unzip"), {"-l", dir.path() + "/notes/notes.zip"});
+        QVERIFY(inside.waitForFinished(20000));
+        const QString listed = QString::fromUtf8(inside.readAllStandardOutput());
+        QVERIFY(listed.contains("one.txt"));
+        QVERIFY(listed.contains("two.txt"));
+    }
+
+    void restoreAndEmptyGoThroughTheTrashTool() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        const QString file = makeFile(dir.path(), "coming-back.txt");
+        FakeTrash trash;
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        backend.trashPaths({file});
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(file), 10000);
+
+        backend.restorePaths({trash.trashed + "/coming-back.txt"});
+        QTRY_VERIFY_WITH_TIMEOUT(trash.called().last().startsWith("trash --restore"), 10000);
+
+        backend.emptyTrash();
+        QTRY_VERIFY_WITH_TIMEOUT(trash.called().last().startsWith("trash --empty"), 10000);
     }
 
     void zoomChangesTheCardSizeAndStopsAtTheEnds() {

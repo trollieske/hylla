@@ -74,6 +74,10 @@ class Backend : public QObject {
     Q_PROPERTY(qint64 lastFreedBytes READ lastFreedBytes NOTIFY lastFreedChanged)
     Q_PROPERTY(QString lastFreedText READ lastFreedText NOTIFY lastFreedChanged)
     Q_PROPERTY(int appCount READ appCount NOTIFY indexChanged)
+    Q_PROPERTY(int trashCount READ trashCount NOTIFY indexChanged)
+    Q_PROPERTY(bool inTrash READ inTrash NOTIFY viewChanged)
+    Q_PROPERTY(qint64 diskTotal READ diskTotal NOTIFY indexChanged)
+    Q_PROPERTY(qint64 diskFree READ diskFree NOTIFY indexChanged)
 
 public:
     // A test passes its own settings file and the folders it wants scanned, so
@@ -117,6 +121,10 @@ public:
     qint64 lastFreedBytes() const { return m_lastFreed; }
     QString lastFreedText() const;
     int appCount() const { return m_appCount; }
+    int trashCount() const { return m_trashCount; }
+    bool inTrash() const { return m_section == QLatin1String("trash"); }
+    qint64 diskTotal() const { return m_diskTotal; }
+    qint64 diskFree() const { return m_diskFree; }
     QString duplicatesTotalText() const;
     QVariantList pins() const { return m_pins; }
     QString folder() const { return m_folder; }
@@ -169,6 +177,13 @@ public:
     Q_INVOKABLE void newFolder();
     Q_INVOKABLE bool renamePath(const QString &path, const QString &newName);
     Q_INVOKABLE void pasteInto(const QString &folder);
+    // A terminal in a folder, packed archives, unpacked archives, and the
+    // trash: the things a file manager is expected to do with a right click.
+    Q_INVOKABLE void openTerminal(const QString &folder);
+    Q_INVOKABLE void compressPaths(const QStringList &paths);
+    Q_INVOKABLE void extractArchive(const QString &path);
+    Q_INVOKABLE void restorePaths(const QStringList &paths);
+    Q_INVOKABLE void emptyTrash();
     Q_INVOKABLE void chooseKeep(int group, int file);
     Q_INVOKABLE void trashGroup(int group);
     Q_INVOKABLE void openCleanup(const QString &id);
@@ -226,6 +241,9 @@ private:
     FileModel *m_model = nullptr;
     QVector<Entry> m_all;
     QVector<Entry> m_folderEntries;
+    QVector<Entry> m_trashEntries;
+    qint64 m_diskTotal = 0;
+    qint64 m_diskFree = 0;
     QString m_view = QStringLiteral("home");
     QString m_section = QStringLiteral("home");
     QString m_folder;
@@ -250,6 +268,7 @@ private:
     qint64 m_libraryBytes = 0;
     qint64 m_lastFreed = 0;
     int m_appCount = 0;
+    int m_trashCount = 0;
     QVariantList m_cleanup;
     qint64 m_reclaimable = 0;
     struct CleanupList {

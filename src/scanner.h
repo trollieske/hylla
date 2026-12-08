@@ -29,6 +29,10 @@ QString originUrl(const QString &path);
 // of the entry when it exists.
 QVector<Entry> scanApplications(const QString &language, const QStringList &directories = {});
 
+// What is in the desktop's trash, with where each file came from and when it
+// was thrown away, so it can be looked through and put back.
+QVector<Entry> scanTrash(const QString &root = {});
+
 // One folder's own contents, for browsing rather than filtering: the files and
 // the subfolders in it, no recursion.
 QVector<Entry> readFolder(const QString &path);

@@ -132,9 +132,19 @@ Rectangle {
                     onClicked: backend.copyPath(inspector.file.path || "")
                 }
                 Button {
+                    // In the trash the only move left is back out of it.
+                    visible: backend.inTrash
+                    text: qsTr("Put back")
+                    font.pixelSize: 11
+                    Material.roundedScale: theme.radius
+                    focusPolicy: Qt.NoFocus
+                    Layout.fillWidth: true
+                    onClicked: backend.restorePaths([inspector.file.path])
+                }
+                Button {
                     // An installed application is not the user's file to move:
                     // it is uninstalled, not trashed.
-                    visible: !inspector.isApp
+                    visible: !inspector.isApp && !backend.inTrash
                     text: qsTr("Trash")
                     font.pixelSize: 11
                     Material.roundedScale: theme.radius

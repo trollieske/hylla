@@ -17,6 +17,7 @@
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStorageInfo>
 #include <QTimer>
 #include <QUrl>
 #include <QtConcurrent>
@@ -276,6 +277,11 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
         if (!m_query.isEmpty())
             applyView();
     });
+    const QStorageInfo storage(QDir::homePath());
+    if (storage.isValid()) {
+        m_diskTotal = storage.bytesTotal();
+        m_diskFree = storage.bytesAvailable();
+    }
     startScan();
 }
 
@@ -438,6 +444,8 @@ QString Backend::sectionTitle(const QString &section) const {
         return tr("Installers");
     if (section == QLatin1String("storage"))
         return tr("Storage");
+    if (section == QLatin1String("trash"))
+        return tr("Trash");
     if (section == QLatin1String("duplicates"))
         return tr("Duplicates");
     if (section == QLatin1String("cleanup"))
@@ -458,6 +466,8 @@ void Backend::applyView() {
 
     if (m_section == QLatin1String("folder")) {
         list->setEntries(m_folderEntries);
+    } else if (m_section == QLatin1String("trash")) {
+        list->setEntries(m_trashEntries);
     } else if (m_section.startsWith(QStringLiteral("cleanup:"))) {
         // The card's own review list is already in the model.
     } else {
@@ -665,6 +675,10 @@ void Backend::refreshIndex() {
         });
     }
 
+    const QString trashFiles = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+        + QStringLiteral("/Trash/files");
+    m_trashCount = QDir(trashFiles).entryList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden).size();
+
     recomputeDuplicates();
     emit indexChanged();
 }
@@ -690,6 +704,25 @@ void Backend::setSection(const QString &section) {
         m_title = tr("Clean Up");
         m_subtitle = tr("What you can get back, and where it is");
         emit viewChanged();
+        return;
+    }
+    if (section == QLatin1String("trash")) {
+        m_view = QStringLiteral("library");
+        m_section = QStringLiteral("trash");
+        m_folder.clear();
+        m_query.clear();
+        m_trashEntries = scanTrash();
+        m_title = tr("Trash");
+        qint64 bytes = 0;
+        for (const Entry &entry : std::as_const(m_trashEntries))
+            bytes += entry.size;
+        m_subtitle = tr("%n files", "", int(m_trashEntries.size())) + QStringLiteral(" · ") + humanSize(bytes)
+            + QStringLiteral(" · ") + tr("put back what you still want");
+        m_selected = 0;
+        m_model->setEntries(m_trashEntries);
+        m_model->setFilter(Filter{});
+        emit viewChanged();
+        select(0);
         return;
     }
     if (section == QLatin1String("storage")) {
@@ -1141,6 +1174,11 @@ void Backend::pinPath(const QString &path) {
     m_settings.setValue(QStringLiteral("pins"), m_pins);
     emit pinsChanged();
     setMessage(tr("Pinned to the sidebar"));
+    const QStorageInfo storage(QDir::homePath());
+    if (storage.isValid()) {
+        m_diskTotal = storage.bytesTotal();
+        m_diskFree = storage.bytesAvailable();
+    }
     startScan();
 }
 
@@ -1555,6 +1593,142 @@ bool Backend::renamePath(const QString &path, const QString &newName) {
     applyView();
     refreshIndex();
     return true;
+}
+
+void Backend::openTerminal(const QString &folder) {
+    const QString directory = !folder.isEmpty() ? folder
+        : (m_section == QLatin1String("folder") && !m_folder.isEmpty() ? m_folder
+                                                                      : QFileInfo(m_model->pathAt(m_selected)).absolutePath());
+    const QString place = QFileInfo(directory).isDir() ? directory : QDir::homePath();
+    // The desktop's own terminal, in the folder the pointer asked about.
+    if (!QProcess::startDetached(QStringLiteral("xdg-terminal-exec"), {}, place))
+        setMessage(tr("Couldn't open a terminal in %1").arg(place.section(QLatin1Char('/'), -1)));
+}
+
+void Backend::compressPaths(const QStringList &paths) {
+    QStringList sources;
+    for (const QString &path : paths)
+        if (QFileInfo::exists(path))
+            sources.append(path);
+    if (sources.isEmpty())
+        return;
+    const QFileInfo first(sources.first());
+    const QString parent = first.absolutePath();
+    QString name = sources.size() == 1 ? first.completeBaseName() : QFileInfo(parent).fileName();
+    if (name.isEmpty())
+        name = tr("Archive");
+    QString target = parent + QLatin1Char('/') + name + QStringLiteral(".zip");
+    for (int i = 2; QFileInfo::exists(target); ++i)
+        target = parent + QLatin1Char('/') + name + QStringLiteral(" %1.zip").arg(i);
+
+    QStringList arguments{QStringLiteral("-r"), QStringLiteral("-q"), target};
+    for (const QString &source : std::as_const(sources))
+        arguments.append(QFileInfo(source).fileName());
+
+    auto *process = new QProcess(this);
+    process->setWorkingDirectory(parent);
+    connect(process, &QProcess::finished, this, [this, process, sources](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        if (status != QProcess::NormalExit || code != 0) {
+            setMessage(tr("Couldn't pack %n files", "", int(sources.size())));
+            return;
+        }
+        setMessage(sources.size() == 1 ? tr("Packed %1").arg(QFileInfo(sources.first()).fileName())
+                                       : tr("Packed %n files", "", int(sources.size())));
+        startScan();
+    });
+    process->start(QStringLiteral("zip"), arguments);
+}
+
+void Backend::extractArchive(const QString &path) {
+    const QFileInfo archive(path);
+    if (!archive.isFile())
+        return;
+    const bool sevenZip = QStringList{"7z", "rar", "cab"}.contains(archive.suffix().toLower());
+    const QString program = sevenZip ? QStringLiteral("7z") : QStringLiteral("bsdtar");
+
+    // An archive that holds one folder unpacks beside itself, and the folder
+    // comes out of the archive; one that holds loose files gets a folder named
+    // after the archive, so the folder it came from stays tidy.
+    QString destination = archive.absolutePath() + QLatin1Char('/') + archive.completeBaseName();
+    QProcess listing;
+    listing.start(program, sevenZip ? QStringList{QStringLiteral("l"), QStringLiteral("-ba"), path}
+                                    : QStringList{QStringLiteral("-tf"), path});
+    if (listing.waitForFinished(20000) && listing.exitCode() == 0) {
+        QSet<QString> tops;
+        for (const QString &line : QString::fromUtf8(listing.readAllStandardOutput()).split(QLatin1Char('\n'))) {
+            QString entry = line.trimmed();
+            if (entry.isEmpty())
+                continue;
+            if (sevenZip) {
+                // `7z l -ba` lists "date time attr size compressed name".
+                const QStringList parts = entry.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+                if (parts.size() < 6)
+                    continue;
+                entry = parts.mid(5).join(QLatin1Char(' '));
+            }
+            entry.remove(QRegularExpression(QStringLiteral("^\\./")));
+            const QString top = entry.section(QLatin1Char('/'), 0, 0);
+            if (!top.isEmpty())
+                tops.insert(top);
+        }
+        if (tops.size() == 1)
+            destination = archive.absolutePath();
+    }
+    if (!QDir().mkpath(destination)) {
+        setMessage(tr("Couldn't make room for the archive"));
+        return;
+    }
+    const QStringList arguments = sevenZip ? QStringList{QStringLiteral("x"), QStringLiteral("-y"), path,
+                                                         QStringLiteral("-o") + destination}
+                                           : QStringList{QStringLiteral("-xf"), path, QStringLiteral("-C"), destination};
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process, destination](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        if (status != QProcess::NormalExit || code != 0) {
+            setMessage(tr("Couldn't unpack it"));
+            return;
+        }
+        setMessage(tr("Unpacked into %1").arg(destination.section(QLatin1Char('/'), -1)));
+        startScan();
+    });
+    process->start(program, arguments);
+}
+
+void Backend::restorePaths(const QStringList &paths) {
+    if (paths.isEmpty())
+        return;
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process, paths](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        if (status != QProcess::NormalExit || code != 0) {
+            setMessage(tr("Couldn't put back %n files", "", int(paths.size())));
+            return;
+        }
+        setMessage(tr("Put back %n files", "", int(paths.size())));
+        m_trashEntries = scanTrash();
+        applyView();
+        startScan();
+        if (m_section == QLatin1String("trash"))
+            setSection(QStringLiteral("trash"));
+    });
+    process->start(QStringLiteral("gio"), QStringList{QStringLiteral("trash"), QStringLiteral("--restore")} + paths);
+}
+
+void Backend::emptyTrash() {
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        if (status != QProcess::NormalExit || code != 0) {
+            setMessage(tr("Couldn't empty the trash"));
+            return;
+        }
+        setMessage(tr("The trash is empty"));
+        m_trashEntries.clear();
+        if (m_section == QLatin1String("trash"))
+            setSection(QStringLiteral("trash"));
+    });
+    process->start(QStringLiteral("gio"), {QStringLiteral("trash"), QStringLiteral("--empty")});
 }
 
 void Backend::pasteInto(const QString &folder) {

@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Material
 import QtQuick.Layouts
+
 import "style"
 
 // The library at a glance: what kind of file, where it came from, and the two
-// places that get space back. A row is one section; the section it is on is
-// tinted with the theme's selection color.
+// places that get space back. A row is one section; the one you are in is
+// tinted with the theme's selection color and marked with the accent.
 Rectangle {
     id: sidebar
 
@@ -13,7 +15,9 @@ Rectangle {
     signal chosen(string section)
 
     color: Style.sunken
-    implicitWidth: 236
+    implicitWidth: 240
+
+    readonly property int rowHeight: 31
 
     component NavRow: Item {
         id: row
@@ -21,63 +25,77 @@ Rectangle {
         required property string label
         required property string icon
         property string trailing: ""
+        property bool shown: true
 
-        width: sidebar.width - 24
-        height: 34
+        width: sidebar.width
+        height: sidebar.rowHeight
+        visible: shown
 
         readonly property bool active: sidebar.current === sectionKey
 
-        Rectangle {
+        Item {
             anchors.fill: parent
-            radius: Math.min(6, theme.radius)
-            color: row.active ? theme.colors.selection : hover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.06) : "transparent"
-            Behavior on color { ColorAnimation { duration: 90 } }
-        }
-
-        // The section you are in, marked the way the desktop marks a thing.
-        Rectangle {
-            width: 3
-            height: parent.height - 12
-            radius: 1.5
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            color: theme.accent
-            opacity: row.active ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 120 } }
-        }
-
-        Glyph {
-            id: glyph
-            name: row.icon
-            size: 16
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.left: parent.left
-            anchors.leftMargin: 10
-            color: row.active ? theme.foreground : (Style.secondary)
-        }
-
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.left: glyph.right
-            anchors.leftMargin: 10
-            anchors.right: trailingText.left
+            anchors.leftMargin: 8
             anchors.rightMargin: 8
-            text: row.label
-            elide: Text.ElideRight
-            font.pixelSize: 13
-            font.weight: row.active ? Font.DemiBold : Font.Normal
-            color: row.active ? theme.foreground : (Style.secondary)
-        }
 
-        Text {
-            id: trailingText
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: parent.right
-            anchors.rightMargin: 10
-            text: row.trailing
-            font.pixelSize: 11
-            color: Style.secondary
-            visible: text !== ""
+            Rectangle {
+                anchors.fill: parent
+                radius: Math.min(7, theme.radius)
+                color: row.active ? theme.colors.selection
+                     : hover.hovered ? Style.hover : "transparent"
+                Behavior on color { ColorAnimation { duration: 110 } }
+            }
+
+            Rectangle {
+                width: 2.5
+                height: parent.height - 12
+                radius: 1.25
+                anchors.left: parent.left
+                anchors.leftMargin: 2
+                anchors.verticalCenter: parent.verticalCenter
+                color: theme.accent
+                opacity: row.active ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 130 } }
+            }
+
+            Glyph {
+                id: glyph
+                name: row.icon
+                size: 15
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: 11
+                color: row.active ? theme.foreground : Style.secondary
+                opacity: row.active ? 1 : 0.85
+                Behavior on opacity { NumberAnimation { duration: 110 } }
+            }
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: glyph.right
+                anchors.leftMargin: 10
+                anchors.right: count.left
+                anchors.rightMargin: 8
+                text: row.label
+                elide: Text.ElideRight
+                font.pixelSize: 12
+                font.weight: row.active ? Font.DemiBold : Font.Medium
+                font.letterSpacing: 0.1
+                color: row.active ? theme.foreground : Style.secondary
+                Behavior on color { ColorAnimation { duration: 110 } }
+            }
+
+            Text {
+                id: count
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                text: row.trailing
+                font.pixelSize: 11
+                font.weight: Font.Medium
+                color: row.active ? Style.secondary : Style.muted
+                visible: text !== ""
+            }
         }
 
         HoverHandler { id: hover }
@@ -89,17 +107,22 @@ Rectangle {
         }
     }
 
-    component NavHeading: Text {
-        width: sidebar.width - 28
-        leftPadding: 12
-        topPadding: 14
-        bottomPadding: 4
-        font.pixelSize: 10
-        font.letterSpacing: 1.1
-        font.weight: Font.DemiBold
-        color: Style.secondary
-        opacity: 0.85
-        text: qsTr("LIBRARY").toUpperCase()
+    component NavHeading: Item {
+        required property string label
+        property bool shown: true
+        width: sidebar.width
+        height: shown ? 30 : 0
+        visible: shown
+
+        Text {
+            x: 20
+            y: 12
+            text: label
+            font.pixelSize: 10
+            font.weight: Font.DemiBold
+            font.letterSpacing: 1.15
+            color: Style.muted
+        }
     }
 
     ColumnLayout {
@@ -109,25 +132,24 @@ Rectangle {
         // The name, small enough to stay out of the way.
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: 58
+            Layout.preferredHeight: 56
 
             RowLayout {
                 anchors.left: parent.left
-                anchors.leftMargin: 14
+                anchors.leftMargin: 18
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
 
-                Rectangle {
-                    Layout.preferredWidth: 10
-                    Layout.preferredHeight: 10
-                    radius: 5
+                Glyph {
+                    name: "storage"
+                    size: 15
                     color: theme.accent
                 }
                 Text {
                     text: qsTr("Shelf")
-                    font.pixelSize: 14
+                    font.pixelSize: 13
                     font.weight: Font.DemiBold
-                    font.letterSpacing: 0.4
+                    font.letterSpacing: 0.7
                     color: theme.foreground
                 }
             }
@@ -146,8 +168,6 @@ Rectangle {
                 width: sidebar.width
                 spacing: 1
 
-                Item { width: 1; height: 6 }
-
                 NavRow {
                     sectionKey: "home"
                     label: qsTr("Home")
@@ -160,7 +180,7 @@ Rectangle {
                     icon: "clock"
                 }
 
-                NavHeading { text: qsTr("LIBRARY") }
+                NavHeading { label: qsTr("LIBRARY") }
 
                 Repeater {
                     model: backend.shelves
@@ -174,7 +194,7 @@ Rectangle {
                     }
                 }
 
-                NavHeading { text: qsTr("SMART") }
+                NavHeading { label: qsTr("SMART") }
 
                 NavRow {
                     sectionKey: "downloads"
@@ -195,9 +215,16 @@ Rectangle {
                     sectionKey: "storage"
                     label: qsTr("Storage")
                     icon: "storage"
+                    trailing: backend.sizeText(backend.libraryBytes)
+                }
+                NavRow {
+                    sectionKey: "trash"
+                    label: qsTr("Trash")
+                    icon: "trash"
+                    trailing: backend.trashCount > 0 ? String(backend.trashCount) : ""
                 }
 
-                NavHeading { text: qsTr("CLEAN UP") }
+                NavHeading { label: qsTr("CLEAN UP") }
 
                 NavRow {
                     sectionKey: "duplicates"
@@ -213,8 +240,8 @@ Rectangle {
                 }
 
                 NavHeading {
-                    text: qsTr("PINNED")
-                    visible: backend.pins.length > 0
+                    label: qsTr("PINNED")
+                    shown: backend.pins.length > 0
                 }
 
                 Repeater {
@@ -224,38 +251,45 @@ Rectangle {
                         id: pinRow
                         required property var modelData
                         width: sidebar.width
-                        height: 30
+                        height: sidebar.rowHeight
 
                         readonly property bool active: backend.section === "folder" && backend.folder === modelData.path
 
-                        Rectangle {
+                        Item {
                             anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            radius: Math.min(6, theme.radius)
-                            color: pinRow.active ? theme.colors.selection : pinHover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.06) : "transparent"
-                        }
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
 
-                        Glyph {
-                            id: pinGlyph
-                            name: "folder"
-                            size: 14
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.leftMargin: 22
-                            color: Style.secondary
-                        }
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Math.min(7, theme.radius)
+                                color: pinRow.active ? theme.colors.selection
+                                     : pinHover.hovered ? Style.hover : "transparent"
+                            }
 
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: pinGlyph.right
-                            anchors.leftMargin: 9
-                            anchors.right: parent.right
-                            anchors.rightMargin: 26
-                            text: modelData.name
-                            elide: Text.ElideMiddle
-                            font.pixelSize: 12
-                            color: Style.secondary
+                            Glyph {
+                                id: pinGlyph
+                                name: "folder"
+                                size: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 20
+                                color: pinRow.active ? theme.foreground : Style.secondary
+                                opacity: pinRow.active ? 1 : 0.8
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: pinGlyph.right
+                                anchors.leftMargin: 9
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                text: modelData.name
+                                elide: Text.ElideMiddle
+                                font.pixelSize: 12
+                                font.weight: pinRow.active ? Font.DemiBold : Font.Normal
+                                color: pinRow.active ? theme.foreground : Style.secondary
+                            }
                         }
 
                         HoverHandler { id: pinHover }
@@ -266,10 +300,10 @@ Rectangle {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onClicked: mouse => {
                                 if (mouse.button === Qt.RightButton) {
-                                    pinMenu.path = pinRow.modelData.path
-                                    pinMenu.popup()
+                                    pinMenu.path = pinRow.modelData.path;
+                                    pinMenu.popup();
                                 } else {
-                                    backend.navigate(pinRow.modelData.path)
+                                    backend.navigate(pinRow.modelData.path);
                                 }
                             }
                         }
@@ -277,15 +311,46 @@ Rectangle {
                         Menu {
                             id: pinMenu
                             property string path: ""
+                            Material.roundedScale: theme.radius
                             MenuItem {
                                 text: qsTr("Unpin")
                                 onTriggered: backend.unpin(pinMenu.path)
+                            }
+                            MenuItem {
+                                text: qsTr("Open in terminal")
+                                onTriggered: backend.openTerminal(pinMenu.path)
                             }
                         }
                     }
                 }
 
-                Item { width: 1; height: 16 }
+                Item { width: 1; height: 14 }
+            }
+        }
+
+        // What the whole library comes to, always in sight.
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 38
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1
+                color: Style.hairline
+            }
+
+            Text {
+                anchors.left: parent.left
+                anchors.leftMargin: 20
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("%n files", "", backend.totalFiles - backend.appCount) + " · "
+                      + backend.sizeText(backend.libraryBytes) + " · " + backend.sizeText(backend.diskFree) + " " + qsTr("free")
+                font.pixelSize: 10
+                color: Style.muted
+                elide: Text.ElideRight
+                width: parent.width - 40
             }
         }
     }
@@ -294,6 +359,6 @@ Rectangle {
         width: 1
         height: parent.height
         anchors.right: parent.right
-        color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.06)
+        color: Style.hairline
     }
 }

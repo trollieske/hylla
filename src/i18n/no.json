@@ -1,6 +1,7 @@
 {
   "%1 B": "%1 B",
   "%1 back": "%1 tilbake",
+  "%1 free of %2": "%1 ledig av %2",
   "%1 in copies": "%1 i kopier",
   "%1 in your library": "%1 i biblioteket ditt",
   "%1 of %2": "%1 av %2",
@@ -28,6 +29,7 @@
   "Added": "Lagt til",
   "App": "App",
   "Apps": "Apper",
+  "Archive": "Arkiv",
   "Archives": "Arkiver",
   "Big old videos": "Store gamle videoer",
   "Bigger or smaller cards": "Større eller mindre kort",
@@ -39,6 +41,7 @@
   "Clean Up →": "Rydd opp →",
   "Command": "Kommando",
   "Comparing what is inside each file, not only its name": "Sammenligner innholdet i hver fil, ikke bare navnet",
+  "Compress to a .zip": "Komprimer til .zip",
   "Copied %n files": {
     "one": "Kopierte %n fil",
     "other": "Kopierte %n filer"
@@ -51,16 +54,28 @@
   "Copy path": "Kopier sti",
   "Copy the file, ready to paste": "Kopier filen, klar til å limes inn",
   "Copy the full path": "Kopier hele stien",
+  "Couldn't empty the trash": "Kunne ikke tømme papirkurven",
   "Couldn't make a folder in %1": "Kunne ikke lage mappe i %1",
+  "Couldn't make room for the archive": "Kunne ikke lage plass til arkivet",
   "Couldn't move %n files to the trash": {
     "one": "Kunne ikke flytte %n fil til papirkurven",
     "other": "Kunne ikke flytte %n filer til papirkurven"
   },
+  "Couldn't open a terminal in %1": "Kunne ikke åpne terminal i %1",
+  "Couldn't pack %n files": {
+    "one": "Kunne ikke pakke %n fil",
+    "other": "Kunne ikke pakke %n filer"
+  },
   "Couldn't paste here": "Kunne ikke lime inn her",
   "Couldn't paste into %1": "Kunne ikke lime inn i %1",
   "Couldn't play that: %1": "Kunne ikke spille av: %1",
+  "Couldn't put back %n files": {
+    "one": "Kunne ikke legge tilbake %n fil",
+    "other": "Kunne ikke legge tilbake %n filer"
+  },
   "Couldn't rename it": "Kunne ikke gi nytt navn",
   "Couldn't start %1": "Kunne ikke starte %1",
+  "Couldn't unpack it": "Kunne ikke pakke den ut",
   "Date": "Dato",
   "Date, newest first": "Dato, nyeste først",
   "Date, oldest first": "Dato, eldste først",
@@ -69,8 +84,11 @@
   "Downloaded from": "Lastet ned fra",
   "Downloads": "Nedlastinger",
   "Duplicates": "Duplikater",
+  "Empty the trash": "Tøm papirkurven",
   "Everything here goes to the trash, so you can always put it back.": "Alt her går til papirkurven, så du kan alltid legge det tilbake.",
+  "Everything here was moved to the trash. Nothing is gone for good yet.": "Alt her er flyttet til papirkurven. Ingenting er borte for godt ennå.",
   "Everything is tidy": "Alt er ryddig",
+  "Extract here": "Pakk ut her",
   "File": "Fil",
   "Files of this kind appear here as soon as they arrive": "Filer av denne typen dukker opp her så snart de kommer",
   "Folder": "Mappe",
@@ -129,10 +147,17 @@
     "other": "Eldre enn %n dager"
   },
   "Open": "Åpne",
+  "Open a terminal here": "Åpne terminal her",
+  "Open in terminal": "Åpne i terminal",
   "Open it": "Åpne den",
   "Other": "Annet",
   "Over %1": "Over %1",
   "PINNED": "FESTET",
+  "Packed %1": "Pakket %1",
+  "Packed %n files": {
+    "one": "Pakket %n fil",
+    "other": "Pakket %n filer"
+  },
   "Paste here": "Lim inn her",
   "Pasted %n files": {
     "one": "Limte inn %n fil",
@@ -144,6 +169,11 @@
   "Pinned to the sidebar": "Festet i sidepanelet",
   "Play": "Spill av",
   "Playing": "Spiller",
+  "Put back": "Legg tilbake",
+  "Put back %n files": {
+    "one": "La tilbake %n fil",
+    "other": "La tilbake %n filer"
+  },
   "Quick Search": "Hurtigsøk",
   "Quick look": "Hurtigtitt",
   "Quick look at the file": "Hurtigtitt på filen",
@@ -179,6 +209,7 @@
   "That file is gone": "Den filen er borte",
   "That name can't be used": "Det navnet kan ikke brukes",
   "The same file twice, and look-alike photos": "Samme fil to ganger, og like bilder",
+  "The trash is empty": "Papirkurven er tom",
   "There is already something called %1": "Det finnes allerede noe som heter %1",
   "This month": "Denne måneden",
   "This shelf is empty": "Denne hyllen er tom",
@@ -190,6 +221,7 @@
   "Trash the rest": "Kast resten",
   "Try fewer words, or a kind of file": "Prøv færre ord, eller en type fil",
   "Under %1": "Under %1",
+  "Unpacked into %1": "Pakket ut i %1",
   "Unpin": "Fjern festing",
   "Videos": "Videoer",
   "What is big →": "Hva er stort →",
@@ -201,6 +233,8 @@
   "Your library": "Your library",
   "Your shelves": "Hyllene dine",
   "copies": "kopier",
+  "free": "ledig",
   "photos": "bilder",
+  "put back what you still want": "legg tilbake det du vil beholde",
   "↵ open · esc close": "↵ åpne · esc lukk"
 }

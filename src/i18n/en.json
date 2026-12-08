@@ -1,6 +1,7 @@
 {
   "%1 B": "%1 B",
   "%1 back": "%1 back",
+  "%1 free of %2": "%1 free of %2",
   "%1 in copies": "%1 in copies",
   "%1 in your library": "%1 in your library",
   "%1 of %2": "%1 of %2",
@@ -28,6 +29,7 @@
   "Added": "Added",
   "App": "App",
   "Apps": "Apps",
+  "Archive": "Archive",
   "Archives": "Archives",
   "Big old videos": "Big old videos",
   "Bigger or smaller cards": "Bigger or smaller cards",
@@ -39,6 +41,7 @@
   "Clean Up →": "Clean Up →",
   "Command": "Command",
   "Comparing what is inside each file, not only its name": "Comparing what is inside each file, not only its name",
+  "Compress to a .zip": "Compress to a .zip",
   "Copied %n files": {
     "one": "Copied %n file",
     "other": "Copied %n files"
@@ -51,16 +54,28 @@
   "Copy path": "Copy path",
   "Copy the file, ready to paste": "Copy the file, ready to paste",
   "Copy the full path": "Copy the full path",
+  "Couldn't empty the trash": "Couldn't empty the trash",
   "Couldn't make a folder in %1": "Couldn't make a folder in %1",
+  "Couldn't make room for the archive": "Couldn't make room for the archive",
   "Couldn't move %n files to the trash": {
     "one": "Couldn't move %n file to the trash",
     "other": "Couldn't move %n files to the trash"
   },
+  "Couldn't open a terminal in %1": "Couldn't open a terminal in %1",
+  "Couldn't pack %n files": {
+    "one": "Couldn't pack %n file",
+    "other": "Couldn't pack %n files"
+  },
   "Couldn't paste here": "Couldn't paste here",
   "Couldn't paste into %1": "Couldn't paste into %1",
   "Couldn't play that: %1": "Couldn't play that: %1",
+  "Couldn't put back %n files": {
+    "one": "Couldn't put back %n file",
+    "other": "Couldn't put back %n files"
+  },
   "Couldn't rename it": "Couldn't rename it",
   "Couldn't start %1": "Couldn't start %1",
+  "Couldn't unpack it": "Couldn't unpack it",
   "Date": "Date",
   "Date, newest first": "Date, newest first",
   "Date, oldest first": "Date, oldest first",
@@ -69,8 +84,11 @@
   "Downloaded from": "Downloaded from",
   "Downloads": "Downloads",
   "Duplicates": "Duplicates",
+  "Empty the trash": "Empty the trash",
   "Everything here goes to the trash, so you can always put it back.": "Everything here goes to the trash, so you can always put it back.",
+  "Everything here was moved to the trash. Nothing is gone for good yet.": "Everything here was moved to the trash. Nothing is gone for good yet.",
   "Everything is tidy": "Everything is tidy",
+  "Extract here": "Extract here",
   "File": "File",
   "Files of this kind appear here as soon as they arrive": "Files of this kind appear here as soon as they arrive",
   "Folder": "Folder",
@@ -129,10 +147,17 @@
     "other": "Older than %n days"
   },
   "Open": "Open",
+  "Open a terminal here": "Open a terminal here",
+  "Open in terminal": "Open in terminal",
   "Open it": "Open it",
   "Other": "Other",
   "Over %1": "Over %1",
   "PINNED": "PINNED",
+  "Packed %1": "Packed %1",
+  "Packed %n files": {
+    "one": "Packed %n file",
+    "other": "Packed %n files"
+  },
   "Paste here": "Paste here",
   "Pasted %n files": {
     "one": "Pasted %n file",
@@ -144,6 +169,11 @@
   "Pinned to the sidebar": "Pinned to the sidebar",
   "Play": "Play",
   "Playing": "Playing",
+  "Put back": "Put back",
+  "Put back %n files": {
+    "one": "Put back %n file",
+    "other": "Put back %n files"
+  },
   "Quick Search": "Quick Search",
   "Quick look": "Quick look",
   "Quick look at the file": "Quick look at the file",
@@ -179,6 +209,7 @@
   "That file is gone": "That file is gone",
   "That name can't be used": "That name can't be used",
   "The same file twice, and look-alike photos": "The same file twice, and look-alike photos",
+  "The trash is empty": "The trash is empty",
   "There is already something called %1": "There is already something called %1",
   "This month": "This month",
   "This shelf is empty": "This shelf is empty",
@@ -190,6 +221,7 @@
   "Trash the rest": "Trash the rest",
   "Try fewer words, or a kind of file": "Try fewer words, or a kind of file",
   "Under %1": "Under %1",
+  "Unpacked into %1": "Unpacked into %1",
   "Unpin": "Unpin",
   "Videos": "Videos",
   "What is big →": "What is big →",
@@ -201,6 +233,8 @@
   "Your library": "Your library",
   "Your shelves": "Your shelves",
   "copies": "copies",
+  "free": "free",
   "photos": "photos",
+  "put back what you still want": "put back what you still want",
   "↵ open · esc close": "↵ open · esc close"
 }

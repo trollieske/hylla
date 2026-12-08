@@ -2,6 +2,8 @@
 
 #include <QEvent>
 #include <QGuiApplication>
+
+#include <cstdio>
 #include <QNativeGestureEvent>
 #include <QIcon>
 #include <QKeySequence>
@@ -45,9 +47,30 @@ private:
 } // namespace
 
 int main(int argc, char *argv[]) {
+    // A terminal asking what this is needs no display, and must not need one.
+    for (int i = 1; i < argc; ++i) {
+        const QString argument = QString::fromLocal8Bit(argv[i]);
+        if (argument == QLatin1String("--version") || argument == QLatin1String("-v")) {
+            std::printf("shelf 1.0.0\n");
+            return 0;
+        }
+        if (argument == QLatin1String("--help") || argument == QLatin1String("-h")) {
+            std::printf("shelf — the files you have, on shelves you can see\n\n"
+                        "Usage: shelf [folder] [--query <words>] [--section <name>] [--quick]\n\n"
+                        "  folder            open a folder the way a file manager does\n"
+                        "  --query <words>    start on a search: shelf --query \"pdfs from last week\"\n"
+                        "  --section <name>   home, recents, images, videos, music, documents,\n"
+                        "                     archives, apps, downloads, screenshots, large,\n"
+                        "                     storage, trash, duplicates, cleanup\n"
+                        "  --quick            the small search window, over what you are doing\n"
+                        "  --version, --help  this\n");
+            return 0;
+        }
+    }
+
     QGuiApplication app(argc, argv);
     app.setApplicationName("shelf");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion(QStringLiteral("1.0.0"));
 
     // Matches the window to shelf.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -105,6 +128,11 @@ int main(int argc, char *argv[]) {
     for (int i = 0; i < arguments.size(); ++i) {
         if (arguments[i] == QLatin1String("--query") && i + 1 < arguments.size()) {
             backend.setQuery(arguments[++i]);
+            continue;
+        }
+        if (arguments[i] == QLatin1String("--section") && i + 1 < arguments.size()) {
+            const QString section = arguments[++i];
+            QTimer::singleShot(0, &backend, [&backend, section] { backend.setSection(section); });
             continue;
         }
         if (arguments[i].startsWith(QLatin1Char('-')))

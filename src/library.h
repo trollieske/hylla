@@ -40,6 +40,8 @@ struct Entry {
     // What the entry says about itself — its generic name, keywords and
     // categories — so a search for what an app is can find it.
     QString keywords;
+    // Where a file in the trash came from, so it can be put back.
+    QString trashedFrom;
     // Where a download came from, read from the file's own xdg.origin.url.
     QString source;
     // The words inside a picture, read once and kept in a cache; empty for

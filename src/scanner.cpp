@@ -265,6 +265,44 @@ QVector<Entry> scanApplications(const QString &language, const QStringList &dire
     return apps;
 }
 
+QVector<Entry> scanTrash(const QString &rootPath) {
+    const QString root = rootPath.isEmpty()
+        ? QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Trash")
+        : rootPath;
+    const QString files = root + QStringLiteral("/files");
+    const QString info = root + QStringLiteral("/info");
+    QVector<Entry> entries;
+    const QFileInfoList items =
+        QDir(files).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden, QDir::Time);
+    for (const QFileInfo &item : items) {
+        Entry entry = entryFor(item, false);
+        entry.name = item.fileName();
+        entry.folder = QString();
+        entry.trashedFrom = QString();
+        // The .trashinfo file beside it says where it lived and when it went.
+        QFile infoFile(info + QLatin1Char('/') + item.fileName() + QStringLiteral(".trashinfo"));
+        if (infoFile.open(QIODevice::ReadOnly)) {
+            for (const QByteArray &line : infoFile.readAll().split('\n')) {
+                const QString text = QString::fromUtf8(line).trimmed();
+                if (text.startsWith(QLatin1String("Path="))) {
+                    entry.trashedFrom = QUrl::fromPercentEncoding(text.mid(5).toUtf8());
+                    const int slash = entry.trashedFrom.lastIndexOf(QLatin1Char('/'));
+                    if (slash > 0) {
+                        entry.folder = entry.trashedFrom.left(slash);
+                        entry.name = entry.trashedFrom.mid(slash + 1);
+                    }
+                } else if (text.startsWith(QLatin1String("DeletionDate="))) {
+                    const QDateTime deleted = QDateTime::fromString(text.mid(13), Qt::ISODate);
+                    if (deleted.isValid())
+                        entry.modified = deleted.toMSecsSinceEpoch();
+                }
+            }
+        }
+        entries.append(entry);
+    }
+    return entries;
+}
+
 QVector<Entry> readFolder(const QString &path) {
     QVector<Entry> entries;
     const QFileInfoList items =

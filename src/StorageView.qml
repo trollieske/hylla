@@ -179,6 +179,39 @@ Item {
                 color: view.muted
             }
 
+            // The disk itself, not only the library, so the numbers have a
+            // frame: how much of the machine these files are using.
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 6
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 3
+                        color: Style.hairline
+                    }
+                    Rectangle {
+                        width: backend.diskTotal > 0 ? parent.width * (1 - backend.diskFree / backend.diskTotal) : 0
+                        height: parent.height
+                        radius: 3
+                        color: theme.accent
+                        opacity: 0.85
+                        Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("%1 free of %2").arg(backend.sizeText(backend.diskFree)).arg(backend.sizeText(backend.diskTotal))
+                    font.pixelSize: 10
+                    color: view.muted
+                    elide: Text.ElideRight
+                }
+            }
+
             ListView {
                 id: biggest
                 Layout.fillWidth: true
