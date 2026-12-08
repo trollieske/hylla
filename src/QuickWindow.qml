@@ -200,7 +200,7 @@ ApplicationWindow {
                         anchors.right: parent.right
                         anchors.rightMargin: 18
                         anchors.verticalCenter: parent.verticalCenter
-                        text: row.kind + " · " + row.sizeText
+                        text: row.sizeText === "" ? row.kind : row.kind + " · " + row.sizeText
                         font.pixelSize: 10
                         color: Style.muted
                     }

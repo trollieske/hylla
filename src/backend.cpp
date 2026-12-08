@@ -51,6 +51,9 @@ QString percentEncoded(const QString &path) {
 }
 
 QString thumbOf(const Entry &entry) {
+    if (entry.isApp)
+        return entry.iconName.isEmpty() ? QString()
+                                        : QStringLiteral("image://app/") + QString::fromLatin1(QUrl::toPercentEncoding(entry.iconName));
     switch (entry.category) {
     case Category::Images:
     case Category::Videos:
@@ -71,8 +74,9 @@ QVariantMap fileMap(const Entry &entry, bool keep = false) {
         {QStringLiteral("path"), entry.path},
         {QStringLiteral("name"), entry.name},
         {QStringLiteral("folder"), entry.folder},
-        {QStringLiteral("kind"), entry.suffix.isEmpty() ? QStringLiteral("FILE") : entry.suffix.toUpper()},
-        {QStringLiteral("sizeText"), humanSize(entry.size)},
+        {QStringLiteral("kind"), entry.isApp ? Backend::tr("App")
+                                : entry.suffix.isEmpty() ? QStringLiteral("FILE") : entry.suffix.toUpper()},
+        {QStringLiteral("sizeText"), entry.isApp ? QString() : humanSize(entry.size)},
         {QStringLiteral("dateText"), humanDate(entry.modified)},
         {QStringLiteral("thumb"), thumbOf(entry)},
         {QStringLiteral("keep"), keep},
@@ -162,9 +166,10 @@ int hamming(quint64 left, quint64 right) {
 
 } // namespace
 
-Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList &roots)
+Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList &roots, bool applications)
     : QObject(parent), m_model(new FileModel(this)),
-      m_settings(settingsFile.isEmpty() ? defaultSettingsFile() : settingsFile, QSettings::IniFormat), m_roots(roots) {
+      m_settings(settingsFile.isEmpty() ? defaultSettingsFile() : settingsFile, QSettings::IniFormat), m_roots(roots),
+      m_applications(applications) {
     m_pins = m_settings.value(QStringLiteral("pins")).toList();
     m_layout = m_settings.value(QStringLiteral("layout"), QStringLiteral("grid")).toString();
     m_cardSize = m_settings.value(QStringLiteral("cardSize"), 220).toInt();
@@ -245,11 +250,12 @@ void Backend::startScan() {
     auto entries = QSharedPointer<QVector<Entry>>::create();
     m_scanResult = entries;
     QPointer<Backend> self(this);
-    const QFuture<void> future = QtConcurrent::run([self, roots, entries] {
+    const bool withApplications = m_applications;
+    const QFuture<void> future = QtConcurrent::run([self, roots, entries, withApplications] {
         // Closing the window while the scan runs must not end the scan; the
         // app stays alive, windowless, until it is done.
         QEventLoopLocker locker;
-        const QVector<Entry> scanned = scanLibrary(roots, [self](int count) {
+        QVector<Entry> scanned = scanLibrary(roots, [self](int count) {
             if (!self)
                 return;
             QMetaObject::invokeMethod(
@@ -262,6 +268,10 @@ void Backend::startScan() {
                 },
                 Qt::QueuedConnection);
         });
+        // The applications this machine can launch are part of what it has,
+        // and they come from the same .desktop entries the launcher reads.
+        if (withApplications)
+            scanned += scanApplications(QLocale().name());
         *entries = scanned;
     });
     m_scanWatcher.setFuture(future);
@@ -380,11 +390,18 @@ void Backend::applyView() {
     }
 
     list->setFilter(filter);
-    list->setSort(m_sortKey, m_descending);
+    // Applications read best by name; everything else by when it changed,
+    // unless the user has picked a sort of their own.
+    if (m_section == QLatin1String("apps") && m_sortKey == QLatin1String("date"))
+        list->setSort(QStringLiteral("name"), false);
+    else
+        list->setSort(m_sortKey, m_descending);
 
     m_title = sectionTitle(m_section);
     if (m_view == QLatin1String("library") && m_section == QLatin1String("folder"))
         m_subtitle = m_folder;
+    else if (m_section == QLatin1String("apps"))
+        m_subtitle = tr("%n applications", "", list->count());
     else
         m_subtitle = tr("%n files", "", list->count()) + QStringLiteral(" · ") + humanSize(list->bytes());
 
@@ -421,12 +438,14 @@ void Backend::refreshIndex() {
             ++count;
             bytes += entry.size;
         }
+        // Applications are counted, not weighed: a launcher entry has no size
+        // of its own to add up.
         m_shelves.append(QVariantMap{
             {QStringLiteral("key"), categoryKey(category)},
             {QStringLiteral("label"), categoryLabel(category)},
             {QStringLiteral("count"), count},
-            {QStringLiteral("countText"), tr("%n files", "", count)},
-            {QStringLiteral("sizeText"), humanSize(bytes)},
+            {QStringLiteral("countText"), category == Category::Apps ? tr("%n apps", "", count) : tr("%n files", "", count)},
+            {QStringLiteral("sizeText"), category == Category::Apps ? QString() : humanSize(bytes)},
             {QStringLiteral("bytes"), bytes},
             {QStringLiteral("category"), int(category)},
         });
@@ -435,7 +454,7 @@ void Backend::refreshIndex() {
     QVector<Entry> recent;
     recent.reserve(m_all.size());
     for (const Entry &entry : std::as_const(m_all))
-        if (!thumbOf(entry).isEmpty())
+        if (!entry.isApp && !thumbOf(entry).isEmpty())
             recent.append(entry);
     std::sort(recent.begin(), recent.end(), [](const Entry &a, const Entry &b) { return a.added > b.added; });
     if (recent.size() > 14)
@@ -687,14 +706,25 @@ QVariantMap Backend::detailsFor(int row) const {
     if (!entry)
         return {};
     QVariantMap map = fileMap(*entry);
+    map.insert(QStringLiteral("isApp"), entry->isApp);
+    if (entry->isApp) {
+        map.insert(QStringLiteral("preview"), QStringLiteral("app"));
+        map.insert(QStringLiteral("command"), entry->command);
+        map.insert(QStringLiteral("comment"), entry->comment);
+        map.insert(QStringLiteral("sizeText"), QString());
+        map.insert(QStringLiteral("bytes"), qint64(0));
+    }
     map.insert(QStringLiteral("modifiedText"), humanDate(entry->modified));
     map.insert(QStringLiteral("addedText"), humanDate(entry->added));
-    map.insert(QStringLiteral("sizeText"), humanSize(entry->size));
-    map.insert(QStringLiteral("bytes"), entry->size);
+    if (!entry->isApp) {
+        map.insert(QStringLiteral("sizeText"), humanSize(entry->size));
+        map.insert(QStringLiteral("bytes"), entry->size);
+    }
     map.insert(QStringLiteral("source"), entry->source);
     map.insert(QStringLiteral("isDir"), entry->isDir);
     map.insert(QStringLiteral("category"), categoryKey(entry->category));
-    map.insert(QStringLiteral("preview"),
+    if (!entry->isApp)
+        map.insert(QStringLiteral("preview"),
                entry->category == Category::Images ? QStringLiteral("image")
                : entry->category == Category::Videos ? QStringLiteral("video")
                : entry->category == Category::Music ? QStringLiteral("audio")
@@ -767,7 +797,29 @@ void Backend::clearMessage() {
 }
 
 void Backend::open(int row) {
+    const Entry *entry = m_model->entryAt(row);
+    if (entry && entry->isApp) {
+        launchApp(*entry);
+        return;
+    }
     openPath(m_model->pathAt(row));
+}
+
+void Backend::launchApp(const Entry &entry) {
+    // `gio launch` is what the launcher itself does with a .desktop file: it
+    // reads it, honours its own keys, and starts what it names. An entry that
+    // wants a terminal gets one from the desktop's own terminal command.
+    const bool terminal = entry.suffix == QLatin1String("terminal");
+    const QStringList program = terminal ? QStringList{QStringLiteral("xdg-terminal-exec")}
+                                         : QStringList{QStringLiteral("gio"), QStringLiteral("launch")};
+    QStringList arguments = terminal ? QStringList{} : QStringList{entry.path};
+    if (terminal) {
+        for (const QString &token : entry.command.split(QLatin1Char(' '), Qt::SkipEmptyParts))
+            if (!token.startsWith(QLatin1Char('%')))
+                arguments.append(token);
+    }
+    if (!QProcess::startDetached(program.first(), arguments))
+        setMessage(tr("Couldn't start %1").arg(entry.name));
 }
 
 void Backend::openPath(const QString &path) {
@@ -837,9 +889,14 @@ void Backend::trashCurrent() {
 
 void Backend::trash(const QStringList &paths) {
     QStringList existing;
-    for (const QString &path : paths)
-        if (QFileInfo::exists(path))
+    for (const QString &path : paths) {
+        bool app = false;
+        for (const Entry &entry : std::as_const(m_all))
+            if (entry.path == path && entry.isApp)
+                app = true;
+        if (!app && QFileInfo::exists(path))
             existing.append(path);
+    }
     if (existing.isEmpty())
         return;
     auto *process = new QProcess(this);

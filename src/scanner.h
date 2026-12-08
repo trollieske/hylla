@@ -23,6 +23,12 @@ QStringList libraryRoots(const QStringList &pinned);
 // another name. Empty when the file didn't arrive from the web.
 QString originUrl(const QString &path);
 
+// Every application this machine can launch, from the .desktop entries the
+// desktop itself uses: the user's own, the system's, and flatpak's, one entry
+// per desktop file id, the user's own winning. `language` picks Name[xx] out
+// of the entry when it exists.
+QVector<Entry> scanApplications(const QString &language, const QStringList &directories = {});
+
 // One folder's own contents, for browsing rather than filtering: the files and
 // the subfolders in it, no recursion.
 QVector<Entry> readFolder(const QString &path);

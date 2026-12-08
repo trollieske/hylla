@@ -3,6 +3,14 @@
   "%1 in copies": "%1 i kopier",
   "%1 of %2": "%1 av %2",
   "%1 to get back": "%1 å hente tilbake",
+  "%n applications": {
+    "one": "%n application",
+    "other": "%n applications"
+  },
+  "%n apps": {
+    "one": "%n app",
+    "other": "%n apps"
+  },
   "%n files": {
     "one": "%n fil",
     "other": "%n filer"
@@ -12,6 +20,7 @@
     "other": "%n grupper"
   },
   "Added": "Lagt til",
+  "App": "App",
   "Apps": "Apper",
   "Archives": "Arkiver",
   "Big old videos": "Store gamle videoer",
@@ -20,6 +29,7 @@
   "Change what it is sorted by": "Endre sorteringen",
   "Changed": "Endret",
   "Clean Up": "Rydd opp",
+  "Command": "Kommando",
   "Comparing what is inside each file, not only its name": "Sammenligner innholdet i hver fil, ikke bare navnet",
   "Copied %n files": {
     "one": "Kopierte %n fil",
@@ -37,9 +47,11 @@
     "other": "Kunne ikke flytte %n filer til papirkurven"
   },
   "Couldn't play that: %1": "Kunne ikke spille av: %1",
+  "Couldn't start %1": "Kunne ikke starte %1",
   "Date": "Dato",
   "Date, newest first": "Dato, nyeste først",
   "Date, oldest first": "Dato, eldste først",
+  "Desktop file": "Skrivebordsfil",
   "Documents": "Dokumenter",
   "Downloaded from": "Lastet ned fra",
   "Downloads": "Nedlastinger",
@@ -148,6 +160,7 @@
   "Under %1": "Under %1",
   "Unpin": "Fjern festing",
   "Videos": "Videoer",
+  "What it is": "Hva det er",
   "What you can get back, and where it is": "Hva du kan hente tilbake, og hvor det er",
   "Worth a look": "Verdt en titt",
   "Yesterday": "I går",

@@ -158,7 +158,8 @@ Flickable {
                             color: theme.foreground
                         }
                         Text {
-                            text: shelf.modelData.countText + " · " + shelf.modelData.sizeText
+                            text: shelf.modelData.sizeText === "" ? shelf.modelData.countText
+                                                                  : shelf.modelData.countText + " · " + shelf.modelData.sizeText
                             font.pixelSize: 11
                             color: home.muted
                             elide: Text.ElideRight

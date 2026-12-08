@@ -40,6 +40,7 @@ int main(int argc, char *argv[]) {
     // The cards ask for a picture through this provider, which decodes it off
     // the GUI thread and keeps what it made.
     engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider);
+    engine.addImageProvider(QStringLiteral("app"), new AppIconProvider);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     // Strings the backend made itself (titles, chips, sizes in a status line)
     // are rebuilt when the language changes.

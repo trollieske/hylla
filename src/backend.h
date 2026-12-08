@@ -72,7 +72,8 @@ class Backend : public QObject {
 public:
     // A test passes its own settings file and the folders it wants scanned, so
     // it never reads the machine's own library.
-    explicit Backend(QObject *parent = nullptr, const QString &settingsFile = {}, const QStringList &roots = {});
+    explicit Backend(QObject *parent = nullptr, const QString &settingsFile = {}, const QStringList &roots = {},
+                     bool applications = true);
     ~Backend() override;
 
     QAbstractListModel *files() const;
@@ -187,6 +188,7 @@ signals:
 
 private:
     void applyView();
+    void launchApp(const Entry &entry);
     void indexImageTexts();
     void setEntryText(const QString &path, const QString &text);
     void refreshIndex();
@@ -243,6 +245,7 @@ private:
     QString m_message;
     QSettings m_settings;
     QStringList m_roots;
+    bool m_applications = true;
     QFutureWatcher<void> m_scanWatcher;
     QFutureWatcher<void> m_dupWatcher;
     QFutureWatcher<void> m_textWatcher;

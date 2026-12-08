@@ -2,9 +2,13 @@
 
 #include <QCache>
 #include <QCryptographicHash>
+#include <QPainter>
+#include <QTimer>
 #include <QDir>
 #include <QFileInfo>
+#include <QIcon>
 #include <QImage>
+#include <QImageReader>
 #include <QImageReader>
 #include <QMutex>
 #include <QMutexLocker>
@@ -136,15 +140,31 @@ QImage ThumbnailProvider::makeThumbnail(const QString &path, const QSize &reques
 
 namespace {
 
+class AppIconResponse : public QQuickImageResponse {
+public:
+    AppIconResponse(const QString &iconName, const QSize &size) {
+        m_image = AppIconProvider::makeIcon(iconName, size);
+        QTimer::singleShot(0, this, [this] { emit finished(); });
+    }
+
+    QQuickTextureFactory *textureFactory() const override { return QQuickTextureFactory::textureFactoryForImage(m_image); }
+
+private:
+    QImage m_image;
+};
+
 class ThumbnailResponse : public QQuickImageResponse, public QRunnable {
 public:
-    ThumbnailResponse(QString path, const QSize &size) : m_path(std::move(path)), m_size(size) { setAutoDelete(false); }
+    ThumbnailResponse(QString path, const QSize &size, bool appIcon = false)
+        : m_path(std::move(path)), m_size(size), m_appIcon(appIcon) {
+        setAutoDelete(false);
+    }
 
     QQuickTextureFactory *textureFactory() const override { return QQuickTextureFactory::textureFactoryForImage(m_image); }
 
     void run() override {
         if (!m_cancelled.load())
-            m_image = ThumbnailProvider::makeThumbnail(m_path, m_size);
+            m_image = m_appIcon ? AppIconProvider::makeIcon(m_path, m_size) : ThumbnailProvider::makeThumbnail(m_path, m_size);
         emit finished();
     }
 
@@ -153,11 +173,56 @@ public:
 private:
     QString m_path;
     QSize m_size;
+    bool m_appIcon = false;
     QImage m_image;
     std::atomic_bool m_cancelled{false};
 };
 
 } // namespace
+
+QImage AppIconProvider::makeIcon(const QString &iconName, const QSize &requestedSize) {
+    if (iconName.isEmpty())
+        return {};
+    const QString key = QStringLiteral("app:%1:%2").arg(iconName).arg(requestedSize.width());
+    {
+        QMutexLocker locker(&memoryMutex());
+        if (QImage *cached = memoryCache().object(key))
+            return *cached;
+    }
+    const int edge = qMax(32, requestedSize.isValid() ? qMax(requestedSize.width(), requestedSize.height()) : 128);
+    // A themed name first, because that is what follows the theme; an absolute
+    // path is what some entries carry instead.
+    QIcon icon = QIcon::fromTheme(iconName);
+    if (icon.isNull() && QFileInfo::exists(iconName))
+        icon = QIcon(iconName);
+    if (icon.isNull())
+        return {};
+    const int scaled = int(edge * 0.78); // a little air around it on the card
+    const QPixmap pixmap = icon.pixmap(QSize(scaled, scaled), qreal(1.0));
+    if (pixmap.isNull())
+        return {};
+    QImage image(edge, edge, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QPixmap fitted = pixmap.scaled(scaled, scaled, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    painter.drawPixmap((edge - fitted.width()) / 2, (edge - fitted.height()) / 2, fitted);
+    painter.end();
+    {
+        QMutexLocker locker(&memoryMutex());
+        memoryCache().insert(key, new QImage(image));
+    }
+    return image;
+}
+
+QQuickImageResponse *AppIconProvider::requestImageResponse(const QString &id, const QSize &requestedSize) {
+    // An icon is drawn where it is asked for, on the GUI thread: Qt's icon
+    // theme loader is not something to call from a worker, and a themed icon
+    // is a cache hit away from a repaint. The answer still arrives on the next
+    // turn of the event loop, the way an image response must.
+    return new AppIconResponse(QUrl::fromPercentEncoding(id.toUtf8()), requestedSize);
+}
 
 QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, const QSize &requestedSize) {
     // The id is the file's path, percent-encoded, so a name with a '#' or a

@@ -29,6 +29,13 @@ struct Entry {
     qint64 modified = 0;
     qint64 added = 0;
     bool isDir = false;
+    // An installed application from a .desktop entry, rather than a file the
+    // user has: it is opened, never moved, and it has an icon instead of a
+    // picture.
+    bool isApp = false;
+    QString command;
+    QString iconName;
+    QString comment;
     // Where a download came from, read from the file's own xdg.origin.url.
     QString source;
     // The words inside a picture, read once and kept in a cache; empty for
@@ -88,6 +95,7 @@ public:
         PreviewRole,
         ThumbRole,
         SourceRole,
+        IsAppRole,
         RowRole,
     };
 

@@ -1,7 +1,9 @@
 #include "scanner.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QLocale>
 #include <QSet>
 #include <QStandardPaths>
 
@@ -125,6 +127,134 @@ QVector<Entry> scanLibrary(const QStringList &roots, const std::function<void(in
     if (progress)
         progress(count);
     return entries;
+}
+
+namespace {
+
+QString unescapeDesktop(const QString &value) {
+    QString text;
+    for (int i = 0; i < value.size(); ++i) {
+        if (value[i] != QLatin1Char('\\') || i + 1 >= value.size()) {
+            text.append(value[i]);
+            continue;
+        }
+        const QChar escaped = value[++i];
+        text.append(escaped == QLatin1Char('s') ? QChar(' ')
+                    : escaped == QLatin1Char('n') ? QChar('\n')
+                    : escaped == QLatin1Char('t') ? QChar('\t')
+                    : escaped == QLatin1Char('r') ? QChar('\r')
+                                                 : escaped);
+    }
+    return text;
+}
+
+// The keys a launcher needs, read straight from the [Desktop Entry] group: a
+// .desktop file is simple enough that a full parser would be more to trust
+// than to write.
+QHash<QString, QString> readDesktopEntry(const QString &path) {
+    QHash<QString, QString> entry;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return entry;
+    bool inside = false;
+    while (!file.atEnd()) {
+        const QString line = QString::fromUtf8(file.readLine()).trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+            continue;
+        if (line.startsWith(QLatin1Char('['))) {
+            inside = line == QLatin1String("[Desktop Entry]");
+            continue;
+        }
+        if (!inside)
+            continue;
+        const qsizetype equals = line.indexOf(QLatin1Char('='));
+        if (equals <= 0)
+            continue;
+        entry.insert(line.left(equals).trimmed(), unescapeDesktop(line.mid(equals + 1).trimmed()));
+    }
+    return entry;
+}
+
+// Name[pt-BR], Name[pt], Name[no]: the first one this desktop's language names,
+// and then the plain Name.
+QString localizedName(const QHash<QString, QString> &entry, const QString &language) {
+    QStringList codes{language};
+    const QString base = language.section(QLatin1Char('-'), 0, 0);
+    if (!base.isEmpty() && base != language)
+        codes.append(base);
+    for (const QString &code : std::as_const(codes)) {
+        const QString value = entry.value(QStringLiteral("Name[") + code + QLatin1Char(']'));
+        if (!value.isEmpty())
+            return value;
+    }
+    return entry.value(QStringLiteral("Name"));
+}
+
+} // namespace
+
+QVector<Entry> scanApplications(const QString &language, const QStringList &directories) {
+    QStringList places;
+    if (directories.isEmpty()) {
+        // The user's own entries come first, and win over a system entry with
+        // the same file name.
+        for (const QString &directory : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation))
+            if (!places.contains(directory))
+                places.append(directory);
+        places.append(QStringLiteral("/var/lib/flatpak/exports/share/applications"));
+        places.append(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                      + QStringLiteral("/flatpak/exports/share/applications"));
+    } else {
+        places = directories;
+    }
+
+    QHash<QString, Entry> byId;
+    QStringList order;
+    const QString localeName = language.isEmpty() ? QLocale().name() : language;
+    for (const QString &directory : std::as_const(places)) {
+        const QFileInfoList files = QDir(directory).entryInfoList({QStringLiteral("*.desktop")}, QDir::Files);
+        for (const QFileInfo &info : files) {
+            const QString id = info.fileName();
+            if (byId.contains(id))
+                continue;
+            const QHash<QString, QString> desktop = readDesktopEntry(info.filePath());
+            if (desktop.value(QStringLiteral("Type")) != QLatin1String("Application"))
+                continue;
+            if (desktop.value(QStringLiteral("NoDisplay")) == QLatin1String("true")
+                || desktop.value(QStringLiteral("Hidden")) == QLatin1String("true"))
+                continue;
+            const QString name = localizedName(desktop, localeName);
+            if (name.isEmpty())
+                continue;
+            const QString tryExec = desktop.value(QStringLiteral("TryExec"));
+            if (!tryExec.isEmpty() && QStandardPaths::findExecutable(tryExec).isEmpty())
+                continue;
+
+            Entry entry;
+            entry.path = info.filePath();
+            entry.name = name;
+            entry.folder = directory;
+            entry.category = Category::Apps;
+            entry.isApp = true;
+            entry.command = desktop.value(QStringLiteral("Exec"));
+            entry.iconName = desktop.value(QStringLiteral("Icon"));
+            entry.comment = desktop.value(QStringLiteral("Comment"));
+            entry.modified = info.lastModified().toMSecsSinceEpoch();
+            entry.added = entry.modified;
+            if (desktop.value(QStringLiteral("Terminal")) == QLatin1String("true"))
+                entry.suffix = QStringLiteral("terminal");
+            byId.insert(id, entry);
+            order.append(id);
+        }
+    }
+
+    QVector<Entry> apps;
+    apps.reserve(order.size());
+    for (const QString &id : std::as_const(order)) {
+        const Entry entry = byId.value(id);
+        if (!entry.name.isEmpty())
+            apps.append(entry);
+    }
+    return apps;
 }
 
 QVector<Entry> readFolder(const QString &path) {

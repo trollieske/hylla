@@ -188,14 +188,18 @@ QVariant FileModel::data(const QModelIndex &index, int role) const {
     case KindRole:
         if (entry.isDir)
             return LibraryStrings::tr("Folder");
+        if (entry.isApp)
+            return LibraryStrings::tr("App");
         return entry.suffix.isEmpty() ? LibraryStrings::tr("File") : entry.suffix.toUpper();
     case SizeRole: return entry.size;
-    case SizeTextRole: return humanSize(entry.size);
+    case SizeTextRole: return entry.isApp ? QString() : humanSize(entry.size);
     case DateRole: return entry.modified;
     case DateTextRole: return humanDate(entry.modified);
     case CategoryRole: return int(entry.category);
     case IsDirRole: return entry.isDir;
     case PreviewRole: {
+        if (entry.isApp)
+            return QStringLiteral("app");
         switch (entry.category) {
         case Category::Images: return QStringLiteral("image");
         case Category::Videos: return QStringLiteral("video");
@@ -211,6 +215,8 @@ QVariant FileModel::data(const QModelIndex &index, int role) const {
         }
     }
     case ThumbRole: {
+        if (entry.isApp && !entry.iconName.isEmpty())
+            return QStringLiteral("image://app/") + QString::fromLatin1(QUrl::toPercentEncoding(entry.iconName));
         // Only what can make a picture asks for one; everything else shows its
         // suffix on a card, which is quicker and reads better than a generic icon.
         const bool wanted = entry.category == Category::Images || entry.category == Category::Videos
@@ -220,6 +226,7 @@ QVariant FileModel::data(const QModelIndex &index, int role) const {
         return QStringLiteral("image://thumb/") + QString::fromLatin1(QUrl::toPercentEncoding(entry.path));
     }
     case SourceRole: return entry.source;
+    case IsAppRole: return entry.isApp;
     case RowRole: return int(index.row()); // the row the view shows, not the entry's place in the index
     default: return {};
     }
@@ -242,6 +249,7 @@ QHash<int, QByteArray> FileModel::roleNames() const {
         {PreviewRole, "preview"},
         {ThumbRole, "thumb"},
         {SourceRole, "source"},
+        {IsAppRole, "isApp"},
         {RowRole, "entryRow"},
     };
 }

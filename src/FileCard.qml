@@ -136,7 +136,7 @@ Item {
         anchors.top: tile.bottom
         anchors.topMargin: 25
         width: card.edge
-        text: card.kind + " · " + card.sizeText
+        text: card.sizeText === "" ? card.kind : card.kind + " · " + card.sizeText
         font.pixelSize: 11
         color: Style.secondary
         elide: Text.ElideRight

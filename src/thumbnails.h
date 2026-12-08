@@ -14,3 +14,13 @@ public:
     static QString cacheDirectory();
     static QImage makeThumbnail(const QString &path, const QSize &requestedSize);
 };
+
+// An installed application's icon, from the desktop's own icon theme, on a
+// transparent square so it sits on a card the way a picture does.
+class AppIconProvider : public QQuickAsyncImageProvider {
+public:
+    AppIconProvider() = default;
+    QQuickImageResponse *requestImageResponse(const QString &id, const QSize &requestedSize) override;
+
+    static QImage makeIcon(const QString &iconName, const QSize &requestedSize);
+};

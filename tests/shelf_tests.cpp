@@ -193,7 +193,7 @@ private slots:
         makeFile(dir.path(), "notes.txt");
         QTemporaryDir settings;
 
-        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()});
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
         QCOMPARE(backend.totalFiles(), 4);
         QCOMPARE(backend.shelves().size(), 6);
@@ -233,7 +233,7 @@ private slots:
         makeFile(dir.path(), "Invoice.png");
         QTemporaryDir settings;
 
-        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()});
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
         QCOMPARE(backend.fileCount(), 3);
 
@@ -275,7 +275,7 @@ private slots:
         const QByteArray oldPath = qgetenv("PATH");
         qputenv("PATH", fake.path().toUtf8() + "/bin:" + oldPath);
 
-        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()});
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
         QCOMPARE(backend.fileCount(), 2);
 
@@ -297,11 +297,12 @@ private slots:
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
-        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()});
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
 
         QQmlApplicationEngine engine;
         engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider);
+        engine.addImageProvider(QStringLiteral("app"), new AppIconProvider);
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
@@ -334,7 +335,7 @@ private slots:
         makeFile(dir.path(), "other.txt", 1000);
         QTemporaryDir settings;
 
-        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()});
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
         backend.scanDuplicates();
         QTRY_VERIFY_WITH_TIMEOUT(!backend.duplicateBusy(), 20000);
@@ -352,11 +353,39 @@ private slots:
         QVERIFY(file.setFileTime(QDateTime::currentDateTime().addYears(-1), QFileDevice::FileModificationTime));
         QTemporaryDir settings;
 
-        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()});
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
         QVERIFY(!backend.cleanup().isEmpty());
         QCOMPARE(backend.cleanup().first().toMap().value("id").toString(), QString("installers"));
         QVERIFY(backend.reclaimable() > 0);
+    }
+
+    void applicationsComeFromDesktopEntries() {
+        QTemporaryDir dir;
+        // A .desktop file as the launcher writes it: a name, an icon, a
+        // command, and its own localized name.
+        QVERIFY(write(dir.path() + "/player.desktop",
+                      "[Desktop Entry]\nType=Application\nName=Player\nName[nb]=Spiller\n"
+                      "Comment=Play something\nExec=player %U\nIcon=media-playback-start\n"));
+        QVERIFY(write(dir.path() + "/hidden.desktop",
+                      "[Desktop Entry]\nType=Application\nName=Hidden\nExec=hidden\nNoDisplay=true\n"));
+        QVERIFY(write(dir.path() + "/link.desktop",
+                      "[Desktop Entry]\nType=Link\nName=Not an app\nURL=https://example.com\n"));
+        QVERIFY(write(dir.path() + "/missing.desktop",
+                      "[Desktop Entry]\nType=Application\nName=Not installed\nExec=nothing-here\n"
+                      "TryExec=nothing-here-at-all\n"));
+
+        const QVector<Entry> apps = scanApplications("nb", {dir.path()});
+        QCOMPARE(apps.size(), 1);
+        QCOMPARE(apps.first().name, QString("Spiller"));
+        QCOMPARE(apps.first().command, QString("player %U"));
+        QCOMPARE(apps.first().iconName, QString("media-playback-start"));
+        QVERIFY(apps.first().isApp);
+        QCOMPARE(apps.first().category, Category::Apps);
+
+        const QVector<Entry> english = scanApplications("en", {dir.path()});
+        QCOMPARE(english.size(), 1);
+        QCOMPARE(english.first().name, QString("Player"));
     }
 
     void thumbnailsComeFromTheFile() {
@@ -377,6 +406,14 @@ private slots:
         // Something that isn't a picture is not a picture.
         const QString textPath = makeFile(dir.path(), "notes.txt");
         QVERIFY(ThumbnailProvider::makeThumbnail(textPath, QSize(320, 320)).isNull());
+    }
+
+    void applicationIconsComeFromTheTheme() {
+        // "folder" is in every icon theme, so this works with no icons of ours.
+        const QImage icon = AppIconProvider::makeIcon(QStringLiteral("folder"), QSize(64, 64));
+        QVERIFY(!icon.isNull());
+        QCOMPARE(icon.size(), QSize(64, 64));
+        QVERIFY(AppIconProvider::makeIcon(QStringLiteral("not-an-icon-at-all"), QSize(64, 64)).isNull());
     }
 
     void themeFallsBack() {
@@ -576,11 +613,12 @@ private slots:
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
-        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()});
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
 
         QQmlApplicationEngine engine;
         engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider);
+        engine.addImageProvider(QStringLiteral("app"), new AppIconProvider);
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)

@@ -18,6 +18,7 @@ Rectangle {
     readonly property string preview: file.preview !== undefined ? String(file.preview) : "none"
     readonly property string thumb: file.thumb !== undefined ? String(file.thumb) : ""
     readonly property bool hasThumb: thumb !== ""
+    readonly property bool isApp: file.isApp === true
 
     Rectangle {
         width: 1
@@ -58,7 +59,7 @@ Rectangle {
                 Glyph {
                     anchors.centerIn: parent
                     visible: !big.visible
-                    name: inspector.preview === "audio" ? "music" : inspector.preview === "video" ? "videos" : inspector.preview === "image" ? "images" : "documents"
+                    name: inspector.preview === "app" ? "apps" : inspector.preview === "audio" ? "music" : inspector.preview === "video" ? "videos" : inspector.preview === "image" ? "images" : "documents"
                     size: 46
                     color: inspector.muted
                     opacity: 0.8
@@ -108,6 +109,7 @@ Rectangle {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
+                visible: !inspector.isApp
 
                 Button {
                     text: qsTr("Copy")
@@ -130,6 +132,9 @@ Rectangle {
                     onClicked: backend.copyPath(inspector.file.path || "")
                 }
                 Button {
+                    // An installed application is not the user's file to move:
+                    // it is uninstalled, not trashed.
+                    visible: !inspector.isApp
                     text: qsTr("Trash")
                     font.pixelSize: 11
                     Material.roundedScale: theme.radius
@@ -147,6 +152,14 @@ Rectangle {
                 Repeater {
                     model: {
                         var rows = [];
+                        if (inspector.isApp) {
+                            if (inspector.file.comment)
+                                rows.push([qsTr("What it is"), inspector.file.comment]);
+                            if (inspector.file.command)
+                                rows.push([qsTr("Command"), inspector.file.command]);
+                            rows.push([qsTr("Desktop file"), inspector.file.path || ""]);
+                            return rows;
+                        }
                         if (inspector.file.dimensions)
                             rows.push([qsTr("Size in pixels"), inspector.file.dimensions]);
                         if (inspector.file.duration)

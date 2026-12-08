@@ -18,6 +18,7 @@ Item {
     required property string folderName
     required property string preview
     required property bool isDir
+    required property bool isApp
 
     property real edge: 36
     property bool current: false
@@ -100,7 +101,7 @@ Item {
             elide: Text.ElideMiddle
             font.pixelSize: 11
             color: Style.secondary
-            visible: row.width > 560
+            visible: row.width > 560 && !row.isApp
         }
 
         Text {
@@ -115,6 +116,7 @@ Item {
             Layout.preferredWidth: 76
             horizontalAlignment: Text.AlignRight
             text: row.sizeText
+            visible: row.sizeText !== ""
             font.pixelSize: 11
             color: Style.secondary
         }
@@ -125,7 +127,7 @@ Item {
             text: row.dateText
             font.pixelSize: 11
             color: Style.secondary
-            visible: row.width > 640
+            visible: row.width > 640 && !row.isApp
         }
     }
 

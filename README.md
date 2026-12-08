@@ -13,6 +13,12 @@ Shelf is another way to look at them.
 
 - **A shelf for every kind of file.** Images, Videos, Music, Documents,
   Archives and Apps, each with how many and how much space.
+- **Apps are the applications this machine can launch**, read from the same
+  `.desktop` entries the launcher uses (your own, the system's and flatpak's),
+  with their own icons. Opening one starts it; it is never moved to the trash,
+  because it isn't the user's file.
+
+![Installed applications on the Apps shelf, with the icons their own entries carry](docs/apps.png)
 - **Search the way you would say it.** `pdfs from last week over 5 mb`,
   `screenshots from i går`, `store videoer`, `from github`. Shelf reads type,
   age, size and where a download came from, shows what it understood as chips,
@@ -95,7 +101,12 @@ hl.window_rule({ match = { class = "^(shelf)$", title = "^(Quick Search)$" }, fl
 
 ## Where the library comes from
 
-The XDG folders — `Downloads`, `Documents`, `Pictures`, `Videos`, `Music`,
+Applications come from `$XDG_DATA_DIRS/applications` (your own entries first),
+plus flatpak's exported entries; an entry with `NoDisplay=true`, one whose
+`Type` isn't `Application`, and one whose `TryExec` isn't installed are left
+out.
+
+Files come from the XDG folders — `Downloads`, `Documents`, `Pictures`, `Videos`, `Music`,
 `Desktop` — and any folder you pin from the sidebar. A folder that is pointed at
 your home directory is skipped, so pointing Desktop at `~` does not mean
 indexing all of it. Folders that belong to a program (`.cache`, `node_modules`,

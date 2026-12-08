@@ -3,6 +3,14 @@
   "%1 in copies": "%1 in copies",
   "%1 of %2": "%1 of %2",
   "%1 to get back": "%1 to get back",
+  "%n applications": {
+    "one": "%n application",
+    "other": "%n applications"
+  },
+  "%n apps": {
+    "one": "%n app",
+    "other": "%n apps"
+  },
   "%n files": {
     "one": "%n file",
     "other": "%n files"
@@ -12,6 +20,7 @@
     "other": "%n groups"
   },
   "Added": "Added",
+  "App": "App",
   "Apps": "Apps",
   "Archives": "Archives",
   "Big old videos": "Big old videos",
@@ -20,6 +29,7 @@
   "Change what it is sorted by": "Change what it is sorted by",
   "Changed": "Changed",
   "Clean Up": "Clean Up",
+  "Command": "Command",
   "Comparing what is inside each file, not only its name": "Comparing what is inside each file, not only its name",
   "Copied %n files": {
     "one": "Copied %n file",
@@ -37,9 +47,11 @@
     "other": "Couldn't move %n files to the trash"
   },
   "Couldn't play that: %1": "Couldn't play that: %1",
+  "Couldn't start %1": "Couldn't start %1",
   "Date": "Date",
   "Date, newest first": "Date, newest first",
   "Date, oldest first": "Date, oldest first",
+  "Desktop file": "Desktop file",
   "Documents": "Documents",
   "Downloaded from": "Downloaded from",
   "Downloads": "Downloads",
@@ -148,6 +160,7 @@
   "Under %1": "Under %1",
   "Unpin": "Unpin",
   "Videos": "Videos",
+  "What it is": "What it is",
   "What you can get back, and where it is": "What you can get back, and where it is",
   "Worth a look": "Worth a look",
   "Yesterday": "Yesterday",
