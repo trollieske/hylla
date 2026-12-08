@@ -473,6 +473,30 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(backend.lastFreedBytes() > 0, 10000);
     }
 
+    void renamingKeepsTheLibraryInStep() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        const QString original = makeFile(dir.path(), "draft.txt");
+        makeFile(dir.path(), "taken.txt");
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        backend.select(0);
+        QCOMPARE(backend.fileCount(), 2);
+
+        QVERIFY(backend.renamePath(original, "final.txt"));
+        QVERIFY(QFileInfo::exists(dir.path() + "/final.txt"));
+        QVERIFY(!QFileInfo::exists(original));
+        QCOMPARE(backend.fileCount(), 2);
+        QCOMPARE(backend.current().value("name").toString(), QString("final.txt"));
+
+        // A name that is taken is refused, and nothing moves.
+        QVERIFY(!backend.renamePath(dir.path() + "/final.txt", "taken.txt"));
+        QVERIFY(QFileInfo::exists(dir.path() + "/final.txt"));
+        QVERIFY(!backend.renamePath(dir.path() + "/final.txt", "with/slash.txt"));
+        QVERIFY(QFileInfo::exists(dir.path() + "/final.txt"));
+    }
+
     void zoomChangesTheCardSizeAndStopsAtTheEnds() {
         QTemporaryDir dir;
         QTemporaryDir settings;

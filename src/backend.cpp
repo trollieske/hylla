@@ -1519,6 +1519,44 @@ void Backend::newFolder() {
         openFolder(base, false);
 }
 
+bool Backend::renamePath(const QString &path, const QString &newName) {
+    const QFileInfo info(path);
+    const QString name = newName.trimmed();
+    if (!info.exists() || name.isEmpty() || name.contains(QLatin1Char('/'))) {
+        setMessage(tr("That name can't be used"));
+        return false;
+    }
+    if (name == info.fileName())
+        return true;
+    const QString target = info.absolutePath() + QLatin1Char('/') + name;
+    if (QFileInfo::exists(target)) {
+        setMessage(tr("There is already something called %1").arg(name));
+        return false;
+    }
+    if (!QFile::rename(path, target)) {
+        setMessage(tr("Couldn't rename it"));
+        return false;
+    }
+
+    // The index holds the old name until it is patched, and a filter that
+    // matched the old name would hide the renamed file until the next scan.
+    for (Entry &entry : m_all) {
+        if (entry.path != path)
+            continue;
+        entry.path = target;
+        entry.name = name;
+        entry.suffix = QFileInfo(target).suffix().toLower();
+        entry.category = categoryForSuffix(entry.suffix);
+        entry.modified = QFileInfo(target).lastModified().toMSecsSinceEpoch();
+        break;
+    }
+    setMessage(tr("Renamed to %1").arg(name));
+    m_model->setEntries(m_all);
+    applyView();
+    refreshIndex();
+    return true;
+}
+
 void Backend::pasteInto(const QString &folder) {
     // The clipboard is the desktop's, so what was copied in another file
     // manager can be pasted here, and the other way round.

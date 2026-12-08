@@ -107,6 +107,7 @@ hl.window_rule({ match = { class = "^(shelf)$", title = "^(Quick Search)$" }, fl
 | `T` | Storage |
 | `Ctrl+C` / `Ctrl+V` | Copy files, and paste them into a folder |
 | `Ctrl+Shift+N` | New folder |
+| `F2` | Rename |
 | `Backspace` | Back |
 | `?` | Every shortcut |
 | `Q` | Quit |

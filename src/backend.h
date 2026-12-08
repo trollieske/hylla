@@ -167,6 +167,7 @@ public:
     Q_INVOKABLE QVariantList treemap(qreal width, qreal height) const;
     Q_INVOKABLE void zoomBy(qreal factor);
     Q_INVOKABLE void newFolder();
+    Q_INVOKABLE bool renamePath(const QString &path, const QString &newName);
     Q_INVOKABLE void pasteInto(const QString &folder);
     Q_INVOKABLE void chooseKeep(int group, int file);
     Q_INVOKABLE void trashGroup(int group);

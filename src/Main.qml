@@ -620,6 +620,7 @@ ApplicationWindow {
                     { keys: "Delete", action: qsTr("Move it to the trash") },
                     { keys: "Ctrl+C / Ctrl+V", action: qsTr("Copy and paste files") },
                     { keys: "Ctrl+Shift+N", action: qsTr("New folder") },
+                    { keys: "F2", action: qsTr("Rename") },
                     { keys: "/", action: qsTr("Search, as you would say it") },
                     { keys: "Ctrl+A", action: qsTr("Pick every file in the section") },
                     { keys: "G / L", action: qsTr("Grid or list") },
@@ -679,6 +680,37 @@ ApplicationWindow {
         }
     }
 
+    // Renaming asks for a name in a small dialog: one field, Enter, done.
+    Dialog {
+        id: renameDialog
+        objectName: "renameDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Rename")
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.width: 1
+            border.color: Style.hairline
+            radius: theme.radius
+        }
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onOpened: {
+            renameField.forceActiveFocus();
+            renameField.selectAll();
+        }
+        onAccepted: backend.renamePath(backend.current.path || "", renameField.text)
+
+        TextField {
+            id: renameField
+            objectName: "renameField"
+            implicitWidth: 320
+            placeholderText: qsTr("Name")
+            onAccepted: renameDialog.accept()
+        }
+    }
+
     Menu {
         id: contextMenu
         property int row: -1
@@ -687,6 +719,7 @@ ApplicationWindow {
         MenuItem { text: qsTr("Open"); onTriggered: backend.open(contextMenu.row) }
         MenuItem { text: qsTr("Quick look"); onTriggered: quickLook.open() }
         MenuItem { text: qsTr("Show in folder"); onTriggered: backend.reveal(contextMenu.row) }
+        MenuItem { text: qsTr("Rename…"); enabled: !backend.current.isApp; onTriggered: renameField.text = backend.current.name || "", renameDialog.open() }
         MenuSeparator {}
         MenuItem { text: qsTr("Copy"); onTriggered: backend.copyPaths(win.pickedPaths()) }
         MenuItem { text: qsTr("Copy path"); onTriggered: backend.copyPath(backend.current.path || "") }
@@ -743,6 +776,7 @@ ApplicationWindow {
     Shortcut { sequence: "Delete"; enabled: !win.typing && !quickLook.opened; onActivated: backend.trashPaths(win.pickedPaths()) }
     Shortcut { sequence: "Ctrl+V"; enabled: !win.typing; onActivated: backend.pasteInto(backend.folder) }
     Shortcut { sequence: "Ctrl+Shift+N"; enabled: !win.typing; onActivated: backend.newFolder() }
+    Shortcut { sequence: "F2"; enabled: !win.typing && !backend.current.isApp; onActivated: renameField.text = backend.current.name || "", renameDialog.open() }
     Shortcut { sequence: "Ctrl+C"; enabled: !win.typing; onActivated: backend.copyPaths(win.pickedPaths()) }
     Shortcut { sequence: "/"; enabled: !win.typing; onActivated: win.focusSearch() }
     Shortcut { sequence: "Ctrl+F"; onActivated: win.focusSearch() }

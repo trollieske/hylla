@@ -34,6 +34,18 @@ Rectangle {
             Behavior on color { ColorAnimation { duration: 90 } }
         }
 
+        // The section you are in, marked the way the desktop marks a thing.
+        Rectangle {
+            width: 3
+            height: parent.height - 12
+            radius: 1.5
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            color: theme.accent
+            opacity: row.active ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120 } }
+        }
+
         Glyph {
             id: glyph
             name: row.icon
