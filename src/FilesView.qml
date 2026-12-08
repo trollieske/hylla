@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import "."
+import "style"
 
 // Everything in the section, as big cards or as lines. One property decides
 // which, so the two never disagree, and the current row is the backend's, so

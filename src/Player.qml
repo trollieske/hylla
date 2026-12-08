@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtMultimedia
-import "."
+import "style"
 
 // The song playing, in the bottom of the window: play, pause, skip. The player
 // is made the first time a song is asked for and then kept, so an app that

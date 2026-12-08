@@ -13,8 +13,8 @@
         <file alias="QuickLook.qml">QuickLook.qml</file>
         <file alias="Player.qml">Player.qml</file>
         <file alias="Glyph.qml">Glyph.qml</file>
-        <file alias="Style.qml">Style.qml</file>
-        <file alias="qmldir">qmldir</file>
+        <file alias="style/Style.qml">style/Style.qml</file>
+        <file alias="style/qmldir">style/qmldir</file>
         <file alias="icons.js">icons.js</file>
         <file alias="shelf.svg">../share/shelf.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>

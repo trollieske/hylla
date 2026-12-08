@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import "."
+import "style"
 
 // Copies, and photographs that look like the same photograph. One of each
 // group is kept; the rest go to the trash together.

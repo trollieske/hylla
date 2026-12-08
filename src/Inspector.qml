@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import "."
+import "style"
 
 // The file in front of you: a bigger look at it, what it is, where it came
 // from and what it weighs.

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import "."
+import "style"
 
 // The room the files live in: what there is, what it weighs, what came in
 // last, and the two places that give space back. Everything here is a door

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import "."
+import "style"
 
 // The window: a sidebar, the section in the middle, the file you are on at the
 // right. Everything the keyboard can do is in one place here, so a key never

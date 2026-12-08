@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "."
+import "style"
 
 // The library at a glance: what kind of file, where it came from, and the two
 // places that get space back. A row is one section; the section it is on is

@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtMultimedia
-import "."
+import "style"
 
 // A bigger look at one file without leaving the window: a picture as big as
 // the screen allows, a video that plays here, the beginning of a text, and the

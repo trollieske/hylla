@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import "."
+import "style"
 
 // The review behind each card: what the card would take, listed and weighed,
 // with the one button that moves it to the trash. Nothing is deleted outright,

@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-import "."
+import "style"
 
 // The small window that drops in over whatever you are doing: type what you
 // remember, step through what matches, and open it without leaving the app you

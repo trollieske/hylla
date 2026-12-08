@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "."
+import "style"
 
 // One file as a line: a small picture, the name, where it is, what kind it is,
 // how big it is and when it changed. The columns line up down the whole list.

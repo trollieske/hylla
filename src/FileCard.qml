@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import "."
+import "style"
 
 // One file on a shelf: a picture when there is one, and the kind of file on a
 // colored card when there isn't. The name goes over two lines, the way a real
