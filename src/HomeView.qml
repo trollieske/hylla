@@ -35,51 +35,62 @@ Flickable {
                 GradientStop { position: 1; color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.04) }
             }
 
-            Column {
-                anchors.left: parent.left
+            RowLayout {
+                anchors.fill: parent
                 anchors.leftMargin: 24
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
-
-                Text {
-                    text: !backend.duplicatesScanned ? qsTr("See what you can get back")
-                          : backend.reclaimable > 0 ? qsTr("Free up %1").arg(backend.reclaimableText)
-                          : qsTr("Nothing to clear out")
-                    font.pixelSize: 26
-                    font.weight: Font.DemiBold
-                    color: theme.foreground
-                }
-                Text {
-                    width: Math.min(460, home.width - 380)
-                    text: !backend.duplicatesScanned
-                          ? qsTr("Copies of the same file, installers you already ran, screenshots you forgot. Look, then decide what goes.")
-                          : backend.reclaimable > 0
-                            ? qsTr("Everything here goes to the trash, so you can always put it back.")
-                            : qsTr("Duplicates and Clean Up found nothing worth your time. Your shelves are tidy.")
-                    wrapMode: Text.Wrap
-                    font.pixelSize: 12
-                    color: home.muted
-                }
-            }
-
-            Row {
-                anchors.right: parent.right
                 anchors.rightMargin: 24
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 10
+                spacing: 20
 
-                Button {
-                    text: backend.duplicatesScanned ? qsTr("Duplicates") : qsTr("Look for copies")
-                    highlighted: true
-                    Material.roundedScale: theme.radius
-                    focusPolicy: Qt.NoFocus
-                    onClicked: backend.setSection("duplicates")
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 6
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: !backend.duplicatesScanned ? qsTr("See what you can get back")
+                              : backend.reclaimable > 0 ? qsTr("Free up %1").arg(backend.reclaimableText)
+                              : qsTr("Nothing to clear out")
+                        font.pixelSize: home.width < 780 ? 21 : 26
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: 460
+                        text: !backend.duplicatesScanned
+                              ? qsTr("Copies of the same file, installers you already ran, screenshots you forgot. Look, then decide what goes.")
+                              : backend.reclaimable > 0
+                                ? qsTr("Everything here goes to the trash, so you can always put it back.")
+                                : qsTr("Duplicates and Clean Up found nothing worth your time. Your shelves are tidy.")
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                        font.pixelSize: 12
+                        color: home.muted
+                    }
                 }
-                Button {
-                    text: qsTr("Clean Up")
-                    Material.roundedScale: theme.radius
-                    focusPolicy: Qt.NoFocus
-                    onClicked: backend.setSection("cleanup")
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 10
+
+                    Button {
+                        text: backend.duplicatesScanned ? qsTr("Duplicates") : qsTr("Look for copies")
+                        highlighted: true
+                        font.pixelSize: home.width < 780 ? 11 : 13
+                        Material.roundedScale: theme.radius
+                        focusPolicy: Qt.NoFocus
+                        onClicked: backend.setSection("duplicates")
+                    }
+                    Button {
+                        text: qsTr("Clean Up")
+                        font.pixelSize: home.width < 780 ? 11 : 13
+                        Material.roundedScale: theme.radius
+                        focusPolicy: Qt.NoFocus
+                        onClicked: backend.setSection("cleanup")
+                    }
                 }
             }
         }

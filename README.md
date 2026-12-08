@@ -58,13 +58,12 @@ shelf ~/Downloads          # open a folder, the way a file manager does
 shelf --quick              # the small search window, over whatever you are doing
 ```
 
-For the small window, one line in `~/.config/hypr/bindings.conf` and one in
-`~/.config/hypr/windows.conf`:
+For the small window, one line in `~/.config/hypr/bindings.lua` and one window
+rule in `~/.config/hypr/hyprland.lua`:
 
-```ini
-bind = SUPER, slash, exec, shelf --quick
-windowrule = float, class:^(shelf)$, title:^(Quick Search)$
-windowrule = center, class:^(shelf)$, title:^(Quick Search)$
+```lua
+o.bind("SUPER + SLASH", "Quick search", "shelf --quick")
+hl.window_rule({ match = { class = "^(shelf)$", title = "^(Quick Search)$" }, float = true, center = true })
 ```
 
 ![Every kind of file on its own shelf](docs/images.png)

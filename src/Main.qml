@@ -120,8 +120,12 @@ ApplicationWindow {
             }
 
             ColumnLayout {
+                id: heading
                 spacing: 1
-                Layout.preferredWidth: Math.min(420, win.width * 0.32)
+                // The heading takes the room its own text needs, but gives way
+                // in a narrow window to the search and the buttons.
+                Layout.preferredWidth: Math.min(Math.max(heading.implicitWidth, 120), win.width * 0.34)
+                Layout.maximumWidth: 460
 
                 Text {
                     Layout.fillWidth: true
@@ -146,7 +150,7 @@ ApplicationWindow {
             // The search: one field, and what it understood underneath.
             Rectangle {
                 id: searchBox
-                Layout.preferredWidth: Math.max(240, Math.min(380, win.width * 0.3))
+                Layout.preferredWidth: Math.max(150, Math.min(380, win.width * 0.28))
                 Layout.preferredHeight: 34
                 radius: Math.min(8, theme.radius)
                 color: searchField.activeFocus ? theme.colors.selection
@@ -283,7 +287,7 @@ ApplicationWindow {
             Rectangle {
                 id: sortButton
                 Layout.preferredHeight: 34
-                Layout.preferredWidth: sortLabel.implicitWidth + 44
+                Layout.preferredWidth: win.width < 1100 ? 34 : sortLabel.implicitWidth + 44
                 radius: Math.min(8, theme.radius)
                 color: hoverSort.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.09)
                                          : (Style.panel)
@@ -300,6 +304,7 @@ ApplicationWindow {
                     Text {
                         id: sortLabel
                         anchors.verticalCenter: parent.verticalCenter
+                        visible: win.width >= 1100
                         text: backend.sortLabel
                         font.pixelSize: 11
                         color: theme.foreground
