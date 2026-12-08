@@ -17,7 +17,7 @@
         <file alias="style/Style.qml">style/Style.qml</file>
         <file alias="style/qmldir">style/qmldir</file>
         <file alias="icons.js">icons.js</file>
-        <file alias="shelf.svg">../share/shelf.svg</file>
+        <file alias="hylla.svg">../share/hylla.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/no.json">i18n/no.json</file>
     </qresource>

@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=Shelf
+Name=Hylla
 GenericName=File Manager
 Comment=See everything you have, find it by saying what it is, and clear out what you don't need
-Keywords=files;folder;find;search;duplicates;cleanup;shelf;
-Exec=shelf %f
-Icon=shelf
+Keywords=files;folder;find;search;duplicates;cleanup;shelf;hylla;
+Exec=hylla %f
+Icon=hylla
 Terminal=false
 Categories=System;FileTools;FileManager;
 MimeType=inode/directory;
-StartupWMClass=shelf
+StartupWMClass=hylla

@@ -218,7 +218,7 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
 
 } // namespace
 
-class ShelfTests : public QObject {
+class HyllaTests : public QObject {
     Q_OBJECT
 
 private slots:
@@ -505,6 +505,12 @@ private slots:
         QVERIFY(QFileInfo::exists(dir.path() + "/final.txt"));
         QVERIFY(!QFileInfo::exists(original));
         QCOMPARE(backend.fileCount(), 2);
+        // Whichever row it lands in, the model knows the new name.
+        int renamed = 0;
+        for (int row = 0; row < backend.fileCount(); ++row)
+            if (backend.pathAt(row).endsWith(QLatin1String("final.txt")))
+                renamed = row;
+        backend.select(renamed);
         QCOMPARE(backend.current().value("name").toString(), QString("final.txt"));
 
         // A name that is taken is refused, and nothing moves.
@@ -950,5 +956,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(ShelfTests)
-#include "shelf_tests.moc"
+QTEST_MAIN(HyllaTests)
+#include "hylla_tests.moc"

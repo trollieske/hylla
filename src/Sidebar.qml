@@ -146,7 +146,7 @@ Rectangle {
                     color: theme.accent
                 }
                 Text {
-                    text: qsTr("Shelf")
+                    text: qsTr("Hylla")
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.7

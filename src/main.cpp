@@ -1,4 +1,4 @@
-// shelf — find, see and clear out the files you lost track of.
+// hylla — find, see and clear out the files you lost track of.
 
 #include <QEvent>
 #include <QGuiApplication>
@@ -51,14 +51,14 @@ int main(int argc, char *argv[]) {
     for (int i = 1; i < argc; ++i) {
         const QString argument = QString::fromLocal8Bit(argv[i]);
         if (argument == QLatin1String("--version") || argument == QLatin1String("-v")) {
-            std::printf("shelf 1.0.0\n");
+            std::printf("hylla 1.0.0\n");
             return 0;
         }
         if (argument == QLatin1String("--help") || argument == QLatin1String("-h")) {
-            std::printf("shelf — the files you have, on shelves you can see\n\n"
-                        "Usage: shelf [folder] [--query <words>] [--section <name>] [--quick]\n\n"
+            std::printf("hylla — the files you have, on shelves you can see\n\n"
+                        "Usage: hylla [folder] [--query <words>] [--section <name>] [--quick]\n\n"
                         "  folder            open a folder the way a file manager does\n"
-                        "  --query <words>    start on a search: shelf --query \"pdfs from last week\"\n"
+                        "  --query <words>    start on a search: hylla --query \"pdfs from last week\"\n"
                         "  --section <name>   home, recents, images, videos, music, documents,\n"
                         "                     archives, apps, downloads, screenshots, large,\n"
                         "                     storage, trash, duplicates, cleanup\n"
@@ -69,14 +69,14 @@ int main(int argc, char *argv[]) {
     }
 
     QGuiApplication app(argc, argv);
-    app.setApplicationName("shelf");
+    app.setApplicationName("hylla");
     app.setApplicationVersion(QStringLiteral("1.0.0"));
 
-    // Matches the window to shelf.desktop, so the compositor (Wayland app_id)
+    // Matches the window to hylla.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
     // a run from build/, and needs qt6-svg's icon engine.
-    app.setDesktopFileName("shelf");
-    app.setWindowIcon(QIcon::fromTheme("shelf", QIcon(":/shelf.svg")));
+    app.setDesktopFileName("hylla");
+    app.setWindowIcon(QIcon::fromTheme("hylla", QIcon(":/hylla.svg")));
 
     QQuickStyle::setStyle("Material");
 
@@ -100,7 +100,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
-    // `shelf --quick` is the small window that drops in over what you are
+    // `hylla --quick` is the small window that drops in over what you are
     // doing: one field, the matches, gone again.
     const QStringList arguments = app.arguments().mid(1);
     const bool quickSearch = arguments.contains(QStringLiteral("--quick"));
@@ -122,8 +122,8 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // `shelf ~/Downloads` opens that folder, the way a file manager called
-    // from a terminal is expected to, and `shelf --query "pdf over 5 mb"`
+    // `hylla ~/Downloads` opens that folder, the way a file manager called
+    // from a terminal is expected to, and `hylla --query "pdf over 5 mb"`
     // starts on a search.
     for (int i = 0; i < arguments.size(); ++i) {
         if (arguments[i] == QLatin1String("--query") && i + 1 < arguments.size()) {

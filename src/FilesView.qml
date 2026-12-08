@@ -25,12 +25,14 @@ Item {
         // and everything after a filter slides into place. Off for very large
         // folders, where the animation would cost more than it gives.
         add: Transition {
-            enabled: backend.fileCount < 400
+            // Not while a search is narrowing the list: a reset mid-animation
+            // is what makes a delegate lose its index.
+            enabled: backend.query === "" && backend.fileCount < 400
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 170; easing.type: Easing.OutCubic }
             NumberAnimation { property: "y"; from: 12; duration: 200; easing.type: Easing.OutCubic }
         }
         displaced: Transition {
-            enabled: backend.fileCount < 400
+            enabled: backend.query === "" && backend.fileCount < 400
             NumberAnimation { properties: "x,y"; duration: 170; easing.type: Easing.OutCubic }
         }
         flickDeceleration: 1500
@@ -87,6 +89,7 @@ Item {
 
         // The keyboard moves the grid natively; the backend follows it.
         onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex !== backend.selectedIndex) backend.select(currentIndex)
+        onCountChanged: if (currentIndex >= count) currentIndex = Math.max(0, count - 1)
 
         Connections {
             target: backend
@@ -103,7 +106,9 @@ Item {
         anchors.topMargin: 30
         visible: backend.layout === "list"
         add: Transition {
-            enabled: backend.fileCount < 400
+            // Not while a search is narrowing the list: a reset mid-animation
+            // is what makes a delegate lose its index.
+            enabled: backend.query === "" && backend.fileCount < 400
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 150 }
         }
         displaced: Transition {
@@ -135,6 +140,7 @@ Item {
         }
 
         onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex !== backend.selectedIndex) backend.select(currentIndex)
+        onCountChanged: if (currentIndex >= count) currentIndex = Math.max(0, count - 1)
 
         Connections {
             target: backend

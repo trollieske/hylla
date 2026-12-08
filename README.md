@@ -1,20 +1,20 @@
-# Shelf
+# Hylla
 
 **Your files, on shelves you can see.**
 
-Shelf is a file manager for Omarchy that starts from what you *have* rather
+Hylla is a file manager for Omarchy that starts from what you *have* rather
 than where you put it. One shelf per kind of file, a search that understands
 plain English, a mosaic of the disk that makes the big files impossible to
 miss, and a clean up that only ever moves things to the trash.
 
-![Shelf at home: what you can get back, one stacked bar for the whole library, and a shelf for every kind of file](docs/home.png)
+![Hylla at home: what you can get back, one stacked bar for the whole library, and a shelf for every kind of file](docs/home.png)
 
 ## Why another file manager
 
 Folders answer "where did I put it". Most of the time you don't remember — you
 remember *what* it was: a PDF from last week, the screenshot with the Wi-Fi
 password in it, the .dmg you already installed, the file that is eating 30 GB.
-Shelf is built around those questions, and stays out of the way of the files
+Hylla is built around those questions, and stays out of the way of the files
 themselves: nothing is moved, renamed or uploaded unless you say so.
 
 It follows the desktop: the theme's whole palette (light or dark), Hyprland's
@@ -30,7 +30,7 @@ uses, and the same trash.
   it. The file that is eating your disk is impossible to miss.
 - **Search the way you would say it.** `pdfs from last week over 5 mb`,
   `screenshots from i går`, `store videoer`, `writing apps`, `from github`.
-  Shelf reads type, age, size, where a download came from and what word means
+  Hylla reads type, age, size, where a download came from and what word means
   what, shows what it understood as chips, and lets you take a chip back out.
 - **The words inside a picture.** Screenshots and photos are read on this
   machine with tesseract, so searching for a word you saw once in an image
@@ -47,13 +47,13 @@ uses, and the same trash.
 - **A real file manager.** Grid or list, click-to-sort columns, breadcrumbs,
   multi-select, rename, new folder, copy and paste, compress and extract,
   open a terminal here, quick look, an inspector and a music player.
-- **A small window over everything else.** `shelf --quick` is one field, the
+- **A small window over everything else.** `hylla --quick` is one field, the
   matches, and gone.
 
 ![Storage as a mosaic: every file's area is its size, in its kind's color](docs/storage.png)
 
 Nothing is ever deleted outright: everything goes to the trash, and the trash
-can be looked through and put back from inside Shelf. Nothing leaves the
+can be looked through and put back from inside Hylla. Nothing leaves the
 machine: no account, no uploads, no network at all.
 
 ## Shortcuts
@@ -93,7 +93,7 @@ move to the trash.
 
 ## Search
 
-| You type | Shelf reads |
+| You type | Hylla reads |
 | --- | --- |
 | `pdfs from last week over 5 mb` | PDFs, this week, over 5 MB |
 | `screenshots over 2 mb` | Screenshots, over 2 MB |
@@ -114,21 +114,21 @@ matched come first.
 The same search works from the command line, for an agent or a keybinding:
 
 ```bash
-shelf --query "pdfs from last week over 5 mb"
-shelf ~/Downloads          # open a folder, the way a file manager does
-shelf --section storage    # or any section: trash, duplicates, cleanup, apps…
-shelf --quick              # the small search window, over whatever you are doing
+hylla --query "pdfs from last week over 5 mb"
+hylla ~/Downloads          # open a folder, the way a file manager does
+hylla --section storage    # or any section: trash, duplicates, cleanup, apps…
+hylla --quick              # the small search window, over whatever you are doing
 ```
 
 For the small window, one line in `~/.config/hypr/bindings.lua` and one window
 rule in `~/.config/hypr/hyprland.lua`:
 
 ```lua
-o.bind("SUPER + SLASH", "Quick search", "shelf --quick")
-hl.window_rule({ match = { class = "^(shelf)$", title = "^(Quick Search)$" }, float = true, center = true })
+o.bind("SUPER + SLASH", "Quick search", "hylla --quick")
+hl.window_rule({ match = { class = "^(hylla)$", title = "^(Quick Search)$" }, float = true, center = true })
 ```
 
-![Shelf's small search window, over whatever you are doing](docs/quick.png)
+![Hylla's small search window, over whatever you are doing](docs/quick.png)
 
 ## Where the library comes from
 
@@ -150,21 +150,21 @@ Drop a file on the sidebar to pin its folder; right-click a pin to remove it.
 On Omarchy, once the package is in `omarchy-pkgs`:
 
 ```bash
-omarchy-pkg-add shelf
+omarchy-pkg-add hylla
 ```
 
 Or from source, which needs nothing that a stock Omarchy install doesn't
 already have:
 
 ```bash
-git clone https://github.com/trollieske/shelf && cd shelf
+git clone https://github.com/trollieske/hylla && cd hylla
 bin/build
 sudo cmake --install build --prefix /usr     # or: cmake --install build --prefix ~/.local
 ```
 
 ### What it uses
 
-Everything Shelf calls is a tool Omarchy already carries, and a missing one
+Everything Hylla calls is a tool Omarchy already carries, and a missing one
 shows up as a card without a picture rather than as a crash.
 
 | Tool | Package | For |

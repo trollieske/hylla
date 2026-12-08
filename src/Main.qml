@@ -14,7 +14,7 @@ ApplicationWindow {
     minimumWidth: 820
     minimumHeight: 520
     visible: true
-    title: "Shelf"
+    title: "Hylla"
     color: theme.background
 
     Material.theme: theme.light ? Material.Light : Material.Dark
