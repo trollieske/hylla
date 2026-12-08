@@ -1,0 +1,338 @@
+#include "library.h"
+
+#include <QCollator>
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QLocale>
+#include <QRegularExpression>
+#include <QUrl>
+#include <algorithm>
+
+namespace {
+
+// A class only to borrow QObject's tr(), so every string this file makes is a
+// literal a catalog can find and carry.
+class LibraryStrings {
+    Q_DECLARE_TR_FUNCTIONS(Library)
+};
+
+struct SuffixGroup {
+    Category category;
+    const char *suffixes;
+};
+
+// One list next to its category, so adding a type is one word. The suffixes
+// also drive the search: "pdf" finds documents, "zip" finds archives.
+const SuffixGroup groups[] = {
+    {Category::Images, "png jpg jpeg webp gif bmp tif tiff heic heif avif svg ico jxl raw cr2 nef dng arw"},
+    {Category::Videos, "mp4 mkv mov webm avi m4v mpg mpeg ts flv wmv mts ogv"},
+    {Category::Music, "mp3 flac ogg opus wav m4a aac wma aiff alac mid midi"},
+    {Category::Documents,
+     "pdf doc docx odt rtf txt md markdown org typ rst tex csv tsv xls xlsx ods ppt pptx odp epub mobi azw3 json yaml yml toml "
+     "ini conf log html htm xml"},
+    {Category::Archives, "zip tar gz tgz bz2 tbz xz txz zst 7z rar iso cab lz4 lzma"},
+    {Category::Apps, "appimage deb rpm snap flatpakref exe msi dmg pkg desktop run"},
+};
+
+QHash<QString, Category> &suffixMap() {
+    static QHash<QString, Category> map = [] {
+        QHash<QString, Category> made;
+        for (const auto &group : groups)
+            for (const QString &suffix : QString::fromLatin1(group.suffixes).split(' '))
+                made.insert(suffix, group.category);
+        return made;
+    }();
+    return map;
+}
+
+const char *suffixesFor(Category category) {
+    for (const auto &group : groups)
+        if (group.category == category)
+            return group.suffixes;
+    return "";
+}
+
+} // namespace
+
+Category categoryForSuffix(const QString &suffix) {
+    const QString lower = suffix.toLower();
+    if (lower.isEmpty())
+        return Category::Other;
+    if (lower == "appimage")
+        return Category::Apps;
+    return suffixMap().value(lower, Category::Other);
+}
+
+QString categoryKey(Category category) {
+    switch (category) {
+    case Category::Images: return QStringLiteral("images");
+    case Category::Videos: return QStringLiteral("videos");
+    case Category::Music: return QStringLiteral("music");
+    case Category::Documents: return QStringLiteral("documents");
+    case Category::Archives: return QStringLiteral("archives");
+    case Category::Apps: return QStringLiteral("apps");
+    default: return QStringLiteral("other");
+    }
+}
+
+QString categoryLabel(Category category) {
+    switch (category) {
+    case Category::Images: return LibraryStrings::tr("Images");
+    case Category::Videos: return LibraryStrings::tr("Videos");
+    case Category::Music: return LibraryStrings::tr("Music");
+    case Category::Documents: return LibraryStrings::tr("Documents");
+    case Category::Archives: return LibraryStrings::tr("Archives");
+    case Category::Apps: return LibraryStrings::tr("Apps");
+    default: return LibraryStrings::tr("Other");
+    }
+}
+
+QString suffixList(Category category) {
+    return QString::fromLatin1(suffixesFor(category));
+}
+
+bool isScreenshot(const Entry &entry) {
+    if (entry.category != Category::Images)
+        return false;
+    static const QRegularExpression pattern(
+        QStringLiteral("screenshot|skjermbilde|sk[äa]rmbild|bildschirmfoto|captura|schermata|kopi av skjerm|screen shot"),
+        QRegularExpression::CaseInsensitiveOption);
+    return entry.name.contains(pattern) || entry.folder.endsWith(QStringLiteral("/Screenshots"));
+}
+
+bool Filter::operator==(const Filter &other) const {
+    return categories == other.categories && folder == other.folder && folderContains == other.folderContains
+        && suffixes == other.suffixes && paths == other.paths && minSize == other.minSize
+        && maxSize == other.maxSize && after == other.after && before == other.before && text == other.text
+        && sources == other.sources && screenshotsOnly == other.screenshotsOnly && installersOnly == other.installersOnly;
+}
+
+bool Filter::isEmpty() const {
+    return categories.isEmpty() && folder.isEmpty() && folderContains.isEmpty() && suffixes.isEmpty() && paths.isEmpty()
+        && minSize < 0 && maxSize < 0 && !after && !before
+        && text.isEmpty() && sources.isEmpty() && !screenshotsOnly && !installersOnly;
+}
+
+bool Filter::matches(const Entry &entry) const {
+    if (!categories.isEmpty() && !categories.contains(int(entry.category)))
+        return false;
+    if (!folder.isEmpty() && entry.folder != folder)
+        return false;
+    if (!folderContains.isEmpty() && !entry.folder.contains(folderContains, Qt::CaseInsensitive))
+        return false;
+    if (!suffixes.isEmpty() && !suffixes.contains(entry.suffix))
+        return false;
+    if (minSize >= 0 && entry.size < minSize)
+        return false;
+    if (maxSize >= 0 && entry.size > maxSize)
+        return false;
+    if (after && entry.modified < after && entry.added < after)
+        return false;
+    if (before && entry.modified >= before && entry.added >= before)
+        return false;
+    if (screenshotsOnly && !isScreenshot(entry))
+        return false;
+    if (installersOnly) {
+        static const QSet<QString> installers{"appimage", "deb", "rpm", "exe", "msi", "dmg", "pkg", "run", "snap", "flatpakref"};
+        if (!installers.contains(entry.suffix))
+            return false;
+    }
+    if (!text.isEmpty() && !entry.name.toLower().contains(text) && !entry.source.toLower().contains(text)
+        && !entry.text.toLower().contains(text))
+        return false;
+    if (!sources.isEmpty()) {
+        bool found = false;
+        for (const QString &source : sources)
+            if (entry.source.contains(source, Qt::CaseInsensitive))
+                found = true;
+        if (!found)
+            return false;
+    }
+    return true;
+}
+
+int FileModel::rowCount(const QModelIndex &parent) const {
+    return parent.isValid() ? 0 : int(m_visible.size());
+}
+
+QString humanSize(qint64 bytes) {
+    const QLocale locale;
+    if (bytes < 1000)
+        return LibraryStrings::tr("%1 B").arg(locale.toString(bytes));
+    const char *units[] = {"kB", "MB", "GB", "TB"};
+    double value = double(bytes) / 1000.0;
+    int unit = 0;
+    while (value >= 1000.0 && unit < 3) {
+        value /= 1000.0;
+        ++unit;
+    }
+    const int decimals = value < 10.0 && unit > 0 ? 1 : 0;
+    return QStringLiteral("%1 %2").arg(locale.toString(value, 'f', decimals), QString::fromLatin1(units[unit]));
+}
+
+QString humanDate(qint64 milliseconds) {
+    return QLocale().toString(QDateTime::fromMSecsSinceEpoch(milliseconds), QLocale::ShortFormat);
+}
+
+QVariant FileModel::data(const QModelIndex &index, int role) const {
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_visible.size())
+        return {};
+    const int row = m_visible[index.row()];
+    const Entry &entry = m_entries[row];
+    switch (role) {
+    case PathRole: return entry.path;
+    case NameRole: return entry.name;
+    case FolderRole: return entry.folder;
+    case FolderNameRole: return entry.folder.section('/', -1);
+    case SuffixRole: return entry.suffix;
+    case KindRole:
+        if (entry.isDir)
+            return LibraryStrings::tr("Folder");
+        return entry.suffix.isEmpty() ? LibraryStrings::tr("File") : entry.suffix.toUpper();
+    case SizeRole: return entry.size;
+    case SizeTextRole: return humanSize(entry.size);
+    case DateRole: return entry.modified;
+    case DateTextRole: return humanDate(entry.modified);
+    case CategoryRole: return int(entry.category);
+    case IsDirRole: return entry.isDir;
+    case PreviewRole: {
+        switch (entry.category) {
+        case Category::Images: return QStringLiteral("image");
+        case Category::Videos: return QStringLiteral("video");
+        case Category::Music: return QStringLiteral("audio");
+        case Category::Documents:
+            if (entry.suffix == "pdf")
+                return QStringLiteral("pdf");
+            if (QStringList{"txt", "md", "markdown", "json", "yaml", "yml", "toml", "ini", "conf", "log", "csv", "html", "xml", "org", "rst", "tex"}
+                    .contains(entry.suffix))
+                return QStringLiteral("text");
+            return QStringLiteral("none");
+        default: return QStringLiteral("none");
+        }
+    }
+    case ThumbRole: {
+        // Only what can make a picture asks for one; everything else shows its
+        // suffix on a card, which is quicker and reads better than a generic icon.
+        const bool wanted = entry.category == Category::Images || entry.category == Category::Videos
+            || entry.category == Category::Music || entry.suffix == "pdf";
+        if (!wanted)
+            return QString();
+        return QStringLiteral("image://thumb/") + QString::fromLatin1(QUrl::toPercentEncoding(entry.path));
+    }
+    case SourceRole: return entry.source;
+    case RowRole: return row;
+    default: return {};
+    }
+}
+
+QHash<int, QByteArray> FileModel::roleNames() const {
+    return {
+        {PathRole, "path"},
+        {NameRole, "name"},
+        {FolderRole, "folder"},
+        {FolderNameRole, "folderName"},
+        {SuffixRole, "suffix"},
+        {KindRole, "kind"},
+        {SizeRole, "size"},
+        {SizeTextRole, "sizeText"},
+        {DateRole, "date"},
+        {DateTextRole, "dateText"},
+        {CategoryRole, "category"},
+        {IsDirRole, "isDir"},
+        {PreviewRole, "preview"},
+        {ThumbRole, "thumb"},
+        {SourceRole, "source"},
+        {RowRole, "entryRow"},
+    };
+}
+
+void FileModel::setEntries(QVector<Entry> entries) {
+    beginResetModel();
+    m_entries = std::move(entries);
+    m_visible.clear();
+    m_bytes = 0;
+    endResetModel();
+    rebuild();
+}
+
+void FileModel::setFilter(const Filter &filter) {
+    if (m_filter == filter)
+        return;
+    m_filter = filter;
+    rebuild();
+}
+
+void FileModel::setSort(const QString &key, bool descending) {
+    m_sortKey = key;
+    m_descending = descending;
+    rebuild();
+}
+
+void FileModel::rebuild() {
+    QVector<int> visible;
+    visible.reserve(m_entries.size());
+    qint64 bytes = 0;
+    for (int i = 0; i < m_entries.size(); ++i) {
+        if (m_filter.matches(m_entries[i])) {
+            visible.append(i);
+            bytes += m_entries[i].size;
+        }
+    }
+
+    const bool byName = m_sortKey == "name";
+    QCollator collator;
+    collator.setNumericMode(true);
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    const QString key = m_sortKey;
+    const bool descending = m_descending;
+    auto before = [&](int left, int right) {
+        const Entry &a = m_entries[left];
+        const Entry &b = m_entries[right];
+        if (byName) {
+            const int order = collator.compare(a.name, b.name);
+            return descending ? order > 0 : order < 0;
+        }
+        if (key == "size") {
+            if (a.size != b.size)
+                return descending ? a.size > b.size : a.size < b.size;
+        } else if (key == "kind") {
+            const int order = QString::compare(a.suffix, b.suffix, Qt::CaseInsensitive);
+            if (order != 0)
+                return descending ? order > 0 : order < 0;
+        } else if (a.modified != b.modified) {
+            return descending ? a.modified > b.modified : a.modified < b.modified;
+        }
+        return collator.compare(a.name, b.name) < 0;
+    };
+
+    std::stable_sort(visible.begin(), visible.end(), before);
+
+    beginResetModel();
+    m_visible = std::move(visible);
+    m_bytes = bytes;
+    endResetModel();
+    emit changed();
+}
+
+const Entry *FileModel::entryAt(int row) const {
+    if (row < 0 || row >= m_visible.size())
+        return nullptr;
+    return &m_entries.at(m_visible.at(row));
+}
+
+QString FileModel::pathAt(int row) const {
+    const Entry *entry = entryAt(row);
+    return entry ? entry->path : QString();
+}
+
+void FileModel::removePaths(const QStringList &paths) {
+    if (paths.isEmpty())
+        return;
+    const QSet<QString> gone(paths.begin(), paths.end());
+    QVector<Entry> kept;
+    kept.reserve(m_entries.size());
+    for (const Entry &entry : std::as_const(m_entries))
+        if (!gone.contains(entry.path))
+            kept.append(entry);
+    setEntries(std::move(kept));
+}

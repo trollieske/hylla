@@ -1,0 +1,148 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "."
+
+// One file as a line: a small picture, the name, where it is, what kind it is,
+// how big it is and when it changed. The columns line up down the whole list.
+Item {
+    id: row
+
+    required property int entryRow
+    required property string name
+    required property string path
+    required property string thumb
+    required property string kind
+    required property string sizeText
+    required property string dateText
+    required property string folderName
+    required property string preview
+    required property bool isDir
+
+    property real edge: 36
+    property bool current: false
+    property bool picked: false
+
+    signal activated()
+    signal clicked(int modifiers)
+    signal contextAsked()
+
+    height: 50
+
+    readonly property color panel: Style.panel
+    readonly property bool hasThumb: thumb !== ""
+
+    Drag.active: pointer.drag.active
+    Drag.dragType: Drag.Automatic
+    Drag.supportedActions: Qt.CopyAction
+    Drag.mimeData: ({ "text/uri-list": [path] })
+    Drag.hotSpot.x: 20
+    Drag.hotSpot.y: height / 2
+
+    Rectangle {
+        anchors.fill: parent
+        anchors.leftMargin: 8
+        anchors.rightMargin: 8
+        radius: Math.min(6, theme.radius)
+        color: row.current || row.picked ? theme.colors.selection
+             : hover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05) : "transparent"
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 16
+        anchors.rightMargin: 20
+        spacing: 12
+
+        Item {
+            Layout.preferredWidth: row.edge
+            Layout.preferredHeight: row.edge
+
+            Rectangle {
+                anchors.fill: parent
+                radius: Math.min(4, theme.radius)
+                color: row.panel
+            }
+
+            Image {
+                id: picture
+                anchors.fill: parent
+                source: row.hasThumb ? row.thumb : ""
+                sourceSize.width: 96
+                sourceSize.height: 96
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                visible: status === Image.Ready
+            }
+
+            Glyph {
+                anchors.centerIn: parent
+                visible: !picture.visible
+                name: row.isDir ? "folder" : row.preview === "audio" ? "music" : row.preview === "video" ? "videos" : row.preview === "image" ? "images" : "documents"
+                size: 18
+                color: Style.secondary
+            }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 100
+            text: row.name
+            elide: Text.ElideMiddle
+            font.pixelSize: 13
+            font.weight: row.current ? Font.DemiBold : Font.Normal
+            color: row.current ? theme.foreground : theme.foreground
+        }
+
+        Text {
+            Layout.preferredWidth: 140
+            text: row.folderName
+            elide: Text.ElideMiddle
+            font.pixelSize: 11
+            color: Style.secondary
+            visible: row.width > 560
+        }
+
+        Text {
+            Layout.preferredWidth: 64
+            text: row.kind
+            elide: Text.ElideRight
+            font.pixelSize: 11
+            color: Style.secondary
+        }
+
+        Text {
+            Layout.preferredWidth: 76
+            horizontalAlignment: Text.AlignRight
+            text: row.sizeText
+            font.pixelSize: 11
+            color: Style.secondary
+        }
+
+        Text {
+            Layout.preferredWidth: 96
+            horizontalAlignment: Text.AlignRight
+            text: row.dateText
+            font.pixelSize: 11
+            color: Style.secondary
+            visible: row.width > 640
+        }
+    }
+
+    HoverHandler { id: hover }
+
+    MouseArea {
+        id: pointer
+        anchors.fill: parent
+        drag.target: row
+        drag.threshold: 12
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        cursorShape: Qt.PointingHandCursor
+        onClicked: mouse => {
+            row.clicked(mouse.modifiers)
+            if (mouse.button === Qt.RightButton)
+                row.contextAsked()
+        }
+        onDoubleClicked: row.activated()
+    }
+}

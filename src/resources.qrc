@@ -1,0 +1,22 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="Sidebar.qml">Sidebar.qml</file>
+        <file alias="HomeView.qml">HomeView.qml</file>
+        <file alias="FilesView.qml">FilesView.qml</file>
+        <file alias="FileCard.qml">FileCard.qml</file>
+        <file alias="FileRow.qml">FileRow.qml</file>
+        <file alias="DuplicatesView.qml">DuplicatesView.qml</file>
+        <file alias="CleanupView.qml">CleanupView.qml</file>
+        <file alias="Inspector.qml">Inspector.qml</file>
+        <file alias="QuickLook.qml">QuickLook.qml</file>
+        <file alias="Player.qml">Player.qml</file>
+        <file alias="Glyph.qml">Glyph.qml</file>
+        <file alias="Style.qml">Style.qml</file>
+        <file alias="qmldir">qmldir</file>
+        <file alias="icons.js">icons.js</file>
+        <file alias="shelf.svg">../share/shelf.svg</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/no.json">i18n/no.json</file>
+    </qresource>
+</RCC>

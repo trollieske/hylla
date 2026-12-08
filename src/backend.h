@@ -1,0 +1,251 @@
+#pragma once
+
+#include <QAbstractListModel>
+#include <QDateTime>
+#include <QFutureWatcher>
+#include <QObject>
+#include <QSettings>
+#include <QTimer>
+#include <QSharedPointer>
+#include <QStringList>
+#include <QVariantList>
+#include <QUrl>
+#include <QVariantMap>
+#include <QVector>
+
+#include "library.h"
+
+// One group of files that are the same file twice, or the same photo at two
+// sizes; `kind` is "identical" or "similar".
+struct DuplicateFile {
+    QString path;
+    QString name;
+    qint64 size = 0;
+};
+
+struct DuplicateGroup {
+    QString kind;
+    QVector<DuplicateFile> files;
+};
+
+// The app's state and work: the library it has read, what the window is
+// showing, the search that narrows it, and the actions that open, copy, trash
+// and pin the user's files.
+class Backend : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QAbstractListModel *files READ files CONSTANT)
+    Q_PROPERTY(QString view READ view NOTIFY viewChanged)
+    Q_PROPERTY(QString section READ section NOTIFY viewChanged)
+    Q_PROPERTY(QString title READ title NOTIFY viewChanged)
+    Q_PROPERTY(QString subtitle READ subtitle NOTIFY viewChanged)
+    Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY viewChanged)
+    Q_PROPERTY(QString query READ query NOTIFY queryChanged)
+    Q_PROPERTY(QVariantList chips READ chips NOTIFY queryChanged)
+    Q_PROPERTY(QString layout READ layout NOTIFY layoutChanged)
+    Q_PROPERTY(int cardSize READ cardSize NOTIFY layoutChanged)
+    Q_PROPERTY(QString sortKey READ sortKey NOTIFY layoutChanged)
+    Q_PROPERTY(bool sortDescending READ sortDescending NOTIFY layoutChanged)
+    Q_PROPERTY(QString sortLabel READ sortLabel NOTIFY layoutChanged)
+    Q_PROPERTY(bool inspector READ inspector NOTIFY inspectorChanged)
+    Q_PROPERTY(int selectedIndex READ selectedIndex NOTIFY selectedChanged)
+    Q_PROPERTY(int fileCount READ fileCount NOTIFY indexChanged)
+    Q_PROPERTY(QVariantMap current READ current NOTIFY selectedChanged)
+    Q_PROPERTY(bool scanning READ scanning NOTIFY scanChanged)
+    Q_PROPERTY(int scanned READ scanned NOTIFY scanChanged)
+    Q_PROPERTY(int totalFiles READ totalFiles NOTIFY indexChanged)
+    Q_PROPERTY(QVariantList shelves READ shelves NOTIFY indexChanged)
+    Q_PROPERTY(QVariantList recentFiles READ recentFiles NOTIFY indexChanged)
+    Q_PROPERTY(QVariantList cleanup READ cleanup NOTIFY indexChanged)
+    Q_PROPERTY(qint64 reclaimable READ reclaimable NOTIFY indexChanged)
+    Q_PROPERTY(QString reclaimableText READ reclaimableText NOTIFY indexChanged)
+    Q_PROPERTY(QVariantList duplicateGroups READ duplicateGroups NOTIFY duplicatesChanged)
+    Q_PROPERTY(bool duplicateBusy READ duplicateBusy NOTIFY duplicatesChanged)
+    Q_PROPERTY(QString duplicatesTotalText READ duplicatesTotalText NOTIFY duplicatesChanged)
+    Q_PROPERTY(QVariantList pins READ pins NOTIFY pinsChanged)
+    Q_PROPERTY(QString folder READ folder NOTIFY viewChanged)
+    Q_PROPERTY(QString playingPath READ playingPath NOTIFY playingChanged)
+    Q_PROPERTY(QString playingName READ playingName NOTIFY playingChanged)
+    Q_PROPERTY(QString message READ message NOTIFY messageChanged)
+    Q_PROPERTY(bool duplicatesScanned READ duplicatesScanned NOTIFY duplicatesChanged)
+    Q_PROPERTY(bool readingImageText READ readingImageText NOTIFY textIndexChanged)
+
+public:
+    // A test passes its own settings file and the folders it wants scanned, so
+    // it never reads the machine's own library.
+    explicit Backend(QObject *parent = nullptr, const QString &settingsFile = {}, const QStringList &roots = {});
+    ~Backend() override;
+
+    QAbstractListModel *files() const;
+    QString view() const { return m_view; }
+    QString section() const { return m_section; }
+    QString title() const { return m_title; }
+    QString subtitle() const { return m_subtitle; }
+    bool canGoBack() const { return !m_history.isEmpty(); }
+    QString query() const { return m_query; }
+    QVariantList chips() const { return m_chips; }
+    QString layout() const { return m_layout; }
+    int cardSize() const { return m_cardSize; }
+    QString sortKey() const { return m_sortKey; }
+    bool sortDescending() const { return m_descending; }
+    QString sortLabel() const;
+    bool inspector() const { return m_inspector; }
+    int selectedIndex() const { return m_selected; }
+    int fileCount() const;
+    QVariantMap current() const { return m_current; }
+    bool scanning() const { return m_scanning; }
+    int scanned() const { return m_scanned; }
+    int totalFiles() const { return int(m_all.size()); }
+    QVariantList shelves() const { return m_shelves; }
+    QVariantList recentFiles() const { return m_recent; }
+    QVariantList cleanup() const { return m_cleanup; }
+    qint64 reclaimable() const { return m_reclaimable; }
+    QString reclaimableText() const;
+    QVariantList duplicateGroups() const { return m_dupGroups; }
+    bool duplicateBusy() const { return m_dupBusy; }
+    bool duplicatesScanned() const { return m_duplicatesScanned; }
+    bool readingImageText() const { return m_readingText; }
+    QString duplicatesTotalText() const;
+    QVariantList pins() const { return m_pins; }
+    QString folder() const { return m_folder; }
+    QString playingPath() const { return m_playingPath; }
+    QString playingName() const { return m_playingName; }
+    QString message() const { return m_message; }
+
+    // The library.
+    Q_INVOKABLE void startScan();
+    Q_INVOKABLE QString libraryRootsText() const;
+
+    // What the window shows.
+    Q_INVOKABLE void setSection(const QString &section);
+    Q_INVOKABLE void goHome();
+    Q_INVOKABLE void goBack();
+    Q_INVOKABLE void navigate(const QString &path);
+    Q_INVOKABLE void setQuery(const QString &query);
+    Q_INVOKABLE void removeChip(int index);
+    Q_INVOKABLE void clearQuery();
+    Q_INVOKABLE void setLayout(const QString &layout);
+    Q_INVOKABLE void zoom(int delta);
+    Q_INVOKABLE void cycleSort();
+    Q_INVOKABLE void setSort(const QString &key);
+    Q_INVOKABLE void select(int row);
+    Q_INVOKABLE void toggleInspector();
+    Q_INVOKABLE void setInspector(bool on);
+    Q_INVOKABLE void selectNext(int delta);
+
+    // What the user does with a file.
+    Q_INVOKABLE void open(int row);
+    Q_INVOKABLE void openPath(const QString &path);
+    Q_INVOKABLE void reveal(int row);
+    Q_INVOKABLE void revealPath(const QString &path);
+    Q_INVOKABLE void copyPaths(const QStringList &paths);
+    Q_INVOKABLE void copyPath(const QString &path);
+    Q_INVOKABLE void trashPaths(const QStringList &paths);
+    Q_INVOKABLE void trashCurrent();
+    Q_INVOKABLE void clearMessage();
+    Q_INVOKABLE void pinPath(const QString &path);
+    Q_INVOKABLE void unpin(const QString &path);
+    Q_INVOKABLE void pinSelected();
+
+    // Duplicates and clean up.
+    Q_INVOKABLE void scanDuplicates();
+    Q_INVOKABLE void chooseKeep(int group, int file);
+    Q_INVOKABLE void trashGroup(int group);
+    Q_INVOKABLE void openCleanup(const QString &id);
+    Q_INVOKABLE void trashCleanup(const QString &id);
+
+    // Playback: the window owns the player, which starts only when a song is
+    // first asked for, and the backend keeps the queue around it.
+    Q_INVOKABLE void play(int row);
+    Q_INVOKABLE void playNext(int delta);
+    Q_INVOKABLE void setPlaying(const QString &path);
+
+    Q_INVOKABLE QVariantMap detailsFor(int row) const;
+    Q_INVOKABLE QString pathAt(int row) const;
+    Q_INVOKABLE QVariantList rowsForPaths(const QStringList &paths) const;
+    Q_INVOKABLE QString sizeText(qint64 bytes) const { return humanSize(bytes); }
+    Q_INVOKABLE QString dateText(qint64 milliseconds) const { return humanDate(milliseconds); }
+    Q_INVOKABLE QString fileName(const QString &path) const;
+    Q_INVOKABLE QString parentFolder(const QString &path) const;
+    Q_INVOKABLE QString urlFor(const QString &path) const { return QUrl::fromLocalFile(path).toString(); }
+
+    // Rebuilds every string it made after the Omarchy language changed.
+    void relanguage();
+
+signals:
+    void viewChanged();
+    void queryChanged();
+    void layoutChanged();
+    void inspectorChanged();
+    void selectedChanged();
+    void scanChanged();
+    void indexChanged();
+    void duplicatesChanged();
+    void pinsChanged();
+    void playingChanged();
+    void messageChanged();
+    void textIndexChanged();
+
+private:
+    void applyView();
+    void indexImageTexts();
+    void setEntryText(const QString &path, const QString &text);
+    void refreshIndex();
+    void recomputeDuplicates();
+    void setMessage(const QString &message);
+    void trash(const QStringList &paths);
+    void removeFromLibrary(const QStringList &paths);
+    void gotoCleanupAfterTrash();
+    QString sectionTitle(const QString &section) const;
+    Filter baseFilter() const;
+    FileModel *model() const { return m_model; }
+
+    FileModel *m_model = nullptr;
+    QVector<Entry> m_all;
+    QVector<Entry> m_folderEntries;
+    QString m_view = QStringLiteral("home");
+    QString m_section = QStringLiteral("home");
+    QString m_folder;
+    QStringList m_history; // the folders before this one, for Backspace
+    QString m_query;
+    QVariantList m_chips;
+    QString m_title;
+    QString m_subtitle;
+    QString m_layout = QStringLiteral("grid");
+    int m_cardSize = 220;
+    QString m_sortKey = QStringLiteral("date");
+    bool m_descending = true;
+    bool m_inspector = true;
+    int m_selected = 0;
+    QVariantMap m_current;
+    bool m_scanning = false;
+    int m_scanned = 0;
+    QVariantList m_shelves;
+    QVariantList m_recent;
+    QVariantList m_cleanup;
+    qint64 m_reclaimable = 0;
+    struct CleanupList {
+        QString id;
+        QVector<Entry> entries;
+    };
+    QVector<CleanupList> m_cleanupLists;
+    QVariantList m_dupGroups;
+    QVector<DuplicateGroup> m_duplicates;
+    QVector<int> m_keep;
+    qint64 m_duplicatesBytes = 0;
+    bool m_duplicatesScanned = false;
+    bool m_dupBusy = false;
+    QString m_cleanupTitle;
+    QSharedPointer<QVector<Entry>> m_scanResult;
+    QSharedPointer<QVector<DuplicateGroup>> m_dupResult;
+    QVariantList m_pins;
+    QString m_playingPath;
+    QString m_playingName;
+    QString m_message;
+    QSettings m_settings;
+    QStringList m_roots;
+    QFutureWatcher<void> m_scanWatcher;
+    QFutureWatcher<void> m_dupWatcher;
+    QFutureWatcher<void> m_textWatcher;
+    bool m_readingText = false;
+    QTimer *m_refilter = nullptr;
+};
