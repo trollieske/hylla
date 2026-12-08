@@ -220,7 +220,7 @@ QVariant FileModel::data(const QModelIndex &index, int role) const {
         return QStringLiteral("image://thumb/") + QString::fromLatin1(QUrl::toPercentEncoding(entry.path));
     }
     case SourceRole: return entry.source;
-    case RowRole: return row;
+    case RowRole: return int(index.row()); // the row the view shows, not the entry's place in the index
     default: return {};
     }
 }

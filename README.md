@@ -33,6 +33,8 @@ Shelf is another way to look at them.
 Nothing is ever deleted outright: everything goes to the trash, so it can come
 back. Nothing leaves the machine: no account, no uploads, no network at all.
 
+![A search understood as chips: over 2 MB, this week, PDFs](docs/search.png)
+
 ## Search
 
 | You type | Shelf reads |
@@ -46,12 +48,26 @@ back. Nothing leaves the machine: no account, no uploads, no network at all.
 | `invoice .pdf` | A name, and a kind of file |
 | `notater eldre enn 30 dager` | Older than 30 days |
 
+![Shelf's small search window, over whatever you are doing](docs/quick.png)
+
 The same search works from the command line, for an agent or a keybinding:
 
 ```bash
 shelf --query "pdfs from last week over 5 mb"
 shelf ~/Downloads          # open a folder, the way a file manager does
+shelf --quick              # the small search window, over whatever you are doing
 ```
+
+For the small window, one line in `~/.config/hypr/bindings.conf` and one in
+`~/.config/hypr/windows.conf`:
+
+```ini
+bind = SUPER, slash, exec, shelf --quick
+windowrule = float, class:^(shelf)$, title:^(Quick Search)$
+windowrule = center, class:^(shelf)$, title:^(Quick Search)$
+```
+
+![Every kind of file on its own shelf](docs/images.png)
 
 ## Shortcuts
 

@@ -107,6 +107,7 @@
   "Pinned to the sidebar": "Festet i sidepanelet",
   "Play": "Spill av",
   "Playing": "Spiller",
+  "Quick Search": "Hurtigsøk",
   "Quick look": "Hurtigtitt",
   "Quick look at the file": "Hurtigtitt på filen",
   "Quit": "Avslutt",
@@ -152,5 +153,6 @@
   "Yesterday": "I går",
   "Your shelves": "Hyllene dine",
   "copies": "kopier",
-  "photos": "bilder"
+  "photos": "bilder",
+  "↵ open · esc close": "↵ åpne · esc lukk"
 }

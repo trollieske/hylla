@@ -107,6 +107,7 @@
   "Pinned to the sidebar": "Pinned to the sidebar",
   "Play": "Play",
   "Playing": "Playing",
+  "Quick Search": "Quick Search",
   "Quick look": "Quick look",
   "Quick look at the file": "Quick look at the file",
   "Quit": "Quit",
@@ -152,5 +153,6 @@
   "Yesterday": "Yesterday",
   "Your shelves": "Your shelves",
   "copies": "copies",
-  "photos": "photos"
+  "photos": "photos",
+  "↵ open · esc close": "↵ open · esc close"
 }

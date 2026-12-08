@@ -47,14 +47,17 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
-    engine.load(QUrl("qrc:/Main.qml"));
+    // `shelf --quick` is the small window that drops in over what you are
+    // doing: one field, the matches, gone again.
+    const QStringList arguments = app.arguments().mid(1);
+    const bool quickSearch = arguments.contains(QStringLiteral("--quick"));
+    engine.load(quickSearch ? QUrl("qrc:/QuickWindow.qml") : QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
 
     // `shelf ~/Downloads` opens that folder, the way a file manager called
     // from a terminal is expected to, and `shelf --query "pdf over 5 mb"`
     // starts on a search.
-    const QStringList arguments = app.arguments().mid(1);
     for (int i = 0; i < arguments.size(); ++i) {
         if (arguments[i] == QLatin1String("--query") && i + 1 < arguments.size()) {
             backend.setQuery(arguments[++i]);
