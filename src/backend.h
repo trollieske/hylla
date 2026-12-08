@@ -73,7 +73,7 @@ public:
     // A test passes its own settings file and the folders it wants scanned, so
     // it never reads the machine's own library.
     explicit Backend(QObject *parent = nullptr, const QString &settingsFile = {}, const QStringList &roots = {},
-                     bool applications = true);
+                     bool applications = true, const QStringList &appDirectories = {});
     ~Backend() override;
 
     QAbstractListModel *files() const;
@@ -247,6 +247,7 @@ private:
     QSettings m_settings;
     QStringList m_roots;
     bool m_applications = true;
+    QStringList m_appDirectories;
     QFutureWatcher<void> m_scanWatcher;
     QFutureWatcher<void> m_dupWatcher;
     QFutureWatcher<void> m_textWatcher;

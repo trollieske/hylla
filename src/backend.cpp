@@ -166,10 +166,11 @@ int hamming(quint64 left, quint64 right) {
 
 } // namespace
 
-Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList &roots, bool applications)
+Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList &roots, bool applications,
+                 const QStringList &appDirectories)
     : QObject(parent), m_model(new FileModel(this)),
       m_settings(settingsFile.isEmpty() ? defaultSettingsFile() : settingsFile, QSettings::IniFormat), m_roots(roots),
-      m_applications(applications) {
+      m_applications(applications), m_appDirectories(appDirectories) {
     m_pins = m_settings.value(QStringLiteral("pins")).toList();
     m_layout = m_settings.value(QStringLiteral("layout"), QStringLiteral("grid")).toString();
     m_cardSize = m_settings.value(QStringLiteral("cardSize"), 220).toInt();
@@ -251,7 +252,8 @@ void Backend::startScan() {
     m_scanResult = entries;
     QPointer<Backend> self(this);
     const bool withApplications = m_applications;
-    const QFuture<void> future = QtConcurrent::run([self, roots, entries, withApplications] {
+    const QStringList appDirectories = m_appDirectories;
+    const QFuture<void> future = QtConcurrent::run([self, roots, entries, withApplications, appDirectories] {
         // Closing the window while the scan runs must not end the scan; the
         // app stays alive, windowless, until it is done.
         QEventLoopLocker locker;
@@ -271,7 +273,7 @@ void Backend::startScan() {
         // The applications this machine can launch are part of what it has,
         // and they come from the same .desktop entries the launcher reads.
         if (withApplications)
-            scanned += scanApplications(QLocale().name());
+            scanned += scanApplications(QLocale().name(), appDirectories);
         *entries = scanned;
     });
     m_scanWatcher.setFuture(future);
@@ -385,6 +387,8 @@ void Backend::applyView() {
             filter.text = search.text;
         if (!search.sources.isEmpty())
             filter.sources = search.sources;
+        if (!search.hints.isEmpty())
+            filter.hints = search.hints;
         if (search.screenshotsOnly)
             filter.screenshotsOnly = true;
     }

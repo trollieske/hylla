@@ -129,6 +129,39 @@ const TypeWord typeWords[] = {
     {"text", Category::Documents, "txt md markdown org rst log"},
 };
 
+// Words that stand for a kind of program or file rather than for a name. A
+// search for "writing" is a search for what writes, in whatever words the
+// entries and file names use — English, Norwegian or Danish.
+struct Concept {
+    const char *words;
+    const char *pattern;
+};
+
+const Concept conceptWords[] = {
+    {"writing write writes wrote skrive skriver skrev skriving skrevet notat notes note notater journal dagbok",
+     "\\bwrit|\\bskriv|\\bskrevet|\\bskrift|\\btekst|\\btext\\b|\\bnotat|\\bnotes?\\b|\\bjournal|\\bmarkdown|\\bword\\b"},
+    {"browser browsing nettleser internett web",
+     "\\bbrowser|\\bweb\\b|\\bnett|\\bchrom|\\bfirefox|\\bladybird|\\bsafari|\\bedge\\b"},
+    {"terminal shell console kommando kommandolinje",
+     "\\bterminal|\\bshell\\b|\\bconsole\\b|\\bkommando"},
+    {"code coding kode koding programmering programmere utvikling",
+     "\\bcode\\b|\\bkode\\b|\\bcoding\\b|\\bprogrammer|\\bdevelop|\\bvim\\b|\\bemacs\\b"},
+    {"chat melding meldinger message messages samtale",
+     "\\bchat|\\bmessage|\\bmelding|\\bslack|\\bdiscord|\\btelegram|\\bwhatsapp|\\bsignal\\b|\\bmatrix\\b"},
+    {"mail email epost e-post brev",
+     "\\bmail|\\bepost|\\be-post|\\boutlook|\\bthunderbird"},
+    {"calendar kalender avtale avtaler",
+     "\\bcalendar|\\bkalender|\\bavtale"},
+    {"game games spill spillmaskin steam arcade",
+     "\\bgame|\\bspill|\\bsteam\\b|\\barcade"},
+    {"photo photos bilde bilder fotografi fotos redigere redigering",
+     "\\bphoto|\\bfoto|\\bbilde|\\bimage\\b|\\bpaint|\\bpinta\\b|\\bgimp\\b|\\brediger"},
+    {"music musikk lyd audio song sang sanger",
+     "\\bmusic|\\bmusikk|\\bsong|\\bsang\\b|\\blyd\\b|\\baudio\\b|\\bplayer"},
+    {"video videos film filmer klipp",
+     "\\bvideo|\\bfilm|\\bklipp|\\bclip\\b|\\brecord|\\bopptak"},
+};
+
 QString categorySuffixLabel(const QStringList &suffixes, Category category) {
     if (suffixes.size() == 1)
         return suffixes.first().toUpper() + QLatin1Char('s');
@@ -291,6 +324,22 @@ ParsedQuery parseSearchQuery(const QString &text, const QDateTime &now) {
                 candidate.chop(1);
             else
                 break;
+        }
+    }
+
+    // Where a word stands for a kind of thing, the word itself is understood
+    // rather than looked for: the files it means don't spell it.
+    for (int i = 0; i < words.size(); ++i) {
+        const QString word = words[i];
+        if (word.isEmpty())
+            continue;
+        for (const Concept &concept : conceptWords) {
+            if (!QString::fromUtf8(concept.words).split(QLatin1Char(' ')).contains(word))
+                continue;
+            parsed.filter.hints.append(QRegularExpression(QString::fromUtf8(concept.pattern)));
+            parsed.chips.append(chip("concept", word, word));
+            words[i].clear();
+            break;
         }
     }
 

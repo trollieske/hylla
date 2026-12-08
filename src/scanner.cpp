@@ -238,6 +238,14 @@ QVector<Entry> scanApplications(const QString &language, const QStringList &dire
             entry.command = desktop.value(QStringLiteral("Exec"));
             entry.iconName = desktop.value(QStringLiteral("Icon"));
             entry.comment = desktop.value(QStringLiteral("Comment"));
+            // What the entry says it is, in its own words, so a search for
+            // "writing" finds the app whose keywords say write.
+            entry.keywords = QStringList{desktop.value(QStringLiteral("GenericName")),
+                                         desktop.value(QStringLiteral("Keywords")),
+                                         desktop.value(QStringLiteral("Comment")),
+                                         desktop.value(QStringLiteral("Categories"))}
+                                 .join(QLatin1Char(' '))
+                                 .replace(QLatin1Char(';'), QLatin1Char(' '));
             entry.modified = info.lastModified().toMSecsSinceEpoch();
             entry.added = entry.modified;
             if (desktop.value(QStringLiteral("Terminal")) == QLatin1String("true"))

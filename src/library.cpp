@@ -52,6 +52,37 @@ const char *suffixesFor(Category category) {
     return "";
 }
 
+// Where a search looks: the name, what the entry says about itself, where a
+// download came from, and the words inside the picture.
+QString searchable(const Entry &entry) {
+    QString haystack = entry.name;
+    if (!entry.keywords.isEmpty())
+        haystack += QLatin1Char(' ') + entry.keywords;
+    if (!entry.source.isEmpty())
+        haystack += QLatin1Char(' ') + entry.source;
+    if (!entry.text.isEmpty()) {
+        haystack += QLatin1Char(' ');
+        haystack += entry.text.left(20000);
+    }
+    return haystack.toLower();
+}
+
+// "writing" should find Write, Writer and skriving: a word matches when it is
+// there, or when what is left of it after its ending is gone is there.
+bool containsWord(const QString &haystack, const QString &word) {
+    if (haystack.contains(word))
+        return true;
+    QString stem = word;
+    for (const char *ending : {"ing", "ene", "er", "ed", "es", "s"}) {
+        const QString suffix = QString::fromLatin1(ending);
+        if (stem.endsWith(suffix) && stem.size() - suffix.size() >= 3) {
+            stem.chop(suffix.size());
+            break;
+        }
+    }
+    return stem != word && haystack.contains(stem);
+}
+
 } // namespace
 
 Category categoryForSuffix(const QString &suffix) {
@@ -100,17 +131,26 @@ bool isScreenshot(const Entry &entry) {
     return entry.name.contains(pattern) || entry.folder.endsWith(QStringLiteral("/Screenshots"));
 }
 
+QStringList Filter::hintPatterns() const {
+    QStringList patterns;
+    patterns.reserve(hints.size());
+    for (const QRegularExpression &hint : hints)
+        patterns.append(hint.pattern());
+    return patterns;
+}
+
 bool Filter::operator==(const Filter &other) const {
     return categories == other.categories && folder == other.folder && folderContains == other.folderContains
         && suffixes == other.suffixes && paths == other.paths && minSize == other.minSize
         && maxSize == other.maxSize && after == other.after && before == other.before && text == other.text
+        && hintPatterns() == other.hintPatterns()
         && sources == other.sources && screenshotsOnly == other.screenshotsOnly && installersOnly == other.installersOnly;
 }
 
 bool Filter::isEmpty() const {
     return categories.isEmpty() && folder.isEmpty() && folderContains.isEmpty() && suffixes.isEmpty() && paths.isEmpty()
         && minSize < 0 && maxSize < 0 && !after && !before
-        && text.isEmpty() && sources.isEmpty() && !screenshotsOnly && !installersOnly;
+        && text.isEmpty() && hints.isEmpty() && sources.isEmpty() && !screenshotsOnly && !installersOnly;
 }
 
 bool Filter::matches(const Entry &entry) const {
@@ -137,9 +177,16 @@ bool Filter::matches(const Entry &entry) const {
         if (!installers.contains(entry.suffix))
             return false;
     }
-    if (!text.isEmpty() && !entry.name.toLower().contains(text) && !entry.source.toLower().contains(text)
-        && !entry.text.toLower().contains(text))
-        return false;
+    if (!text.isEmpty() || !hints.isEmpty()) {
+        const QString haystack = searchable(entry);
+        const QStringList words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        for (const QString &word : words)
+            if (!containsWord(haystack, word))
+                return false;
+        for (const QRegularExpression &hint : hints)
+            if (!hint.match(haystack).hasMatch())
+                return false;
+    }
     if (!sources.isEmpty()) {
         bool found = false;
         for (const QString &source : sources)
@@ -287,6 +334,27 @@ void FileModel::rebuild() {
         }
     }
 
+    // With a search on, what matches the name itself comes before what only
+    // matches a description: searching "writing" should put Write at the top,
+    // not the fifth entry that mentions the word.
+    const bool ranked = !m_filter.text.isEmpty() || !m_filter.hints.isEmpty();
+    QVector<int> scores;
+    if (ranked) {
+        scores.resize(m_entries.size());
+        const QStringList words = m_filter.text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        for (int i = 0; i < m_entries.size(); ++i) {
+            const QString name = m_entries[i].name.toLower();
+            int score = 0;
+            for (const QRegularExpression &hint : m_filter.hints)
+                if (hint.match(name).hasMatch())
+                    score += 4;
+            for (const QString &word : words)
+                if (containsWord(name, word))
+                    score += 2;
+            scores[i] = score;
+        }
+    }
+
     const bool byName = m_sortKey == "name";
     QCollator collator;
     collator.setNumericMode(true);
@@ -294,6 +362,8 @@ void FileModel::rebuild() {
     const QString key = m_sortKey;
     const bool descending = m_descending;
     auto before = [&](int left, int right) {
+        if (ranked && scores[left] != scores[right])
+            return scores[left] > scores[right];
         const Entry &a = m_entries[left];
         const Entry &b = m_entries[right];
         if (byName) {

@@ -51,6 +51,8 @@ back. Nothing leaves the machine: no account, no uploads, no network at all.
 | `store videoer` | Videos over 100 MB |
 | `glemte nedlastinger` | Files in Downloads |
 | `from github` | Downloads from github.com |
+| `writing apps` | Applications that write: Write, WordCraft, Hype |
+| `nettleser` | A browser, whatever language the entry speaks |
 | `invoice .pdf` | A name, and a kind of file |
 | `notater eldre enn 30 dager` | Older than 30 days |
 

@@ -3,6 +3,7 @@
 #include <QAbstractListModel>
 #include <QDateTime>
 #include <QHash>
+#include <QRegularExpression>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -36,6 +37,9 @@ struct Entry {
     QString command;
     QString iconName;
     QString comment;
+    // What the entry says about itself — its generic name, keywords and
+    // categories — so a search for what an app is can find it.
+    QString keywords;
     // Where a download came from, read from the file's own xdg.origin.url.
     QString source;
     // The words inside a picture, read once and kept in a cache; empty for
@@ -62,12 +66,17 @@ struct Filter {
     qint64 maxSize = -1;
     qint64 after = 0;
     qint64 before = 0;
-    QString text;        // lowercase, looked for in the name
+    QString text;        // every word looked for in the name, the entry's own
+                         // words, where it came from, and its picture's text
+    // Words understood as concepts ("writing") rather than as names: the files
+    // they stand for say write, text, note or skriv somewhere.
+    QVector<QRegularExpression> hints;
     QStringList sources; // host substrings, for downloads
     bool screenshotsOnly = false;
     bool installersOnly = false;
 
     bool operator==(const Filter &other) const;
+    QStringList hintPatterns() const;
     bool matches(const Entry &entry) const;
     bool isEmpty() const;
 };

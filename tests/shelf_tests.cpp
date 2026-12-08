@@ -226,6 +226,46 @@ private slots:
         QVERIFY(norwegian.filter.after > 0);
     }
 
+    void searchFindsAppsByWhatTheyAre() {
+        QTemporaryDir apps;
+        QVERIFY(write(apps.path() + "/write.desktop",
+                      "[Desktop Entry]\nType=Application\nName=Write\nGenericName=Markdown Writer\n"
+                      "Comment=Dead-simple Markdown writing app\nKeywords=markdown;write;notes;text;editor;\n"
+                      "Categories=Office;WordProcessor;TextEditor;\nExec=omawrite %f\nIcon=omawrite\n"));
+        QVERIFY(write(apps.path() + "/browser.desktop",
+                      "[Desktop Entry]\nType=Application\nName=Ladybird\nComment=A web browser\n"
+                      "Keywords=web;browser;\nExec=ladybird\nIcon=ladybird\n"));
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+
+        // What the words mean, before anything is read: "writing apps" is the
+        // applications, matching what writes, not the word "writing".
+        const ParsedQuery parsed = parseSearchQuery("writing apps");
+        QCOMPARE(parsed.filter.categories, QSet<int>{int(Category::Apps)});
+        QVERIFY(parsed.filter.text.isEmpty());
+        QCOMPARE(parsed.filter.hints.size(), 1);
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, true, {apps.path()});
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        QCOMPARE(backend.totalFiles(), 2);
+
+        backend.setSection("apps");
+        QCOMPARE(backend.fileCount(), 2);
+
+        backend.setQuery("writing apps");
+        QCOMPARE(backend.fileCount(), 1);
+        QCOMPARE(backend.current().value("name").toString(), QString("Write"));
+
+        // A kind of program, in Norwegian, without the type word.
+        backend.setQuery("nettleser");
+        QCOMPARE(backend.fileCount(), 1);
+        QCOMPARE(backend.current().value("name").toString(), QString("Ladybird"));
+
+        // A word that isn't in any entry still finds nothing.
+        backend.setQuery("astrophysics apps");
+        QCOMPARE(backend.fileCount(), 0);
+    }
+
     void searchNarrowsTheList() {
         QTemporaryDir dir;
         makeFile(dir.path(), "Invoice.pdf");
