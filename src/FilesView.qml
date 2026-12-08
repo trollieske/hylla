@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import "style"
 
 // Everything in the section, as big cards or as lines. One property decides
@@ -20,6 +21,20 @@ Item {
         objectName: "grid"
         anchors.fill: parent
         visible: backend.layout === "grid"
+        // A shelf arrives rather than appearing: the first few rows fade in,
+        // and everything after a filter slides into place. Off for very large
+        // folders, where the animation would cost more than it gives.
+        add: Transition {
+            enabled: backend.fileCount < 400
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 170; easing.type: Easing.OutCubic }
+            NumberAnimation { property: "y"; from: 12; duration: 200; easing.type: Easing.OutCubic }
+        }
+        displaced: Transition {
+            enabled: backend.fileCount < 400
+            NumberAnimation { properties: "x,y"; duration: 170; easing.type: Easing.OutCubic }
+        }
+        flickDeceleration: 1500
+        maximumFlickVelocity: 2800
         clip: true
         cellWidth: Math.floor((width - 48) / view.columns)
         cellHeight: backend.cardSize + 60
@@ -85,7 +100,18 @@ Item {
     ListView {
         id: list
         anchors.fill: parent
+        anchors.topMargin: 30
         visible: backend.layout === "list"
+        add: Transition {
+            enabled: backend.fileCount < 400
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 150 }
+        }
+        displaced: Transition {
+            enabled: backend.fileCount < 400
+            NumberAnimation { properties: "x,y"; duration: 150; easing.type: Easing.OutCubic }
+        }
+        flickDeceleration: 1500
+        maximumFlickVelocity: 2800
         clip: true
         model: backend.files
         topMargin: 4
@@ -115,6 +141,64 @@ Item {
             function onSelectedChanged() {
                 if (list.currentIndex !== backend.selectedIndex)
                     list.currentIndex = backend.selectedIndex;
+            }
+        }
+    }
+
+    // The list's columns, named, and each one a way to sort by it. The widths
+    // are the ones the rows use, so the words sit over the values.
+    Rectangle {
+        id: headers
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: backend.layout === "list" ? 30 : 0
+        visible: height > 0
+        color: "transparent"
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 24
+            anchors.rightMargin: 20
+            spacing: 12
+
+            Item { Layout.preferredWidth: 36 }
+
+            Repeater {
+                model: [
+                    { key: "name", label: qsTr("Name"), width: 0 },
+                    { key: "folder", label: qsTr("Folder"), width: 140 },
+                    { key: "kind", label: qsTr("Kind"), width: 64 },
+                    { key: "size", label: qsTr("Size"), width: 76 },
+                    { key: "date", label: qsTr("Date"), width: 96 }
+                ]
+
+                delegate: Item {
+                    id: header
+                    required property var modelData
+                    Layout.fillWidth: header.modelData.width === 0
+                    Layout.preferredWidth: header.modelData.width === 0 ? 100 : header.modelData.width
+                    Layout.fillHeight: true
+                    visible: header.modelData.key !== "folder" || list.width > 560
+                               && (header.modelData.key !== "date" || list.width > 640)
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.right: header.modelData.key === "size" || header.modelData.key === "date" ? parent.right : undefined
+                        anchors.left: header.modelData.key === "size" || header.modelData.key === "date" ? undefined : parent.left
+                        text: header.modelData.label + (backend.sortKey === header.modelData.key ? (backend.sortDescending ? " ↓" : " ↑") : "")
+                        font.pixelSize: 10
+                        font.letterSpacing: 0.5
+                        color: backend.sortKey === header.modelData.key ? theme.foreground : Style.muted
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        enabled: header.modelData.key !== "folder"
+                        onClicked: backend.setSort(header.modelData.key)
+                    }
+                }
             }
         }
     }

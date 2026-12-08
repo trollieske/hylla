@@ -1,6 +1,8 @@
 // shelf — find, see and clear out the files you lost track of.
 
+#include <QEvent>
 #include <QGuiApplication>
+#include <QNativeGestureEvent>
 #include <QIcon>
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
@@ -14,6 +16,33 @@
 #include "theme.h"
 #include "thumbnails.h"
 #include "translator.h"
+
+namespace {
+
+// A touchpad pinch arrives as a native zoom gesture. It changes the size of
+// the cards, the same way Ctrl and the wheel do, on whatever surface is under
+// the fingers.
+class PinchWatcher : public QObject {
+public:
+    explicit PinchWatcher(Backend *backend) : m_backend(backend) {}
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (event->type() == QEvent::NativeGesture) {
+            auto *gesture = static_cast<QNativeGestureEvent *>(event);
+            if (gesture->gestureType() == Qt::ZoomNativeGesture) {
+                m_backend->zoomBy(qBound(0.85, 1.0 + gesture->value(), 1.18));
+                return true;
+            }
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    Backend *m_backend;
+};
+
+} // namespace
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -55,6 +84,20 @@ int main(int argc, char *argv[]) {
     engine.load(quickSearch ? QUrl("qrc:/QuickWindow.qml") : QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+
+    // A window that opened should take the keyboard. Asking once, on the next
+    // turn of the event loop, gives the compositor the activation it needs
+    // instead of leaving the keys in whatever was in front before.
+    if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+        window->installEventFilter(new PinchWatcher(&backend));
+        // Offscreen there is nothing to activate, and its plugin says so.
+        if (QGuiApplication::platformName() != QLatin1String("offscreen")) {
+            QTimer::singleShot(0, window, [window] {
+                window->raise();
+                window->requestActivate();
+            });
+        }
+    }
 
     // `shelf ~/Downloads` opens that folder, the way a file manager called
     // from a terminal is expected to, and `shelf --query "pdf over 5 mb"`

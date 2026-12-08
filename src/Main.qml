@@ -141,7 +141,56 @@ ApplicationWindow {
                     font.pixelSize: 11
                     color: win.muted
                     elide: Text.ElideMiddle
-                    visible: text !== ""
+                    visible: text !== "" && backend.section !== "folder"
+                }
+
+                // Inside a folder, the path itself is the way back up.
+                Row {
+                    id: crumbs
+                    Layout.fillWidth: true
+                    spacing: 4
+                    visible: backend.section === "folder"
+
+                    readonly property var parts: {
+                        const all = backend.folder.split("/").filter(function (part) { return part !== ""; });
+                        return all;
+                    }
+
+                    Repeater {
+                        model: crumbs.parts
+
+                        delegate: Row {
+                            required property int index
+                            required property string modelData
+                            spacing: 4
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: index === 0 ? "/" + modelData : modelData
+                                font.pixelSize: 11
+                                color: crumbHover.hovered ? theme.accent : win.muted
+                                HoverHandler { id: crumbHover }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: index < crumbs.parts.length - 1
+                                text: "›"
+                                font.pixelSize: 11
+                                color: win.muted
+                                opacity: 0.6
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    let path = "";
+                                    for (let i = 0; i <= index; ++i)
+                                        path += "/" + crumbs.parts[i];
+                                    backend.navigate(path);
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -406,9 +455,20 @@ ApplicationWindow {
                     spacing: 0
 
                     StackLayout {
+                        id: pages
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        currentIndex: backend.view === "home" ? 0 : backend.view === "duplicates" ? 2 : backend.view === "cleanup" ? 3 : 1
+                        currentIndex: backend.view === "home" ? 0
+                                    : backend.view === "duplicates" ? 2
+                                    : backend.view === "cleanup" ? 3
+                                    : backend.view === "storage" ? 4 : 1
+
+                        // A section arrives with a short fade rather than a cut.
+                        onCurrentIndexChanged: pageFade.restart()
+                        SequentialAnimation {
+                            id: pageFade
+                            NumberAnimation { target: pages; property: "opacity"; from: 0.35; to: 1; duration: 150; easing.type: Easing.OutCubic }
+                        }
 
                         // Home
                         Item {
@@ -457,6 +517,17 @@ ApplicationWindow {
                             Layout.fillHeight: true
 
                             CleanupView {
+                                anchors.fill: parent
+                            }
+                        }
+
+                        // Storage
+                        Item {
+                            objectName: "storageView"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            StorageView {
                                 anchors.fill: parent
                             }
                         }
@@ -547,6 +618,8 @@ ApplicationWindow {
                     { keys: "Return", action: qsTr("Open it") },
                     { keys: "Shift+Return", action: qsTr("Show it in its folder") },
                     { keys: "Delete", action: qsTr("Move it to the trash") },
+                    { keys: "Ctrl+C / Ctrl+V", action: qsTr("Copy and paste files") },
+                    { keys: "Ctrl+Shift+N", action: qsTr("New folder") },
                     { keys: "/", action: qsTr("Search, as you would say it") },
                     { keys: "Ctrl+A", action: qsTr("Pick every file in the section") },
                     { keys: "G / L", action: qsTr("Grid or list") },
@@ -557,6 +630,7 @@ ApplicationWindow {
                     { keys: "H", action: qsTr("Home") },
                     { keys: "1 … 6", action: qsTr("Images through Apps") },
                     { keys: "R", action: qsTr("Recents") },
+                    { keys: "T", action: qsTr("Storage") },
                     { keys: "D", action: qsTr("Duplicates") },
                     { keys: "C", action: qsTr("Clean Up") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
@@ -617,6 +691,8 @@ ApplicationWindow {
         MenuItem { text: qsTr("Copy"); onTriggered: backend.copyPaths(win.pickedPaths()) }
         MenuItem { text: qsTr("Copy path"); onTriggered: backend.copyPath(backend.current.path || "") }
         MenuItem { text: qsTr("Pin the folder"); onTriggered: backend.pinPath(backend.current.folder || "") }
+        MenuItem { text: qsTr("Paste here"); onTriggered: backend.pasteInto(backend.current.folder || backend.folder) }
+        MenuItem { text: qsTr("New folder here"); onTriggered: backend.newFolder() }
         MenuSeparator {}
         MenuItem { text: qsTr("Move to the trash"); onTriggered: backend.trashPaths(win.pickedPaths()) }
     }
@@ -665,12 +741,16 @@ ApplicationWindow {
     Shortcut { sequence: "Return"; enabled: !win.typing && !quickLook.opened; onActivated: backend.open(backend.selectedIndex) }
     Shortcut { sequence: "Shift+Return"; enabled: !win.typing && !quickLook.opened; onActivated: backend.reveal(backend.selectedIndex) }
     Shortcut { sequence: "Delete"; enabled: !win.typing && !quickLook.opened; onActivated: backend.trashPaths(win.pickedPaths()) }
+    Shortcut { sequence: "Ctrl+V"; enabled: !win.typing; onActivated: backend.pasteInto(backend.folder) }
+    Shortcut { sequence: "Ctrl+Shift+N"; enabled: !win.typing; onActivated: backend.newFolder() }
+    Shortcut { sequence: "Ctrl+C"; enabled: !win.typing; onActivated: backend.copyPaths(win.pickedPaths()) }
     Shortcut { sequence: "/"; enabled: !win.typing; onActivated: win.focusSearch() }
     Shortcut { sequence: "Ctrl+F"; onActivated: win.focusSearch() }
     Shortcut { sequence: "Escape"; enabled: !win.typing; onActivated: win.picked = ({}) }
     Shortcut { sequence: "Backspace"; enabled: !win.typing; onActivated: backend.goBack() }
     Shortcut { sequence: "H"; enabled: !win.typing; onActivated: backend.goHome() }
     Shortcut { sequence: "R"; enabled: !win.typing; onActivated: backend.setSection("recents") }
+    Shortcut { sequence: "T"; enabled: !win.typing; onActivated: backend.setSection("storage") }
     Shortcut { sequence: "1"; enabled: !win.typing; onActivated: backend.setSection("images") }
     Shortcut { sequence: "2"; enabled: !win.typing; onActivated: backend.setSection("videos") }
     Shortcut { sequence: "3"; enabled: !win.typing; onActivated: backend.setSection("music") }

@@ -33,6 +33,11 @@ Shelf is another way to look at them.
 - **Clean Up.** Old installers, forgotten downloads, old screenshots, big old
   videos and huge files, each reviewed in a list with what it weighs before
   anything moves.
+- **Storage, as a mosaic.** Every file a rectangle whose area is its share of
+  the disk, colored by kind, with the biggest files listed and weighed beside
+  it. The file that is eating your disk is impossible to miss.
+- **A library bar on Home**: what the whole thing weighs, split by kind, one
+  click from the section it stands for.
 - **Quick look, an inspector and a music player**, in the window, with the
   keyboard.
 
@@ -74,6 +79,8 @@ o.bind("SUPER + SLASH", "Quick search", "shelf --quick")
 hl.window_rule({ match = { class = "^(shelf)$", title = "^(Quick Search)$" }, float = true, center = true })
 ```
 
+![Storage as a mosaic: every file's area is its size, in its kind's color](docs/storage.png)
+
 ![Every kind of file on its own shelf](docs/images.png)
 
 ## Shortcuts
@@ -89,7 +96,7 @@ hl.window_rule({ match = { class = "^(shelf)$", title = "^(Quick Search)$" }, fl
 | `Ctrl+A` | Pick every file in the section |
 | `Ctrl` click / `Shift` click | Pick one / a run of them |
 | `G` / `L` | Grid or list |
-| `+` / `−` | Bigger or smaller cards |
+| `+` / `−`, Ctrl+wheel, pinch | Bigger or smaller cards |
 | `S` | Change what it is sorted by |
 | `I` | Show or hide the inspector |
 | `H` | Home |
@@ -97,6 +104,9 @@ hl.window_rule({ match = { class = "^(shelf)$", title = "^(Quick Search)$" }, fl
 | `R` | Recents |
 | `D` | Duplicates |
 | `C` | Clean Up |
+| `T` | Storage |
+| `Ctrl+C` / `Ctrl+V` | Copy files, and paste them into a folder |
+| `Ctrl+Shift+N` | New folder |
 | `Backspace` | Back |
 | `?` | Every shortcut |
 | `Q` | Quit |

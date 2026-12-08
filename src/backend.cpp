@@ -160,6 +160,91 @@ quint64 differenceHash(const QString &path) {
     return hash;
 }
 
+// ------------------------------------------------------------------ treemap
+// The squarified treemap: take the biggest item, grow a row along the short
+// side of what is left while the row stays as square as possible, then start
+// the next row in the space that remains. It is what makes a folder of mixed
+// sizes read as a mosaic instead of a set of slivers.
+qreal worstAspect(const QVector<qreal> &row, qreal side) {
+    qreal sum = 0, largest = 0, smallest = 1e30;
+    for (qreal area : row) {
+        sum += area;
+        largest = qMax(largest, area);
+        smallest = qMin(smallest, area);
+    }
+    if (sum <= 0 || smallest <= 0)
+        return 1e30;
+    return qMax((side * side * largest) / (sum * sum), (sum * sum) / (side * side * smallest));
+}
+
+// Lays `areas` out in `area`, returning one rectangle per area, in order.
+QVector<QRectF> squarify(const QVector<qreal> &areas, const QRectF &area) {
+    QVector<QRectF> tiles;
+    tiles.reserve(areas.size());
+    qreal total = 0;
+    for (qreal a : areas)
+        total += a;
+    if (total <= 0 || area.width() <= 0 || area.height() <= 0)
+        return tiles;
+
+    // Areas as a share of the rectangle, biggest first.
+    QVector<QPair<qreal, int>> items;
+    items.reserve(areas.size());
+    qreal scale = (area.width() * area.height()) / total;
+    for (int i = 0; i < areas.size(); ++i)
+        items.append({areas[i] * scale, i});
+    std::sort(items.begin(), items.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+
+    QVector<QRectF> placed(areas.size());
+    QRectF left = area;
+    int next = 0;
+    while (next < items.size()) {
+        const qreal side = qMin(left.width(), left.height());
+        QVector<qreal> row;
+        QVector<int> rowIndex;
+        qreal rowSum = 0;
+        while (next < items.size()) {
+            row.append(items[next].first);
+            rowSum += items[next].first;
+            if (row.size() > 1 && worstAspect(row, side) > worstAspect(row.mid(0, row.size() - 1), side)) {
+                row.removeLast();
+                rowSum -= items[next].first;
+                break;
+            }
+            rowIndex.append(items[next].second);
+            ++next;
+        }
+        if (row.isEmpty())
+            break;
+
+        if (left.width() >= left.height()) {
+            // A column down the left side.
+            const qreal columnWidth = rowSum / left.height();
+            qreal y = left.top();
+            for (int i = 0; i < row.size(); ++i) {
+                const qreal height = row[i] / columnWidth;
+                placed[rowIndex[i]] = QRectF(left.left(), y, columnWidth, height);
+                y += height;
+            }
+            left.setLeft(left.left() + columnWidth);
+        } else {
+            // A row across the top.
+            const qreal rowHeight = rowSum / left.width();
+            qreal x = left.left();
+            for (int i = 0; i < row.size(); ++i) {
+                const qreal width = row[i] / rowHeight;
+                placed[rowIndex[i]] = QRectF(x, left.top(), width, rowHeight);
+                x += width;
+            }
+            left.setTop(left.top() + rowHeight);
+        }
+        left = left.normalized();
+        if (left.width() <= 0.5 || left.height() <= 0.5)
+            break;
+    }
+    return placed;
+}
+
 int hamming(quint64 left, quint64 right) {
     return __builtin_popcountll(left ^ right);
 }
@@ -206,6 +291,10 @@ QAbstractListModel *Backend::files() const {
 
 int Backend::fileCount() const {
     return m_model->count();
+}
+
+QString Backend::lastFreedText() const {
+    return m_lastFreed > 0 ? humanSize(m_lastFreed) : QString();
 }
 
 QString Backend::reclaimableText() const {
@@ -281,6 +370,12 @@ void Backend::startScan() {
     connect(&m_scanWatcher, &QFutureWatcher<void>::finished, this, [this] {
         m_all = *m_scanResult;
         m_scanning = false;
+        m_duplicates.clear();
+        m_dupGroups.clear();
+        m_duplicatesBytes = 0;
+        m_duplicatesScanned = false;
+        m_lastFreed = 0;
+        emit lastFreedChanged();
         emit scanChanged();
         applyView();
         refreshIndex();
@@ -341,6 +436,8 @@ QString Backend::sectionTitle(const QString &section) const {
         return tr("Large files");
     if (section == QLatin1String("installers"))
         return tr("Installers");
+    if (section == QLatin1String("storage"))
+        return tr("Storage");
     if (section == QLatin1String("duplicates"))
         return tr("Duplicates");
     if (section == QLatin1String("cleanup"))
@@ -422,14 +519,13 @@ void Backend::refreshIndex() {
     m_shelves.clear();
     m_recent.clear();
     m_cleanup.clear();
+    m_storageShelves.clear();
+    m_largest.clear();
     m_cleanupLists.clear();
     m_reclaimable = 0;
-    // A rescan invalidates what was found, so the next look starts over
-    // rather than showing groups whose files may be gone.
-    m_duplicates.clear();
-    m_dupGroups.clear();
-    m_duplicatesBytes = 0;
-    m_duplicatesScanned = false;
+    // A file that is gone leaves a group; a file that is still there keeps it,
+    // so cleaning up one copy doesn't throw away the rest of what was found.
+    pruneDuplicates();
 
     const Category categories[] = {Category::Images, Category::Videos, Category::Music,
                                    Category::Documents, Category::Archives, Category::Apps};
@@ -516,8 +612,59 @@ void Backend::refreshIndex() {
         });
     }
 
-    for (const QVariant &card : std::as_const(m_cleanup))
-        m_reclaimable += card.toMap().value(QStringLiteral("bytes")).toLongLong();
+    // What the library weighs, shelf by shelf, and the biggest files in it.
+    m_libraryBytes = 0;
+    m_appCount = 0;
+    for (const Entry &entry : std::as_const(m_all)) {
+        if (entry.isApp) {
+            ++m_appCount;
+            continue;
+        }
+        m_libraryBytes += entry.size;
+    }
+    for (Category category : {Category::Images, Category::Videos, Category::Music, Category::Documents,
+                              Category::Archives, Category::Apps, Category::Other}) {
+        qint64 bytes = 0;
+        int count = 0;
+        for (const Entry &entry : std::as_const(m_all)) {
+            if (entry.category != category || entry.isApp)
+                continue;
+            bytes += entry.size;
+            ++count;
+        }
+        if (count == 0)
+            continue;
+        m_storageShelves.append(QVariantMap{
+            {QStringLiteral("key"), categoryKey(category)},
+            {QStringLiteral("label"), categoryLabel(category)},
+            {QStringLiteral("bytes"), bytes},
+            {QStringLiteral("sizeText"), humanSize(bytes)},
+            {QStringLiteral("count"), count},
+            {QStringLiteral("share"), m_libraryBytes > 0 ? double(bytes) / double(m_libraryBytes) : 0.0},
+        });
+    }
+
+    QVector<Entry> big;
+    big.reserve(m_all.size());
+    for (const Entry &entry : std::as_const(m_all))
+        if (!entry.isApp && entry.size > 0)
+            big.append(entry);
+    std::sort(big.begin(), big.end(), [](const Entry &a, const Entry &b) { return a.size > b.size; });
+    if (big.size() > 40)
+        big.resize(40);
+    for (const Entry &entry : std::as_const(big)) {
+        m_largest.append(QVariantMap{
+            {QStringLiteral("path"), entry.path},
+            {QStringLiteral("name"), entry.name},
+            {QStringLiteral("folder"), entry.folder},
+            {QStringLiteral("bytes"), entry.size},
+            {QStringLiteral("sizeText"), humanSize(entry.size)},
+            {QStringLiteral("share"), m_libraryBytes > 0 ? double(entry.size) / double(m_libraryBytes) : 0.0},
+            {QStringLiteral("category"), categoryKey(entry.category)},
+            {QStringLiteral("thumb"), thumbOf(entry)},
+        });
+    }
+
     recomputeDuplicates();
     emit indexChanged();
 }
@@ -542,6 +689,13 @@ void Backend::setSection(const QString &section) {
         m_view = QStringLiteral("cleanup");
         m_title = tr("Clean Up");
         m_subtitle = tr("What you can get back, and where it is");
+        emit viewChanged();
+        return;
+    }
+    if (section == QLatin1String("storage")) {
+        m_view = QStringLiteral("storage");
+        m_title = tr("Storage");
+        m_subtitle = tr("What the disk is full of");
         emit viewChanged();
         return;
     }
@@ -916,14 +1070,22 @@ void Backend::trash(const QStringList &paths) {
     }
     if (existing.isEmpty())
         return;
+    qint64 freed = 0;
+    for (const QString &path : std::as_const(existing))
+        for (const Entry &entry : std::as_const(m_all))
+            if (entry.path == path)
+                freed += entry.size;
+
     auto *process = new QProcess(this);
-    connect(process, &QProcess::finished, this, [this, process, existing](int code, QProcess::ExitStatus status) {
+    connect(process, &QProcess::finished, this, [this, process, existing, freed](int code, QProcess::ExitStatus status) {
         process->deleteLater();
         if (status != QProcess::NormalExit || code != 0) {
             setMessage(tr("Couldn't move %n files to the trash", "", int(existing.size())));
             return;
         }
         removeFromLibrary(existing);
+        m_lastFreed = freed;
+        emit lastFreedChanged();
         setMessage(tr("Moved %n files to the trash", "", int(existing.size())));
     });
     process->start(QStringLiteral("gio"), QStringList{"trash", "--"} + existing);
@@ -1259,6 +1421,166 @@ void Backend::trashCleanup(const QString &id) {
         trash(paths);
         return;
     }
+}
+
+// ------------------------------------------------------------- the library
+
+QVariantList Backend::treemap(qreal width, qreal height) const {
+    QVariantList tiles;
+    if (width <= 0 || height <= 0)
+        return tiles;
+
+    QVector<Entry> files;
+    for (const Entry &entry : std::as_const(m_all))
+        if (!entry.isApp && entry.size > 0)
+            files.append(entry);
+    if (files.isEmpty())
+        return tiles;
+    std::sort(files.begin(), files.end(), [](const Entry &a, const Entry &b) { return a.size > b.size; });
+
+    // A few hundred rectangles is already more than an eye can pick apart, so
+    // the smallest are summed into one tile rather than drawn as dust.
+    const int limit = 220;
+    qint64 rest = 0;
+    if (files.size() > limit) {
+        for (int i = limit; i < files.size(); ++i)
+            rest += files[i].size;
+        files.resize(limit);
+    }
+
+    QVector<qreal> areas;
+    areas.reserve(files.size() + 1);
+    for (const Entry &entry : std::as_const(files))
+        areas.append(qreal(entry.size));
+    if (rest > 0)
+        areas.append(qreal(rest));
+
+    const QVector<QRectF> rects = squarify(areas, QRectF(0, 0, width, height));
+    for (int i = 0; i < files.size() && i < rects.size(); ++i) {
+        const Entry &entry = files[i];
+        const QRectF rect = rects[i];
+        tiles.append(QVariantMap{
+            {QStringLiteral("x"), rect.x()},
+            {QStringLiteral("y"), rect.y()},
+            {QStringLiteral("w"), rect.width()},
+            {QStringLiteral("h"), rect.height()},
+            {QStringLiteral("path"), entry.path},
+            {QStringLiteral("name"), entry.name},
+            {QStringLiteral("kind"), entry.suffix.toUpper()},
+            {QStringLiteral("bytes"), entry.size},
+            {QStringLiteral("sizeText"), humanSize(entry.size)},
+            {QStringLiteral("category"), categoryKey(entry.category)},
+            {QStringLiteral("thumb"), thumbOf(entry)},
+            {QStringLiteral("rest"), false},
+        });
+    }
+    if (rest > 0 && rects.size() > files.size()) {
+        const QRectF rect = rects[files.size()];
+        tiles.append(QVariantMap{
+            {QStringLiteral("x"), rect.x()},
+            {QStringLiteral("y"), rect.y()},
+            {QStringLiteral("w"), rect.width()},
+            {QStringLiteral("h"), rect.height()},
+            {QStringLiteral("path"), QString()},
+            {QStringLiteral("name"), tr("%n more files", "", int(m_all.size() - int(files.size())))},
+            {QStringLiteral("kind"), QString()},
+            {QStringLiteral("bytes"), rest},
+            {QStringLiteral("sizeText"), humanSize(rest)},
+            {QStringLiteral("category"), QStringLiteral("other")},
+            {QStringLiteral("thumb"), QString()},
+            {QStringLiteral("rest"), true},
+        });
+    }
+    return tiles;
+}
+
+void Backend::zoomBy(qreal factor) {
+    if (factor <= 0 || qFuzzyCompare(factor, 1.0))
+        return;
+    const int next = qBound(140, int(std::lround(double(m_cardSize) * factor)), 360);
+    if (next == m_cardSize)
+        return;
+    m_cardSize = next;
+    m_settings.setValue(QStringLiteral("cardSize"), m_cardSize);
+    emit layoutChanged();
+}
+
+void Backend::newFolder() {
+    const QString base = m_section == QLatin1String("folder") && !m_folder.isEmpty() ? m_folder : QDir::homePath();
+    QString name = tr("New folder");
+    for (int i = 2; QFileInfo::exists(base + QLatin1Char('/') + name); ++i)
+        name = tr("New folder %1").arg(i);
+    if (!QDir().mkpath(base + QLatin1Char('/') + name)) {
+        setMessage(tr("Couldn't make a folder in %1").arg(base));
+        return;
+    }
+    setMessage(tr("Made %1").arg(name));
+    if (m_section == QLatin1String("folder"))
+        openFolder(base, false);
+}
+
+void Backend::pasteInto(const QString &folder) {
+    // The clipboard is the desktop's, so what was copied in another file
+    // manager can be pasted here, and the other way round.
+    QProcess clipboard;
+    clipboard.start(QStringLiteral("wl-paste"), {QStringLiteral("--type"), QStringLiteral("text/uri-list")});
+    if (!clipboard.waitForFinished(1500)) {
+        setMessage(tr("Nothing to paste"));
+        return;
+    }
+    QStringList sources;
+    for (const QString &line : QString::fromUtf8(clipboard.readAllStandardOutput()).split(QLatin1Char('\n'))) {
+        const QString path = QUrl(line.trimmed()).toLocalFile();
+        if (!path.isEmpty() && QFileInfo::exists(path))
+            sources.append(path);
+    }
+    if (sources.isEmpty()) {
+        setMessage(tr("Nothing to paste"));
+        return;
+    }
+    const QString destination = !folder.isEmpty() ? folder : (m_section == QLatin1String("folder") ? m_folder
+                                                                                                 : QDir::homePath());
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process, sources, destination](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        if (status != QProcess::NormalExit || code != 0) {
+            setMessage(tr("Couldn't paste into %1").arg(destination.section(QLatin1Char('/'), -1)));
+            return;
+        }
+        setMessage(tr("Pasted %n files", "", int(sources.size())));
+        if (m_section == QLatin1String("folder") && m_folder == destination)
+            openFolder(destination, false);
+        startScan();
+    });
+    connect(process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
+        setMessage(tr("Couldn't paste here"));
+    });
+    process->start(QStringLiteral("gio"), QStringList{QStringLiteral("copy"), QStringLiteral("--")} + sources
+                                                 + QStringList{destination});
+}
+
+void Backend::pruneDuplicates() {
+    if (m_duplicates.isEmpty()) {
+        m_dupGroups.clear();
+        m_duplicatesBytes = 0;
+        return;
+    }
+    QSet<QString> present;
+    for (const Entry &entry : std::as_const(m_all))
+        present.insert(entry.path);
+    QVector<DuplicateGroup> kept;
+    for (DuplicateGroup group : std::as_const(m_duplicates)) {
+        QVector<DuplicateFile> files;
+        for (const DuplicateFile &file : std::as_const(group.files))
+            if (present.contains(file.path))
+                files.append(file);
+        if (files.size() < 2)
+            continue;
+        group.files = files;
+        kept.append(group);
+    }
+    m_duplicates = kept;
+    recomputeDuplicates();
 }
 
 // ---------------------------------------------------------------- playback

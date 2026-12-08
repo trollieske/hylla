@@ -68,6 +68,12 @@ class Backend : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
     Q_PROPERTY(bool duplicatesScanned READ duplicatesScanned NOTIFY duplicatesChanged)
     Q_PROPERTY(bool readingImageText READ readingImageText NOTIFY textIndexChanged)
+    Q_PROPERTY(qint64 libraryBytes READ libraryBytes NOTIFY indexChanged)
+    Q_PROPERTY(QVariantList storageShelves READ storageShelves NOTIFY indexChanged)
+    Q_PROPERTY(QVariantList largestFiles READ largestFiles NOTIFY indexChanged)
+    Q_PROPERTY(qint64 lastFreedBytes READ lastFreedBytes NOTIFY lastFreedChanged)
+    Q_PROPERTY(QString lastFreedText READ lastFreedText NOTIFY lastFreedChanged)
+    Q_PROPERTY(int appCount READ appCount NOTIFY indexChanged)
 
 public:
     // A test passes its own settings file and the folders it wants scanned, so
@@ -105,6 +111,12 @@ public:
     bool duplicateBusy() const { return m_dupBusy; }
     bool duplicatesScanned() const { return m_duplicatesScanned; }
     bool readingImageText() const { return m_readingText; }
+    qint64 libraryBytes() const { return m_libraryBytes; }
+    QVariantList storageShelves() const { return m_storageShelves; }
+    QVariantList largestFiles() const { return m_largest; }
+    qint64 lastFreedBytes() const { return m_lastFreed; }
+    QString lastFreedText() const;
+    int appCount() const { return m_appCount; }
     QString duplicatesTotalText() const;
     QVariantList pins() const { return m_pins; }
     QString folder() const { return m_folder; }
@@ -150,6 +162,12 @@ public:
 
     // Duplicates and clean up.
     Q_INVOKABLE void scanDuplicates();
+    // The library as rectangles: each file's area is its share of the whole,
+    // laid out to be as square as a mosaic allows.
+    Q_INVOKABLE QVariantList treemap(qreal width, qreal height) const;
+    Q_INVOKABLE void zoomBy(qreal factor);
+    Q_INVOKABLE void newFolder();
+    Q_INVOKABLE void pasteInto(const QString &folder);
     Q_INVOKABLE void chooseKeep(int group, int file);
     Q_INVOKABLE void trashGroup(int group);
     Q_INVOKABLE void openCleanup(const QString &id);
@@ -186,11 +204,13 @@ signals:
     void playingChanged();
     void messageChanged();
     void textIndexChanged();
+    void lastFreedChanged();
 
 private:
     void applyView();
     void launchApp(const Entry &entry);
     void indexImageTexts();
+    void pruneDuplicates();
     void setEntryText(const QString &path, const QString &text);
     void refreshIndex();
     void recomputeDuplicates();
@@ -224,6 +244,11 @@ private:
     int m_scanned = 0;
     QVariantList m_shelves;
     QVariantList m_recent;
+    QVariantList m_storageShelves;
+    QVariantList m_largest;
+    qint64 m_libraryBytes = 0;
+    qint64 m_lastFreed = 0;
+    int m_appCount = 0;
     QVariantList m_cleanup;
     qint64 m_reclaimable = 0;
     struct CleanupList {

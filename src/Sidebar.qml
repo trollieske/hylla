@@ -179,6 +179,11 @@ Rectangle {
                     label: qsTr("Large files")
                     icon: "archive"
                 }
+                NavRow {
+                    sectionKey: "storage"
+                    label: qsTr("Storage")
+                    icon: "storage"
+                }
 
                 NavHeading { text: qsTr("CLEAN UP") }
 

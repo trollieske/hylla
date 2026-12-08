@@ -67,6 +67,8 @@ Item {
         color: Style.panel
         border.width: card.current || card.picked ? 2 : 0
         border.color: theme.accent
+        scale: hover.hovered && !card.current && !card.picked ? 1.015 : 1
+        Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
 
         Image {
             id: picture

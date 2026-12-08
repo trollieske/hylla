@@ -26,4 +26,31 @@ QtObject {
     readonly property color accentHairline: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.38)
     readonly property int radius: theme.radius
     readonly property int smallRadius: Math.min(6, theme.radius)
+
+    // The color a kind of file wears, on a shelf card, in the storage mosaic
+    // and in the legend: the theme's own colors, so it follows a theme switch
+    // like everything else.
+    function categoryColor(key) {
+        if (key === "images")
+            return theme.colors.blue || theme.accent;
+        if (key === "videos")
+            return theme.colors.magenta || theme.accent;
+        if (key === "music")
+            return theme.colors.cyan || theme.accent;
+        if (key === "documents")
+            return theme.colors.green || theme.accent;
+        if (key === "archives")
+            return theme.colors.orange || theme.accent;
+        if (key === "apps")
+            return theme.colors.red || theme.accent;
+        if (key === "other")
+            return theme.colors.brown || theme.colors.selection || theme.accent;
+        return theme.colors.brown || theme.accent;
+    }
+
+    // Text that sits on one of those colors, dark on a light one and light on
+    // a dark one, so a tile label is readable whatever the theme does.
+    function onColor(color) {
+        return (0.299 * color.r + 0.587 * color.g + 0.114 * color.b) > 0.55 ? "#12121a" : "#f4f2ef";
+    }
 }

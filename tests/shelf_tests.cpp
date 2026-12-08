@@ -62,10 +62,32 @@ QString makeFile(const QString &directory, const QString &name, qint64 bytes = 1
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return {};
-    file.write(QByteArray(int(qMin<qint64>(bytes, 4096)), 'x'));
+    file.write(QByteArray(int(bytes), 'x'));
     file.close();
     return path;
 }
+
+
+// A stand-in for gio's trash on PATH, because where the real one works depends
+// on the mount: a test says what the app does with the answer without moving
+// the user's files anywhere. It moves them to a folder of its own instead.
+struct FakeTrash {
+    QTemporaryDir dir;
+    QString trashed;
+    QByteArray oldPath;
+
+    FakeTrash() {
+        QDir(dir.path()).mkpath("bin");
+        trashed = dir.path() + "/trashed";
+        const QString gio = dir.path() + "/bin/gio";
+        write(gio, "#!/bin/bash\nshift\nmkdir -p '" + trashed.toUtf8() + "'\nfor path in \"$@\"; do mv \"$path\" '"
+                       + trashed.toUtf8() + "/'; done\n");
+        QFile::setPermissions(gio, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        oldPath = qgetenv("PATH");
+        qputenv("PATH", dir.path().toUtf8() + "/bin:" + oldPath);
+    }
+    ~FakeTrash() { qputenv("PATH", oldPath); }
+};
 
 QJsonObject readCatalog(const QString &path) {
     QFile file(path);
@@ -301,19 +323,7 @@ private slots:
         QTemporaryDir settings;
         const QString doomed = makeFile(dir.path(), "doomed.txt");
         makeFile(dir.path(), "kept.txt");
-
-        // The trash is gio's, and where it works depends on the mount. A fake
-        // one on PATH stands in for it, so the test says what the app does
-        // with the answer without moving the user's own files anywhere.
-        QTemporaryDir fake;
-        const QString trashDir = fake.path() + "/trashed";
-        QVERIFY(QDir(fake.path()).mkpath("bin"));
-        const QString gio = fake.path() + "/bin/gio";
-        QVERIFY(write(gio, "#!/bin/bash\nshift\nmkdir -p '" + trashDir.toUtf8() + "'\nfor path in \"$@\"; do mv \"$path\" '"
-                             + trashDir.toUtf8() + "/'; done\n"));
-        QFile::setPermissions(gio, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-        const QByteArray oldPath = qgetenv("PATH");
-        qputenv("PATH", fake.path().toUtf8() + "/bin:" + oldPath);
+        FakeTrash trash;
 
         Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
@@ -323,11 +333,10 @@ private slots:
         // The move happens in gio, off the GUI thread, so the window keeps
         // working while a big file goes.
         QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(doomed), 10000);
-        QVERIFY(QFileInfo::exists(trashDir + "/doomed.txt"));
+        QVERIFY(QFileInfo::exists(trash.trashed + "/doomed.txt"));
         QTRY_COMPARE_WITH_TIMEOUT(backend.fileCount(), 1, 10000);
         QVERIFY(backend.message().contains("trash", Qt::CaseInsensitive));
-
-        qputenv("PATH", oldPath);
+        QTRY_VERIFY_WITH_TIMEOUT(backend.lastFreedBytes() > 0, 5000);
     }
 
     void quickWindowLoads() {
@@ -426,6 +435,7 @@ private slots:
         makeFile(dir.path(), "other.txt", 1000);
         QTemporaryDir settings;
 
+        FakeTrash trash;
         Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
         backend.scanDuplicates();
@@ -433,6 +443,51 @@ private slots:
         QCOMPARE(backend.duplicateGroups().size(), 1);
         QCOMPARE(backend.duplicateGroups().first().toMap().value("count").toInt(), 2);
         QVERIFY(backend.duplicatesTotalText() != "0 B");
+    }
+
+    void cleaningUpKeepsTheRestOfWhatWasFound() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        makeFile(dir.path(), "one.jpg", 30000);
+        makeFile(dir.path(), "two.jpg", 30000);
+        makeFile(dir.path(), "three.jpg", 30000);
+        makeFile(dir.path(), "four.bin", 20000);
+        makeFile(dir.path(), "five.bin", 20000);
+
+        FakeTrash trash;
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        backend.scanDuplicates();
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.duplicateBusy(), 20000);
+        QCOMPARE(backend.duplicateGroups().size(), 2);
+        QVERIFY(backend.duplicatesScanned());
+        const qint64 before = backend.reclaimable();
+        QVERIFY(before > 0);
+
+        // Trashing one copy of one group leaves the other group found, and the
+        // count goes down instead of the home screen forgetting what it knew.
+        backend.trashGroup(0);
+        QTRY_COMPARE_WITH_TIMEOUT(backend.duplicateGroups().size(), 1, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(backend.reclaimable() < before, 10000);
+        QVERIFY(backend.duplicatesScanned());
+        QTRY_VERIFY_WITH_TIMEOUT(backend.lastFreedBytes() > 0, 10000);
+    }
+
+    void zoomChangesTheCardSizeAndStopsAtTheEnds() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        QCOMPARE(backend.cardSize(), 220);
+
+        backend.zoomBy(1.1);
+        QCOMPARE(backend.cardSize(), 242);
+        backend.zoomBy(0.5);
+        QCOMPARE(backend.cardSize(), 140);
+        backend.zoomBy(4.0);
+        QCOMPARE(backend.cardSize(), 360);
+        backend.zoomBy(0.0); // nonsense is ignored, not applied
+        QCOMPARE(backend.cardSize(), 360);
     }
 
     void cleanUpFindsWhatAged() {
