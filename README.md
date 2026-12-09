@@ -52,7 +52,9 @@ uses, and the same trash.
 - **A real file manager, and the whole machine.** `Ctrl+E` opens Computer:
   every mounted volume with its free space, and a field for any path. Folders
   outside the library open in the same window, with the same search, quick
-  look and menu, and `Ctrl+H` shows hidden files.
+  look and menu, and `Ctrl+H` shows hidden files. Backspace goes back to where
+  you were; `Alt+Up` walks up the tree; right-clicking the empty space of a
+  folder gives new folder, paste, a terminal and hidden files.
 - **A real file manager's habits.** Grid or list, click-to-sort columns,
   breadcrumbs, multi-select, rename, new folder, copy and paste, compress and
   extract, open a terminal here, quick look, an inspector and a music player.
@@ -98,7 +100,8 @@ machine: no account, no uploads, no network at all.
 | `Ctrl+C` / `Ctrl+V` | Copy files, and paste them into a folder |
 | `Ctrl+Shift+N` | New folder |
 | `Ctrl+Alt+T` | Open a terminal here |
-| `Backspace` | Back |
+| `Backspace` | Back, to where you were |
+| `Alt+Up` | The folder above |
 | `?` | Every shortcut |
 | `Q` | Quit |
 

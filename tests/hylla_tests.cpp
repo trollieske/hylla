@@ -526,14 +526,26 @@ private slots:
         Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
 
-        // A folder goes up through the folders it was opened from.
-        backend.navigate(dir.path() + "/sub/deep");
+        // Back is the folder you were in, then the section you came from.
+        // Going up the tree is its own action.
+        backend.setSection("computer");
+        backend.navigate(dir.path() + "/sub");
         QCOMPARE(backend.section(), QString("folder"));
+        backend.navigate(dir.path() + "/sub/deep");
         QCOMPARE(backend.folder(), dir.path() + "/sub/deep");
         backend.goBack();
         QCOMPARE(backend.folder(), dir.path() + "/sub");
         backend.goBack();
-        QCOMPARE(backend.folder(), dir.path());
+        QCOMPARE(backend.view(), QString("computer"));
+
+        backend.setSection("home");
+        backend.navigate(dir.path() + "/sub/deep");
+        backend.goUp();
+        QCOMPARE(backend.folder(), dir.path() + "/sub");
+        backend.goBack();
+        QCOMPARE(backend.folder(), dir.path() + "/sub/deep");
+        backend.goBack();
+        QCOMPARE(backend.view(), QString("home"));
 
         // A clean up card's review goes back to the cards.
         backend.openCleanup("installers");

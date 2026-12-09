@@ -148,6 +148,7 @@ public:
     Q_INVOKABLE void setSection(const QString &section);
     Q_INVOKABLE void goHome();
     Q_INVOKABLE void goBack();
+    Q_INVOKABLE void goUp();
     Q_INVOKABLE void navigate(const QString &path);
     void openFolder(const QString &path, bool remember);
     Q_INVOKABLE void setQuery(const QString &query);
@@ -277,6 +278,9 @@ private:
     QString m_section = QStringLiteral("home");
     QString m_folder;
     QStringList m_history; // the folders before this one, for Backspace
+    // The section a folder was opened from, so Back returns there instead of
+    // jumping to the home screen.
+    QString m_cameFrom;
     QString m_query;
     QVariantList m_chips;
     QString m_title;

@@ -17,6 +17,7 @@ Flickable {
     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
     readonly property color muted: Style.secondary
+    signal context(var place)
     readonly property int columns: width < 760 ? 1 : 2
 
     Column {
@@ -207,7 +208,13 @@ Flickable {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: backend.navigate(place.modelData.path)
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton)
+                                view.context(place.modelData);
+                            else
+                                backend.navigate(place.modelData.path);
+                        }
                     }
                 }
             }

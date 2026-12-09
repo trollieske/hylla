@@ -694,6 +694,7 @@ ApplicationWindow {
                                 onActivate: row => backend.open(row)
                                 onPick: (row, modifiers) => win.pickRow(row, modifiers)
                                 onContext: row => win.openContextMenu(row)
+                                onBackgroundContext: backgroundMenu.popup()
                             }
                         }
 
@@ -741,6 +742,10 @@ ApplicationWindow {
 
                             ComputerView {
                                 anchors.fill: parent
+                                onContext: place => {
+                                    placeMenu.place = place;
+                                    placeMenu.popup();
+                                }
                             }
                         }
                     }
@@ -881,6 +886,7 @@ ApplicationWindow {
                     { keys: "S", action: qsTr("Change what it is sorted by") },
                     { keys: "I", action: qsTr("Show or hide the inspector") },
                     { keys: "Backspace", action: qsTr("Go back") },
+                    { keys: "Alt+Up", action: qsTr("The folder above") },
                     { keys: "H", action: qsTr("Home") },
                     { keys: "1 … 6", action: qsTr("Images through Apps") },
                     { keys: "R", action: qsTr("Recents") },
@@ -998,6 +1004,43 @@ ApplicationWindow {
         AppMenuSeparator {}
         AppMenuItem { text: qsTr("Copy path"); onTriggered: backend.copyPath(backend.current.path || "") }
         AppMenuItem { text: qsTr("Pin the folder"); onTriggered: backend.pinPath(backend.current.folder || "") }
+    }
+
+    // The folder itself, not a file in it.
+    AppMenu {
+        id: backgroundMenu
+
+        AppMenuItem { text: qsTr("New folder here"); onTriggered: backend.newFolder() }
+        AppMenuItem { text: qsTr("Paste here"); onTriggered: backend.pasteInto(backend.folder) }
+        AppMenuItem { text: qsTr("Open in terminal"); onTriggered: backend.openTerminal(backend.folder) }
+        AppMenuSeparator {}
+        AppMenuItem {
+            text: qsTr("Show hidden files")
+            checkable: true
+            checked: backend.showHidden
+            onTriggered: backend.setShowHidden(!backend.showHidden)
+        }
+        AppMenuItem {
+            text: qsTr("Sort by name")
+            onTriggered: backend.setSort("name")
+        }
+    }
+
+    // A volume, from Computer.
+    AppMenu {
+        id: placeMenu
+        property var place: ({})
+
+        AppMenuItem { text: qsTr("Open"); onTriggered: backend.navigate(placeMenu.place.path) }
+        AppMenuItem { text: qsTr("Open in terminal"); onTriggered: backend.openTerminal(placeMenu.place.path) }
+        AppMenuSeparator {}
+        AppMenuItem { text: qsTr("Copy path"); onTriggered: backend.copyPath(placeMenu.place.path || "") }
+        AppMenuItem {
+            text: qsTr("Show hidden files")
+            checkable: true
+            checked: backend.showHidden
+            onTriggered: backend.setShowHidden(!backend.showHidden)
+        }
     }
 
     AppMenu {
@@ -1263,6 +1306,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+F"; onActivated: win.focusSearch() }
     Shortcut { sequence: "Escape"; enabled: !win.typing; onActivated: win.picked = ({}) }
     Shortcut { sequence: "Backspace"; enabled: !win.typing; onActivated: backend.goBack() }
+    Shortcut { sequence: "Alt+Up"; enabled: !win.typing; onActivated: backend.goUp() }
     Shortcut { sequence: "H"; enabled: !win.typing; onActivated: backend.goHome() }
     Shortcut { sequence: "R"; enabled: !win.typing; onActivated: backend.setSection("recents") }
     Shortcut { sequence: "T"; enabled: !win.typing; onActivated: backend.setSection("storage") }

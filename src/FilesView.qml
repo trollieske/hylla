@@ -10,11 +10,19 @@ Item {
     id: view
 
     property var picked: ({})
+    // A right-click that isn't on a file is still a right-click in a folder.
+    signal backgroundContext()
     signal activate(int row)
     signal pick(int row, int modifiers)
     signal context(int row)
 
     readonly property int columns: Math.max(1, Math.floor((width - 48) / (backend.cardSize + 12)))
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
+        onClicked: view.backgroundContext()
+    }
 
     GridView {
         id: grid

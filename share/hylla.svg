@@ -1,7 +1,68 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect x="32" y="196" width="192" height="12" rx="6" fill="#7d82d9"/>
-  <rect x="56" y="92" width="40" height="104" rx="8" fill="#7d82d9"/>
-  <rect x="104" y="64" width="40" height="132" rx="8" fill="#ffcead"/>
-  <rect x="152" y="108" width="40" height="88" rx="8" fill="#a3bfd1"/>
-  <rect x="32" y="60" width="192" height="12" rx="6" fill="#7d82d9" opacity="0.55"/>
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<!-- Ytre mappe gradient -->
+<linearGradient id="folder_body_grad" x1="0" y1="0" x2="0" y2="512" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#374785"/>
+<stop offset="1" stop-color="#24305E"/>
+</linearGradient>
+<!-- Indre "Data"-gradient (Cyan til Magenta) -->
+<linearGradient id="data_glow_grad" x1="100" y1="150" x2="400" y2="400" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#00E5FF"/>
+<stop offset="1" stop-color="#D500F9"/>
+</linearGradient>
+<!-- Gradient for kretsløp-linjer -->
+<linearGradient id="circuit_grad" x1="0" y1="0" x2="512" y2="0" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#00E5FF" stop-opacity="0.5"/>
+<stop offset="1" stop-color="#D500F9" stop-opacity="0.5"/>
+</linearGradient>
+</defs>
+
+<!-- === YTRE MAPPE (Beholderen) === -->
+<rect x="32" y="64" width="448" height="416" rx="48" fill="url(#folder_body_grad)" stroke="#4C5C99" stroke-width="6"/>
+<!-- Fane-antydning -->
+<path d="M80 64V48C80 39.1634 87.1634 32 96 32H208C216.837 32 224 39.1634 224 48V64" stroke="#4C5C99" stroke-width="6" fill="url(#folder_body_grad)"/>
+
+<!-- === INDRE STRUKTUR (Systemet) === -->
+<!-- Bakgrunnen i "hulrommet" -->
+<rect x="80" y="128" width="352" height="304" rx="24" fill="#151B33" stroke="#2F3A68" stroke-width="3"/>
+
+<!-- Rutenett / Rack-struktur (Subtile bakgrunnslinjer for orden) -->
+<g opacity="0.3" stroke="#4C5C99" stroke-width="2">
+<line x1="80" y1="224" x2="432" y2="224"/>
+<line x1="80" y1="320" x2="432" y2="320"/>
+<line x1="192" y1="128" x2="192" y2="432"/>
+<line x1="304" y1="128" x2="304" y2="432"/>
+</g>
+
+<!-- Kretsløp-koblinger (Lyser opp systemet) -->
+<g stroke="url(#circuit_grad)" stroke-width="3" stroke-linecap="round">
+<!-- Horisontale koblinger -->
+<line x1="144" y1="176" x2="368" y2="176"/>
+<line x1="144" y1="272" x2="256" y2="272"/>
+<line x1="368" y1="272" x2="400" y2="272"/>
+<line x1="144" y1="368" x2="368" y2="368"/>
+<!-- Vertikale koblinger -->
+<line x1="144" y1="176" x2="144" y2="368"/>
+<line x1="256" y1="176" x2="256" y2="272"/>
+<line x1="368" y1="176" x2="368" y2="368"/>
+</g>
+
+<!-- Databrikker (Ensartede moduler i systemet) -->
+<g fill="url(#data_glow_grad)">
+<!-- Rad 1 -->
+<rect x="112" y="160" width="64" height="32" rx="6"/>
+<rect x="224" y="160" width="64" height="32" rx="6" opacity="0.7"/>
+<rect x="336" y="160" width="64" height="32" rx="6"/>
+
+<!-- Rad 2 -->
+<rect x="112" y="256" width="64" height="32" rx="6" opacity="0.6"/>
+<!-- Tomt spor i midten for variasjon -->
+<rect x="336" y="256" width="64" height="32" rx="6" opacity="0.8"/>
+
+<!-- Rad 3 -->
+<rect x="112" y="352" width="64" height="32" rx="6"/>
+<rect x="224" y="352" width="64" height="32" rx="6" opacity="0.9"/>
+<rect x="336" y="352" width="64" height="32" rx="6" opacity="0.5"/>
+</g>
+
 </svg>

@@ -140,10 +140,14 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
 
-                Glyph {
-                    name: "storage"
-                    size: 15
-                    color: theme.accent
+                Image {
+                    source: "qrc:/hylla.svg"
+                    sourceSize.width: 36
+                    sourceSize.height: 36
+                    Layout.preferredWidth: 17
+                    Layout.preferredHeight: 17
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
                 }
                 Text {
                     text: qsTr("Hylla")

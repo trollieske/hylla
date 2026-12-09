@@ -872,6 +872,8 @@ void Backend::setShowHidden(bool show) {
 void Backend::setSection(const QString &section) {
     if (section == m_section && m_query.isEmpty() && !section.startsWith(QStringLiteral("cleanup")))
         return;
+    if (section != QLatin1String("folder"))
+        m_cameFrom.clear();
     m_section = section;
     m_query.clear();
     m_folder.clear();
@@ -944,20 +946,26 @@ void Backend::goHome() {
 }
 
 void Backend::goBack() {
-    // The back arrow means one thing: whatever is one step up from here. A
-    // folder goes to the folder it was opened from, then to its parent; the
-    // cards of a clean up review go back to the cards; everything else goes
-    // home. A back arrow that does nothing is worse than no arrow at all.
+    // Back means the place you were, not the folder above: the history of
+    // visited folders first, then the section the folder was opened from.
+    // Going up the tree is its own action (Alt+Up), as it is everywhere else.
     if (m_section == QLatin1String("folder")) {
         if (!m_history.isEmpty()) {
             openFolder(m_history.takeLast(), false);
             return;
         }
-        const QString parent = QFileInfo(m_folder).absolutePath();
-        if (!m_folder.isEmpty() && parent != m_folder && QFileInfo(parent).isDir() && parent != QDir::homePath())
-            openFolder(parent, false);
-        else
-            goHome();
+        if (!m_cameFrom.isEmpty() && m_cameFrom != QLatin1String("folder")) {
+            const QString section = m_cameFrom;
+            m_cameFrom.clear();
+            m_folder.clear();
+            m_folderEntries.clear();
+            if (section == QLatin1String("search"))
+                setSection(QStringLiteral("home"));
+            else
+                setSection(section);
+            return;
+        }
+        goHome();
         return;
     }
     if (m_section.startsWith(QStringLiteral("cleanup:"))) {
@@ -968,12 +976,26 @@ void Backend::goBack() {
         goHome();
 }
 
+void Backend::goUp() {
+    if (m_section != QLatin1String("folder") || m_folder.isEmpty())
+        return;
+    const QString parent = QFileInfo(m_folder).absolutePath();
+    if (parent == m_folder || !QFileInfo(parent).isDir())
+        return;
+    // Up is a step you can come back from, so the folder being left is kept.
+    openFolder(parent, true);
+}
+
 void Backend::navigate(const QString &path) {
     const QFileInfo info(path);
     if (!info.isDir()) {
         openPath(path);
         return;
     }
+    // Entering folder browsing from somewhere else remembers where from, so
+    // Back can return there once the folders are walked out of.
+    if (m_section != QLatin1String("folder"))
+        m_cameFrom = m_section;
     openFolder(info.absoluteFilePath(), true);
 }
 

@@ -61,21 +61,16 @@ Item {
                 Layout.topMargin: 10
                 spacing: 8
 
-                Rectangle {
+                Image {
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 64
-                    Layout.preferredHeight: 64
-                    radius: 18
-                    color: Qt.rgba(welcome.accent.r, welcome.accent.g, welcome.accent.b, 0.18)
-                    border.width: 1
-                    border.color: Qt.rgba(welcome.accent.r, welcome.accent.g, welcome.accent.b, 0.45)
-
-                    Glyph {
-                        anchors.centerIn: parent
-                        name: "storage"
-                        size: 30
-                        color: welcome.accent
-                    }
+                    Layout.preferredWidth: 84
+                    Layout.preferredHeight: 84
+                    source: "qrc:/hylla.svg"
+                    sourceSize.width: 168
+                    sourceSize.height: 168
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
                 }
 
                 Text {
