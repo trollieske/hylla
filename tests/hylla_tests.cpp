@@ -1226,6 +1226,9 @@ private slots:
                 QCOMPARE(item->property("height").toInt(), 0);
         }
         QVERIFY(visibleRows >= 5);
+        // The keyboard walks the same highlight the pointer does.
+        fileMenu->setProperty("currentIndex", 1);
+        QTest::qWait(100);
         QMetaObject::invokeMethod(fileMenu, "close");
         QTRY_VERIFY(!fileMenu->property("visible").toBool());
 

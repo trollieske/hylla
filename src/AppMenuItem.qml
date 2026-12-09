@@ -11,6 +11,11 @@ MenuItem {
     implicitHeight: 30
     padding: 0
 
+    // A menu row's own `hovered` is not set by the popup, so the pointer is
+    // followed here instead, and the row shows it whether the keyboard or the
+    // mouse is driving the menu.
+    HoverHandler { id: pointer }
+
     contentItem: Text {
         leftPadding: 14
         rightPadding: 14
@@ -28,7 +33,9 @@ MenuItem {
         width: control.width - 8
         height: control.height - 2
         radius: Math.min(7, theme.radius)
-        color: (control.highlighted || control.hovered) && control.enabled ? Style.hover : "transparent"
+        color: control.enabled && (control.highlighted || pointer.hovered || control.down)
+               ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.11)
+               : "transparent"
         Behavior on color { ColorAnimation { duration: 90 } }
     }
 }
