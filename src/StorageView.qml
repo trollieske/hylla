@@ -68,6 +68,7 @@ Item {
                     radius: Math.min(3, Style.radius)
                     color: Style.categoryColor(modelData.category)
                     opacity: tilePointer.containsMouse || tile.picked ? 1.0 : 0.82
+                    Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     border.width: 0
 
                     // Only the tiles with room for it say what they hold.

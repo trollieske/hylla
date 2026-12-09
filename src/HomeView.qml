@@ -285,8 +285,20 @@ Flickable {
                     width: shelves.cardWidth
                     height: 88
                     radius: Style.radius
-                    color: shelfPointer.containsMouse ? Style.hover : Style.panel
-                    Behavior on color { ColorAnimation { duration: 110 } }
+                    // The card keeps one color. What changes on hover is a
+                    // translucent sheet over it, faded in — an opaque color
+                    // turning into a see-through one is what used to blink.
+                    color: Style.panel
+                    border.width: 1
+                    border.color: shelfPointer.containsMouse ? Style.hairline : "transparent"
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: shelf.radius
+                        color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
+                        opacity: shelfPointer.containsMouse ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                    }
 
                     Rectangle {
                         id: badge
@@ -299,6 +311,8 @@ Flickable {
                         color: Qt.rgba(Style.categoryColor(shelf.modelData.key).r,
                                        Style.categoryColor(shelf.modelData.key).g,
                                        Style.categoryColor(shelf.modelData.key).b, 0.18)
+                        scale: shelfPointer.containsMouse ? 1.05 : 1
+                        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
 
                         Glyph {
                             anchors.centerIn: parent
@@ -326,7 +340,8 @@ Flickable {
                             text: shelf.modelData.sizeText === "" ? shelf.modelData.countText
                                                                   : shelf.modelData.countText + " · " + shelf.modelData.sizeText
                             font.pixelSize: 11
-                            color: home.muted
+                            color: shelfPointer.containsMouse ? Style.secondary : home.muted
+                            Behavior on color { ColorAnimation { duration: 170 } }
                             elide: Text.ElideRight
                             width: parent.width
                         }
@@ -394,8 +409,9 @@ Flickable {
                         height: 112
                         radius: Style.radius
                         color: Style.panel
-                        border.width: recentHover.hovered ? 1 : 0
-                        border.color: Style.accentHairline
+                        border.width: 1
+                        border.color: recentPointer.containsMouse ? Style.accentHairline : "transparent"
+                        Behavior on border.color { ColorAnimation { duration: 160 } }
 
                         Image {
                             anchors.fill: parent
@@ -424,9 +440,10 @@ Flickable {
                         color: home.muted
                     }
 
-                    HoverHandler { id: recentHover }
                     MouseArea {
+                        id: recentPointer
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: backend.openPath(recent.modelData.path)
                     }
@@ -479,8 +496,17 @@ Flickable {
                         width: cleanupGrid.cardWidth
                         height: 66
                         radius: Style.radius
-                        color: cardHover.hovered ? Style.hover : Style.panel
-                        Behavior on color { ColorAnimation { duration: 110 } }
+                        color: Style.panel
+                        border.width: 1
+                        border.color: cardPointer.containsMouse ? Style.hairline : "transparent"
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: card.radius
+                            color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
+                            opacity: cardPointer.containsMouse ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                        }
 
                         Glyph {
                             id: cardGlyph
@@ -528,9 +554,10 @@ Flickable {
                             color: theme.foreground
                         }
 
-                        HoverHandler { id: cardHover }
                         MouseArea {
+                            id: cardPointer
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: backend.openCleanup(card.modelData.id)
                         }
