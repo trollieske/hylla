@@ -812,6 +812,25 @@ private slots:
         QVERIFY(backend.reclaimable() > 0);
     }
 
+    void openingAnAppStartsIt() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        QTemporaryDir apps;
+        const QString result = apps.path() + "/launched";
+        QVERIFY(write(apps.path() + "/probe.desktop",
+                      "[Desktop Entry]\nType=Application\nName=Probe\nIcon=utilities-terminal\n"
+                      "Exec=/bin/sh -c 'echo yes > " + result.toUtf8() + "'\n"));
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, true, {apps.path()});
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        QCOMPARE(backend.fileCount(), 1);
+        QCOMPARE(backend.current().value("name").toString(), QString("Probe"));
+        QVERIFY(backend.current().value("isApp").toBool());
+
+        backend.open(0);
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(result), 15000);
+    }
+
     void applicationsComeFromDesktopEntries() {
         QTemporaryDir dir;
         // A .desktop file as the launcher writes it: a name, an icon, a

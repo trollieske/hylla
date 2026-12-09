@@ -1106,15 +1106,16 @@ void Backend::launchApp(const Entry &entry) {
     // reads it, honours its own keys, and starts what it names. An entry that
     // wants a terminal gets one from the desktop's own terminal command.
     const bool terminal = entry.suffix == QLatin1String("terminal");
-    const QStringList program = terminal ? QStringList{QStringLiteral("xdg-terminal-exec")}
-                                         : QStringList{QStringLiteral("gio"), QStringLiteral("launch")};
-    QStringList arguments = terminal ? QStringList{} : QStringList{entry.path};
+    const QString program = terminal ? QStringLiteral("xdg-terminal-exec") : QStringLiteral("gio");
+    QStringList arguments;
     if (terminal) {
         for (const QString &token : entry.command.split(QLatin1Char(' '), Qt::SkipEmptyParts))
             if (!token.startsWith(QLatin1Char('%')))
                 arguments.append(token);
+    } else {
+        arguments << QStringLiteral("launch") << entry.path;
     }
-    if (!QProcess::startDetached(program.first(), arguments))
+    if (!QProcess::startDetached(program, arguments))
         setMessage(tr("Couldn't start %1").arg(entry.name));
 }
 
