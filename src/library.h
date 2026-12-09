@@ -81,6 +81,9 @@ struct Filter {
     QStringList sources; // host substrings, for downloads
     bool screenshotsOnly = false;
     bool installersOnly = false;
+    // When nothing matched as spelled, the same search is tried once more
+    // allowing a letter to be wrong, added or missing.
+    bool fuzzy = false;
 
     bool operator==(const Filter &other) const;
     QStringList hintPatterns() const;

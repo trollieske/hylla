@@ -14,7 +14,8 @@ Item {
     signal start()
 
     readonly property color accent: theme.accent
-    readonly property int tileWidth: (card.width - 56 - 14) / 2
+    readonly property int columns: card.width >= 680 ? 3 : 2
+    readonly property int tileWidth: (card.width - 56 - (columns - 1) * 14) / columns
 
     // A slow breath of the accent behind the title, so the screen is alive
     // without moving anything the eye has to track.
@@ -93,8 +94,9 @@ Item {
                 }
                 Text {
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.maximumWidth: 480
+                    Layout.maximumWidth: 520
                     Layout.topMargin: 2
+                    visible: welcome.height > 660
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                     text: qsTr("Hylla reads the folders you keep files in and lays them out by what they are — then helps you find one by saying what it is, and lets go of what you no longer need.")
@@ -107,17 +109,21 @@ Item {
             Grid {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: 6
-                columns: 2
+                columns: welcome.columns
                 spacing: 14
 
                 Repeater {
                     model: [
-                        { icon: "search", title: qsTr("Say what it is"),
+                        { icon: "search", title: qsTr("Search in plain words"),
                           line: qsTr("“pdfs from last week over 5 mb”, “writing apps”, “not screenshots”") },
-                        { icon: "storage", title: qsTr("See what takes space"),
-                          line: qsTr("A map of the disk where every file is its true size") },
+                        { icon: "documents", title: qsTr("Words inside files"),
+                          line: qsTr("PDFs, Office documents and screenshots are read on this machine, and searched") },
+                        { icon: "storage", title: qsTr("Storage map"),
+                          line: qsTr("Every file a rectangle of its true size, colored by kind, biggest first") },
                         { icon: "duplicates", title: qsTr("Copies and clutter"),
                           line: qsTr("Duplicates, old installers and forgotten downloads, reviewed before they go") },
+                        { icon: "apps", title: qsTr("Shelves and apps"),
+                          line: qsTr("A shelf for every kind of file, and the applications this machine can launch") },
                         { icon: "check_circle", title: qsTr("Yours alone"),
                           line: qsTr("No account, no uploads. Everything moves to the trash, so it can come back") }
                     ]
@@ -128,7 +134,7 @@ Item {
                         required property int index
 
                         width: welcome.tileWidth
-                        height: 96
+                        height: 88
                         radius: 14
                         color: Style.panel
                         border.width: 1

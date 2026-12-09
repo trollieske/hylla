@@ -361,6 +361,51 @@ private slots:
         QVERIFY(SearchAssistant::filterFromAnswer("{\"categories\":[\"podcasts\"]}", nullptr).isEmpty());
     }
 
+    void wordsInsideFilesAreSearchable() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        QVERIFY(write(dir.path() + "/notes.txt", "The boiler needs a service in March\n"));
+        makeFile(dir.path(), "invoice-2026.pdf");
+
+        // A Word document is a zip with its words in XML, which is exactly how
+        // the app reads one.
+        QVERIFY(QDir(dir.path()).mkpath("docx/word"));
+        QVERIFY(write(dir.path() + "/docx/word/document.xml",
+                      "<?xml version=\"1.0\"?><w:document><w:body><w:p><w:r><w:t>Quarterly numbers for the board</w:t>"
+                      "</w:r></w:p></w:body></w:document>\n"));
+        QProcess pack;
+        pack.setWorkingDirectory(dir.path() + "/docx");
+        pack.start(QStringLiteral("zip"), {"-q", "-r", "../report.docx", "word"});
+        QVERIFY(pack.waitForFinished(20000));
+        QCOMPARE(pack.exitCode(), 0);
+        QVERIFY(QDir(dir.path() + "/docx").removeRecursively());
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        // Reading happens in the background; the answer arrives when it does.
+        backend.setQuery("boiler");
+        QTRY_COMPARE_WITH_TIMEOUT(backend.fileCount(), 1, 40000);
+        QCOMPARE(backend.current().value("name").toString(), QString("notes.txt"));
+
+        backend.setQuery("quarterly");
+        QTRY_COMPARE_WITH_TIMEOUT(backend.fileCount(), 1, 40000);
+        QCOMPARE(backend.current().value("name").toString(), QString("report.docx"));
+
+        // A hurried search with a letter missing still finds it.
+        backend.setQuery("invoce");
+        QTRY_COMPARE_WITH_TIMEOUT(backend.fileCount(), 1, 40000);
+        QCOMPARE(backend.current().value("name").toString(), QString("invoice-2026.pdf"));
+
+        // The folder a file is in is part of what the words match.
+        QVERIFY(QDir(dir.path()).mkpath("superoffice"));
+        makeFile(dir.path() + "/superoffice", "sheet.csv");
+        backend.startScan();
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        backend.setQuery("superoffice");
+        QTRY_COMPARE_WITH_TIMEOUT(backend.fileCount(), 1, 15000);
+    }
+
     void searchNarrowsTheList() {
         QTemporaryDir dir;
         makeFile(dir.path(), "Invoice.pdf");

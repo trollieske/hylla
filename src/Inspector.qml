@@ -212,7 +212,7 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 150
-                visible: inspector.file.imageText !== undefined
+                visible: inspector.file.fileText !== undefined
                 radius: Style.radius
                 color: Style.panel
 
@@ -222,7 +222,7 @@ Rectangle {
                     spacing: 4
 
                     Text {
-                        text: qsTr("Text in this image")
+                        text: qsTr("Words inside this file")
                         font.pixelSize: 10
                         font.letterSpacing: 0.6
                         color: Style.muted
@@ -237,7 +237,7 @@ Rectangle {
                         Text {
                             id: imageWords
                             width: parent.width
-                            text: inspector.file.imageText || ""
+                            text: inspector.file.fileText || ""
                             font.pixelSize: 11
                             color: Style.secondary
                             wrapMode: Text.WrapAtWordBoundaryOrAnywhere

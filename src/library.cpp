@@ -68,6 +68,8 @@ QString fold(const QString &text) {
 // download came from, and the words inside the picture.
 QString searchable(const Entry &entry) {
     QString haystack = entry.name;
+    if (!entry.folder.isEmpty())
+        haystack += QLatin1Char(' ') + entry.folder;
     if (!entry.keywords.isEmpty())
         haystack += QLatin1Char(' ') + entry.keywords;
     if (!entry.source.isEmpty())
@@ -79,9 +81,51 @@ QString searchable(const Entry &entry) {
     return fold(haystack);
 }
 
+// One letter wrong, added or missing still finds the word. Only tried when the
+// search as spelled found nothing at all, so it never widens a good answer.
+bool fuzzyWord(const QString &haystack, const QString &word) {
+    if (word.size() < 4)
+        return false;
+    for (int i = 0; i < word.size(); ++i) {
+        QString shorter = word;
+        shorter.remove(i, 1);
+        if (shorter.size() >= 3 && haystack.contains(shorter))
+            return true;
+    }
+    // A letter wrong: left, any one character, right.
+    for (int i = 0; i < word.size(); ++i) {
+        const QString left = word.left(i);
+        const QString right = word.mid(i + 1);
+        int from = 0;
+        while (true) {
+            const int at = haystack.indexOf(left, from);
+            if (at < 0)
+                break;
+            if (haystack.mid(at + left.size() + 1, right.size()) == right)
+                return true;
+            from = at + 1;
+        }
+    }
+    // A letter missing: left, one character in the haystack, right.
+    for (int i = 0; i <= word.size(); ++i) {
+        const QString left = word.left(i);
+        const QString right = word.mid(i);
+        int from = 0;
+        while (true) {
+            const int at = haystack.indexOf(left, from);
+            if (at < 0)
+                break;
+            if (haystack.mid(at + left.size() + 1, right.size()) == right)
+                return true;
+            from = at + 1;
+        }
+    }
+    return false;
+}
+
 // "writing" should find Write, Writer and skriving: a word matches when it is
 // there, or when what is left of it after its ending is gone is there.
-bool containsWord(const QString &haystack, const QString &word) {
+bool containsWord(const QString &haystack, const QString &word, bool fuzzy = false) {
     if (haystack.contains(word))
         return true;
     QString stem = word;
@@ -92,7 +136,9 @@ bool containsWord(const QString &haystack, const QString &word) {
             break;
         }
     }
-    return stem != word && haystack.contains(stem);
+    if (stem != word && haystack.contains(stem))
+        return true;
+    return fuzzy && fuzzyWord(haystack, word);
 }
 
 } // namespace
@@ -193,7 +239,7 @@ bool Filter::matches(const Entry &entry) const {
         const QString haystack = searchable(entry);
         const QStringList words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
         for (const QString &word : words)
-            if (!containsWord(haystack, word))
+            if (!containsWord(haystack, word, fuzzy))
                 return false;
         for (const QRegularExpression &hint : hints)
             if (!hint.match(haystack).hasMatch())
@@ -347,11 +393,24 @@ void FileModel::rebuild() {
     QVector<int> visible;
     visible.reserve(m_entries.size());
     qint64 bytes = 0;
-    for (int i = 0; i < m_entries.size(); ++i) {
-        if (m_filter.matches(m_entries[i])) {
-            visible.append(i);
-            bytes += m_entries[i].size;
+    auto collect = [&](const Filter &filter) {
+        visible.clear();
+        bytes = 0;
+        for (int i = 0; i < m_entries.size(); ++i) {
+            if (filter.matches(m_entries[i])) {
+                visible.append(i);
+                bytes += m_entries[i].size;
+            }
         }
+    };
+    collect(m_filter);
+
+    // As spelled, nothing matched. Try once more allowing one letter to be
+    // wrong, added or missing, which is how a hurried search usually is.
+    if (visible.isEmpty() && !m_filter.fuzzy && (!m_filter.text.isEmpty() || !m_filter.hints.isEmpty())) {
+        Filter forgiving = m_filter;
+        forgiving.fuzzy = true;
+        collect(forgiving);
     }
 
     // With a search on, what matches the name itself comes before what only

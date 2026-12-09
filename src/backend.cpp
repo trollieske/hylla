@@ -1,6 +1,6 @@
 #include "backend.h"
 
-#include "ocr.h"
+#include "textindex.h"
 #include "scanner.h"
 #include "searchquery.h"
 
@@ -1017,8 +1017,8 @@ QVariantMap Backend::detailsFor(int row) const {
         map.insert(it.key(), it.value());
     if (map.value(QStringLiteral("preview")).toString() == QLatin1String("text"))
         map.insert(QStringLiteral("text"), readTextPreview(entry->path));
-    if (entry->category == Category::Images && !entry->text.isEmpty())
-        map.insert(QStringLiteral("imageText"), entry->text.left(4000));
+    if (!entry->text.isEmpty() && !entry->isApp)
+        map.insert(QStringLiteral("fileText"), entry->text.left(4000));
     return map;
 }
 
@@ -1296,31 +1296,37 @@ void Backend::pinSelected() {
 
 // The words inside pictures, read in the background once per file and kept in
 // a cache, so searching for what a screenshot says finds it.
+// The words inside files — screenshots, PDFs, office documents, text — read
+// once each, in the background, so a search for a word you saw in a document
+// finds the document.
 void Backend::indexImageTexts() {
-    if (m_readingText || !canReadImageText())
+    if (m_readingText)
         return;
-    QStringList images;
+    QStringList readable;
+    static const QSet<QString> textSuffixes{
+        "png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif", "pdf", "docx", "odt", "pptx", "xlsx",
+        "txt", "md", "markdown", "org", "rst", "tex", "csv", "tsv", "json", "yaml", "yml", "toml", "ini",
+        "conf", "log", "srt", "vtt", "html", "htm", "xml", "svg", "js", "ts", "py", "c", "cc", "cpp", "h",
+        "hpp", "rs", "go", "lua", "sh", "bash", "zsh", "fish", "css", "scss", "sql", "desktop", "service"};
     for (const Entry &entry : std::as_const(m_all)) {
-        if (entry.category != Category::Images)
+        if (entry.isApp || entry.size == 0 || entry.size > 40LL * 1000 * 1000)
             continue;
-        if (!QStringList{"png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"}.contains(entry.suffix))
+        if (!textSuffixes.contains(entry.suffix))
             continue;
-        if (entry.size == 0 || entry.size > 25LL * 1000 * 1000)
-            continue;
-        images.append(entry.path);
-        if (images.size() >= 4000)
+        readable.append(entry.path);
+        if (readable.size() >= 4000)
             break;
     }
-    if (images.isEmpty())
+    if (readable.isEmpty())
         return;
 
     m_readingText = true;
     emit textIndexChanged();
     QPointer<Backend> self(this);
-    m_textWatcher.setFuture(QtConcurrent::run([self, images] {
+    m_textWatcher.setFuture(QtConcurrent::run([self, readable] {
         QEventLoopLocker locker;
-        indexImageText(
-            images,
+        indexFileTexts(
+            readable,
             [self](const QString &path, const QString &text) {
                 if (!self)
                     return;

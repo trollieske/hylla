@@ -38,7 +38,8 @@ uses, and the same trash.
   what, shows what it understood as chips, and lets you take a chip back out.
 - **The words inside a picture.** Screenshots and photos are read on this
   machine with tesseract, so searching for a word you saw once in an image
-  finds the image.
+  finds the image. A PDF or an office document is read the same way, through
+  its own text.
 - **Apps are the applications this machine can launch**, read from the same
   `.desktop` entries the launcher uses (your own, the system's and flatpak's),
   with their own icons. Opening one starts it; it is never moved to the trash,
@@ -115,9 +116,19 @@ move to the trash.
 | `"board deck"` | Those two words together |
 | `largest videos in downloads` | Videos in Downloads, biggest first |
 
-Words match what an entry says about itself as well as its name, in English,
-Norwegian and Danish, with stemming (`writing` finds `Write`), and the names it
-matched come first.
+### What the words match
+
+Names, folders, what an entry says about itself (an app's keywords and comment,
+a download's source) and the text inside the file — read once and cached, for
+PDFs, Office documents, plain text and screenshots. Words are matched in
+English, Norwegian and Danish with stemming (`writing` finds `Write`) and
+without caring about accents (`cafe` finds *Café*); names come first in the
+order. If nothing matches as spelled, the search tries once more allowing one
+letter to be wrong, added or missing, so `invoce` still finds *invoice*.
+
+This is all local: no model, no network, nothing uploaded. It is not semantic
+search — a sentence that means "budget" without saying it will not find
+*budsjett* — and that is what the optional model below is for.
 
 ![A search understood as chips: over 2 MB, this week, PDFs](docs/search.png)
 
@@ -125,8 +136,10 @@ matched come first.
 
 ### Smart search, if you want one
 
-The grammar reads most sentences on its own. For the rest there is an optional
-model — **off by default** — that turns a sentence into those same filters. It
+The grammar and the local text index cover the everyday cases without any
+model. For the sentences they don't — synonyms, moods, "the thing I sent to the
+landlord" — there is an optional model, **off by default**, that turns a
+sentence into those same filters. It
 is given **the words you type and nothing else**: no file names, no paths, no
 text out of any file. It answers with a filter, and Hylla does the matching
 itself. Point it at OpenRouter (your key is kept in
