@@ -73,6 +73,11 @@ struct Filter {
     // Words understood as concepts ("writing") rather than as names: the files
     // they stand for say write, text, note or skriv somewhere.
     QVector<QRegularExpression> hints;
+    // "quoted phrase": found as typed.
+    QStringList phrases;
+    // "not screenshots", "-draft": what must not be in the answer.
+    QStringList textNot;
+    QSet<int> categoriesNot;
     QStringList sources; // host substrings, for downloads
     bool screenshotsOnly = false;
     bool installersOnly = false;

@@ -183,6 +183,10 @@ public:
     Q_INVOKABLE void compressPaths(const QStringList &paths);
     Q_INVOKABLE void extractArchive(const QString &path);
     Q_INVOKABLE void restorePaths(const QStringList &paths);
+    // What an outside model said a sentence means, applied locally.
+    Q_INVOKABLE void applyAssistantFilter(const QVariantMap &filter, const QString &explanation);
+    Q_INVOKABLE void clearAssistant();
+    Q_INVOKABLE void showMessage(const QString &message) { setMessage(message); }
     Q_INVOKABLE void emptyTrash();
     Q_INVOKABLE void chooseKeep(int group, int file);
     Q_INVOKABLE void trashGroup(int group);
@@ -198,6 +202,8 @@ public:
     Q_INVOKABLE QVariantMap detailsFor(int row) const;
     Q_INVOKABLE QString pathAt(int row) const;
     Q_INVOKABLE QVariantList rowsForPaths(const QStringList &paths) const;
+    Q_INVOKABLE int rowForPath(const QString &path) const;
+    Q_INVOKABLE QString sizeForPaths(const QStringList &paths) const;
     Q_INVOKABLE QString sizeText(qint64 bytes) const { return humanSize(bytes); }
     Q_INVOKABLE QString dateText(qint64 milliseconds) const { return humanDate(milliseconds); }
     Q_INVOKABLE QString fileName(const QString &path) const;
@@ -283,6 +289,8 @@ private:
     bool m_duplicatesScanned = false;
     bool m_dupBusy = false;
     QString m_cleanupTitle;
+    QVariantMap m_assistant;
+    QString m_assistantExplanation;
     QSharedPointer<QVector<Entry>> m_scanResult;
     QSharedPointer<QVector<DuplicateGroup>> m_dupResult;
     QVariantList m_pins;

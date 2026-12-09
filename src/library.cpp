@@ -52,6 +52,18 @@ const char *suffixesFor(Category category) {
     return "";
 }
 
+// Case, accents and the kind of space don't count: "cafe" finds "Café",
+// "pa" finds "på", so a search written without the right keys still works.
+QString fold(const QString &text) {
+    QString out = text.normalized(QString::NormalizationForm_D);
+    QString stripped;
+    stripped.reserve(out.size());
+    for (const QChar character : out)
+        if (character.category() != QChar::Mark_NonSpacing)
+            stripped.append(character);
+    return stripped.toLower().replace(QChar(0x00a0), QChar(' '));
+}
+
 // Where a search looks: the name, what the entry says about itself, where a
 // download came from, and the words inside the picture.
 QString searchable(const Entry &entry) {
@@ -64,7 +76,7 @@ QString searchable(const Entry &entry) {
         haystack += QLatin1Char(' ');
         haystack += entry.text.left(20000);
     }
-    return haystack.toLower();
+    return fold(haystack);
 }
 
 // "writing" should find Write, Writer and skriving: a word matches when it is
@@ -177,7 +189,7 @@ bool Filter::matches(const Entry &entry) const {
         if (!installers.contains(entry.suffix))
             return false;
     }
-    if (!text.isEmpty() || !hints.isEmpty()) {
+    if (!text.isEmpty() || !hints.isEmpty() || !phrases.isEmpty() || !textNot.isEmpty()) {
         const QString haystack = searchable(entry);
         const QStringList words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
         for (const QString &word : words)
@@ -186,7 +198,15 @@ bool Filter::matches(const Entry &entry) const {
         for (const QRegularExpression &hint : hints)
             if (!hint.match(haystack).hasMatch())
                 return false;
+        for (const QString &phrase : phrases)
+            if (!haystack.contains(fold(phrase)))
+                return false;
+        for (const QString &word : textNot)
+            if (containsWord(haystack, fold(word)))
+                return false;
     }
+    if (!categoriesNot.isEmpty() && categoriesNot.contains(int(entry.category)))
+        return false;
     if (!sources.isEmpty()) {
         bool found = false;
         for (const QString &source : sources)

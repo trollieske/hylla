@@ -24,8 +24,12 @@ QtObject {
     // The accent, at the strength a badge or a hero card wants.
     readonly property color accentSoft: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.16)
     readonly property color accentHairline: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.38)
-    readonly property int radius: theme.radius
-    readonly property int smallRadius: Math.min(6, theme.radius)
+    // The desktop's own rounding, but never less than a soft corner: the app
+    // reads as a set of cards rather than a spreadsheet, and a theme that
+    // rounds more rounds more.
+    readonly property int radius: Math.max(12, theme.radius)
+    readonly property int smallRadius: Math.max(8, theme.radius)
+    readonly property int chipRadius: 999
 
     // The color a kind of file wears, on a shelf card, in the storage mosaic
     // and in the legend: the theme's own colors, so it follows a theme switch

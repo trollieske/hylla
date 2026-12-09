@@ -27,6 +27,20 @@ ApplicationWindow {
     // Files picked out one at a time with Ctrl, or a run of them with Shift.
     property var picked: ({})
     readonly property bool typing: searchField.activeFocus
+    // The suggestions stay while the search is being written, whether or not
+    // the field has the keyboard at that instant.
+    property bool searchOpen: false
+
+    // Sentences the search understands, shown while the field is empty. They
+    // are translated, because the search reads Norwegian too.
+    readonly property var searchSuggestions: [
+        qsTr("pdfs from last week"),
+        qsTr("screenshots over 2 mb"),
+        qsTr("files over 1 gb"),
+        qsTr("writing apps"),
+        qsTr("from github"),
+        qsTr("bilder fra i fjor")
+    ]
 
     function pathIsPicked(path) {
         return win.picked[path] === true;
@@ -71,13 +85,17 @@ ApplicationWindow {
     }
 
     function focusSearch() {
+        searchOpen = true;
         searchField.forceActiveFocus();
         searchField.selectAll();
     }
 
     Connections {
         target: backend
-        function onViewChanged() { win.picked = ({}); }
+        function onViewChanged() {
+            win.picked = ({});
+            win.searchOpen = false;
+        }
     }
 
     RowLayout {
@@ -230,7 +248,7 @@ ApplicationWindow {
                     objectName: "searchField"
                     anchors.left: searchGlyph.right
                     anchors.leftMargin: 8
-                    anchors.right: clearGlyph.left
+                    anchors.right: sparkleGlyph.left
                     anchors.rightMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
                     color: theme.foreground
@@ -240,7 +258,10 @@ ApplicationWindow {
                     selectByMouse: true
                     onTextEdited: backend.setQuery(text)
                     onAccepted: backend.setQuery(text)
-                    Keys.onEscapePressed: backend.clearQuery()
+                    Keys.onEscapePressed: {
+                        backend.clearQuery();
+                        win.searchOpen = false;
+                    }
                     Connections {
                         target: backend
                         function onQueryChanged() {
@@ -262,6 +283,30 @@ ApplicationWindow {
                     color: win.muted
                     elide: Text.ElideRight
                     visible: searchField.text === "" && !searchField.activeFocus
+                }
+
+                // Optional, and honest about it: the sparkle is dim until a
+                // model is chosen, and a click then says what it reads.
+                Glyph {
+                    id: sparkleGlyph
+                    name: "sparkle"
+                    size: 13
+                    anchors.right: clearGlyph.left
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: assistant.enabled ? theme.accent : win.muted
+                    opacity: assistant.enabled ? 1 : 0.55
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (assistant.enabled && backend.query !== "")
+                                assistant.interpret(backend.query);
+                            else
+                                smartSearchDialog.open();
+                        }
+                    }
                 }
 
                 Glyph {
@@ -395,6 +440,46 @@ ApplicationWindow {
             }
         }
 
+        // With the field empty, a few ways to ask for something: real
+        // sentences this search understands, so nobody has to guess.
+        Flow {
+            Layout.fillWidth: true
+            Layout.leftMargin: 24
+            Layout.rightMargin: 24
+            Layout.preferredHeight: win.searchOpen && searchField.text === "" && backend.query === "" ? 32 : 0
+            spacing: 6
+            visible: Layout.preferredHeight > 0
+
+            Repeater {
+                model: searchSuggestions
+
+                delegate: Rectangle {
+                    required property string modelData
+                    height: 24
+                    width: suggestionText.implicitWidth + 20
+                    radius: Style.chipRadius
+                    color: suggestionHover.containsMouse ? Style.hover : "transparent"
+                    border.width: 1
+                    border.color: Style.hairline
+
+                    Text {
+                        id: suggestionText
+                        anchors.centerIn: parent
+                        text: modelData
+                        font.pixelSize: 10.5 < 11 ? 11 : 11
+                        color: Style.secondary
+                    }
+                    MouseArea {
+                        id: suggestionHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.setQuery(modelData)
+                    }
+                }
+            }
+        }
+
         // What the search understood, as chips you can take back out.
         Flow {
             Layout.fillWidth: true
@@ -414,9 +499,22 @@ ApplicationWindow {
                     width: chipRow.implicitWidth + 18
                     height: 26
                     radius: 13
-                    color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.18)
+                    color: chip.modelData.kind === "not" ? "transparent"
+                         : Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.18)
                     border.width: 1
-                    border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.4)
+                    border.color: chip.modelData.kind === "not" ? Style.secondary
+                                : Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.4)
+                    // An exclusion is drawn as one, not only coloured as one.
+                    Rectangle {
+                        visible: chip.modelData.kind === "not"
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        radius: 10
+                        color: "transparent"
+                        border.width: 1
+                        border.color: Style.secondary
+                        opacity: 0.35
+                    }
 
                     Row {
                         id: chipRow
@@ -438,7 +536,10 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 anchors.margins: -5
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: backend.removeChip(chip.index)
+                                onClicked: {
+                                    backend.removeChip(chip.index);
+                                    searchField.forceActiveFocus();
+                                }
                             }
                         }
                     }
@@ -587,7 +688,15 @@ ApplicationWindow {
                             Layout.fillHeight: true
 
                             StorageView {
+                                id: storageView
                                 anchors.fill: parent
+                                picked: win.picked
+                                onActivate: row => backend.open(row)
+                                onPick: (row, modifiers) => win.pickRow(row, modifiers)
+                                onContext: row => {
+                                    contextMenu.row = row;
+                                    contextMenu.popup();
+                                }
                             }
                         }
                     }
@@ -852,6 +961,201 @@ ApplicationWindow {
     // The window itself starts with the keyboard, so single-key shortcuts
     // work at once; the search field takes it when it is asked for.
     Component.onCompleted: root.forceActiveFocus()
+
+    // The model is asked only when the grammar found nothing, and only if it
+    // has been turned on. Its answer still goes through this app's own filter.
+    Timer {
+        id: assistantDebounce
+        interval: 800
+        onTriggered: if (assistant.enabled && backend.query.length > 2 && !assistant.busy) assistant.interpret(backend.query)
+    }
+
+    Connections {
+        target: backend
+        function onQueryChanged() {
+            if (assistant.enabled && backend.query.length > 2 && backend.fileCount === 0)
+                assistantDebounce.restart();
+            else
+                assistantDebounce.stop();
+        }
+    }
+
+    Connections {
+        target: assistant
+        function onUnderstood(filter, explanation) { backend.applyAssistantFilter(filter, explanation); }
+        function onFailed(message) { backend.showMessage(message); }
+    }
+
+    // One place to say which model reads a sentence, and what it is given.
+    Dialog {
+        id: smartSearchDialog
+        objectName: "smartSearchDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: Overlay.overlay
+        width: 460
+        modal: true
+        title: qsTr("Smart search")
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.width: 1
+            border.color: Style.hairline
+            radius: theme.radius
+        }
+
+        property string provider: assistant.provider
+        property string model: assistant.model
+        property string endpoint: assistant.endpoint
+        property bool showKey: false
+
+        onOpened: {
+            provider = assistant.provider;
+            model = assistant.model;
+            endpoint = assistant.endpoint;
+            keyField.text = "";
+            keyField.placeholderText = assistant.hasApiKey ? qsTr("A key is saved") : qsTr("Paste the key");
+            showKey = provider === "openrouter";
+        }
+
+        ColumnLayout {
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("The search grammar reads most sentences on its own. A model can read the rest — it is given the words you type and nothing else: no file names, no paths, no text from any file.")
+                wrapMode: Text.Wrap
+                font.pixelSize: 11
+                color: Style.secondary
+            }
+
+            RowLayout {
+                spacing: 10
+                Text {
+                    text: qsTr("Reads with")
+                    font.pixelSize: 12
+                    color: theme.foreground
+                    Layout.preferredWidth: 90
+                }
+                ComboBox {
+                    id: providerBox
+                    Layout.fillWidth: true
+                    model: [
+                        { key: "off", label: qsTr("This app's grammar only") },
+                        { key: "openrouter", label: "OpenRouter" },
+                        { key: "local", label: qsTr("A model on this machine") }
+                    ]
+                    textRole: "label"
+                    currentIndex: {
+                        for (let i = 0; i < model.length; ++i)
+                            if (model[i].key === smartSearchDialog.provider)
+                                return i;
+                        return 0;
+                    }
+                    onActivated: {
+                        smartSearchDialog.provider = model[currentIndex].key;
+                        smartSearchDialog.showKey = model[currentIndex].key === "openrouter";
+                    }
+                }
+            }
+
+            RowLayout {
+                spacing: 10
+                visible: smartSearchDialog.provider !== "off"
+                Text {
+                    text: qsTr("Model")
+                    font.pixelSize: 12
+                    color: theme.foreground
+                    Layout.preferredWidth: 90
+                }
+                TextField {
+                    Layout.fillWidth: true
+                    text: smartSearchDialog.model
+                    placeholderText: smartSearchDialog.provider === "local" ? "llama3.1" : "openai/gpt-4o-mini"
+                    onTextEdited: smartSearchDialog.model = text
+                }
+            }
+
+            RowLayout {
+                spacing: 10
+                visible: smartSearchDialog.provider === "openrouter"
+                Text {
+                    text: qsTr("Key")
+                    font.pixelSize: 12
+                    color: theme.foreground
+                    Layout.preferredWidth: 90
+                }
+                TextField {
+                    id: keyField
+                    Layout.fillWidth: true
+                    echoMode: TextInput.Password
+                    onAccepted: smartSearchDialog.accept()
+                }
+            }
+
+            RowLayout {
+                spacing: 10
+                visible: smartSearchDialog.provider === "local"
+                Text {
+                    text: qsTr("Address")
+                    font.pixelSize: 12
+                    color: theme.foreground
+                    Layout.preferredWidth: 90
+                }
+                TextField {
+                    Layout.fillWidth: true
+                    text: smartSearchDialog.endpoint
+                    placeholderText: "http://127.0.0.1:11434/v1/chat/completions"
+                    onTextEdited: smartSearchDialog.endpoint = text
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                visible: smartSearchDialog.provider !== "off"
+                text: qsTr("The key is kept in this app's settings file, in your home directory, readable by you alone.")
+                wrapMode: Text.Wrap
+                font.pixelSize: 10
+                color: Style.muted
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("Cancel")
+                    Material.roundedScale: theme.radius
+                    focusPolicy: Qt.NoFocus
+                    onClicked: smartSearchDialog.reject()
+                }
+                Button {
+                    id: saveAssistant
+                    text: qsTr("Save")
+                    highlighted: true
+                    Material.roundedScale: theme.radius
+                    focusPolicy: Qt.NoFocus
+                    onClicked: smartSearchDialog.accept()
+                    contentItem: Text {
+                        text: saveAssistant.text
+                        font: saveAssistant.font
+                        color: theme.accentForeground
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+        }
+
+        onAccepted: {
+            assistant.setProvider(smartSearchDialog.provider);
+            assistant.setModel(smartSearchDialog.model);
+            if (smartSearchDialog.provider === "local")
+                assistant.setEndpoint(smartSearchDialog.endpoint);
+            if (keyField.text !== "")
+                assistant.setApiKey(keyField.text);
+        }
+    }
 
     // ------------------------------------------------------------ keys
 

@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <QUrl>
 
+#include "assistant.h"
 #include "backend.h"
 #include "theme.h"
 #include "thumbnails.h"
@@ -51,7 +52,7 @@ int main(int argc, char *argv[]) {
     for (int i = 1; i < argc; ++i) {
         const QString argument = QString::fromLocal8Bit(argv[i]);
         if (argument == QLatin1String("--version") || argument == QLatin1String("-v")) {
-            std::printf("hylla 1.0.0\n");
+            std::printf("hylla 1.1.0\n");
             return 0;
         }
         if (argument == QLatin1String("--help") || argument == QLatin1String("-h")) {
@@ -70,7 +71,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("hylla");
-    app.setApplicationVersion(QStringLiteral("1.0.0"));
+    app.setApplicationVersion(QStringLiteral("1.1.0"));
 
     // Matches the window to hylla.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -87,6 +88,9 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    // Optional, and off unless someone turns it on: a model that reads a
+    // sentence and says what it means, never a file name and never a file.
+    SearchAssistant assistant;
 
     QQmlApplicationEngine engine;
     // The cards ask for a picture through this provider, which decodes it off
@@ -100,6 +104,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("assistant", &assistant);
     // `hylla --quick` is the small window that drops in over what you are
     // doing: one field, the matches, gone again.
     const QStringList arguments = app.arguments().mid(1);

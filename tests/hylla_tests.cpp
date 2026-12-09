@@ -15,6 +15,7 @@
 
 #include <string>
 
+#include "assistant.h"
 #include "backend.h"
 #include "scanner.h"
 #include "searchquery.h"
@@ -305,6 +306,61 @@ private slots:
         QCOMPARE(backend.fileCount(), 0);
     }
 
+    void searchUnderstandsWhatIsNotThereAndWhatIsQuoted() {
+        const QDateTime now(QDate(2026, 3, 12), QTime(12, 0));
+
+        const ParsedQuery excluded = parseSearchQuery("pdfs not screenshots in downloads", now);
+        QCOMPARE(excluded.filter.categories, QSet<int>{int(Category::Documents)});
+        QCOMPARE(excluded.filter.categoriesNot, QSet<int>{int(Category::Images)});
+        QCOMPARE(excluded.filter.folderContains, QString("Download"));
+
+        const ParsedQuery words = parseSearchQuery("invoice not draft", now);
+        QCOMPARE(words.filter.textNot, QStringList{"draft"});
+        QCOMPARE(words.filter.text, QString("invoice"));
+
+        const ParsedQuery quoted = parseSearchQuery("\"board deck\" over 1 mb", now);
+        QCOMPARE(quoted.filter.phrases, QStringList{"board deck"});
+        QVERIFY(quoted.filter.text.isEmpty());
+
+        const ParsedQuery largest = parseSearchQuery("largest videos in pictures", now);
+        QCOMPARE(largest.sortKey, QString("size"));
+        QCOMPARE(largest.sortDescending, 1);
+        QCOMPARE(largest.filter.folderContains, QString("Pictures"));
+
+        const ParsedQuery days = parseSearchQuery("3 days ago", now);
+        QCOMPARE(QDateTime::fromMSecsSinceEpoch(days.filter.after).date(), QDate(2026, 3, 9));
+        QCOMPARE(QDateTime::fromMSecsSinceEpoch(days.filter.before).date(), QDate(2026, 3, 10));
+
+        // Accents and case don't count: cafe finds Café.
+        const ParsedQuery accent = parseSearchQuery("cafe", now);
+        QCOMPARE(accent.filter.text, QString("cafe"));
+    }
+
+    void assistantAnswersBecomeFilters() {
+        QString explanation;
+        const QVariantMap filter = SearchAssistant::filterFromAnswer(
+            "Sure, here you go:\n{\"categories\":[\"documents\"],\"extensions\":[\"pdf\"],\"words\":[\"invoice\"],"
+            "\"notWords\":[\"draft\"],\"minBytes\":5000000,\"modifiedAfterDays\":7,\"screenshotsOnly\":false,"
+            "\"sources\":[\"github.com\"],\"sort\":\"size\",\"sortDescending\":true,"
+            "\"explanation\":\"PDFs from the last week\"}\n",
+            &explanation);
+        QCOMPARE(filter.value("categories").toStringList(), QStringList{"documents"});
+        QCOMPARE(filter.value("extensions").toStringList(), QStringList{"pdf"});
+        QCOMPARE(filter.value("words").toStringList(), QStringList{"invoice"});
+        QCOMPARE(filter.value("notWords").toStringList(), QStringList{"draft"});
+        QCOMPARE(filter.value("minBytes").toLongLong(), 5000000LL);
+        QCOMPARE(filter.value("afterDays").toInt(), 7);
+        QCOMPARE(filter.value("sources").toStringList(), QStringList{"github.com"});
+        QCOMPARE(filter.value("sort").toString(), QString("size"));
+        QCOMPARE(filter.value("sortDescending").toBool(), true);
+        QCOMPARE(explanation, QString("PDFs from the last week"));
+
+        // Junk and nonsense produce nothing rather than a wrong filter.
+        QVERIFY(SearchAssistant::filterFromAnswer("I could not tell.", nullptr).isEmpty());
+        QVERIFY(SearchAssistant::filterFromAnswer("{not json", nullptr).isEmpty());
+        QVERIFY(SearchAssistant::filterFromAnswer("{\"categories\":[\"podcasts\"]}", nullptr).isEmpty());
+    }
+
     void searchNarrowsTheList() {
         QTemporaryDir dir;
         makeFile(dir.path(), "Invoice.pdf");
@@ -333,6 +389,20 @@ private slots:
         backend.removeChip(0);
         QCOMPARE(backend.query(), QString());
         QCOMPARE(backend.fileCount(), 3);
+
+        // Taking a chip out takes its words out, and leaves the rest of the
+        // sentence alone: the field stays the one truth.
+        backend.setQuery("invoice .pdf");
+        QCOMPARE(backend.fileCount(), 1);
+        QCOMPARE(backend.chips().size(), 2);
+        int pdfChip = -1;
+        for (int i = 0; i < backend.chips().size(); ++i)
+            if (backend.chips().at(i).toMap().value("kind").toString() == "type")
+                pdfChip = i;
+        QVERIFY(pdfChip >= 0);
+        backend.removeChip(pdfChip);
+        QCOMPARE(backend.query(), QString("invoice"));
+        QCOMPARE(backend.fileCount(), 2);
     }
 
     void trashMovesFilesOutOfTheLibrary() {
@@ -365,6 +435,8 @@ private slots:
         Theme theme(dir.path());
         Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        QSettings assistantSettings(settings.path() + "/settings.ini", QSettings::IniFormat);
+        SearchAssistant assistant(&assistantSettings);
 
         QQmlApplicationEngine engine;
         engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider);
@@ -377,6 +449,7 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("assistant", &assistant);
         engine.load(QUrl("qrc:/QuickWindow.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -612,6 +685,19 @@ private slots:
 
         backend.emptyTrash();
         QTRY_VERIFY_WITH_TIMEOUT(trash.called().last().startsWith("trash --empty"), 10000);
+    }
+
+    void theStorageMapCanFindAndWeighARowByPath() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        makeFile(dir.path(), "one.bin", 4000);
+        makeFile(dir.path(), "two.bin", 2000);
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        QCOMPARE(backend.rowForPath(dir.path() + "/one.bin") >= 0, true);
+        QCOMPARE(backend.rowForPath(dir.path() + "/nothing.bin"), -1);
+        QCOMPARE(backend.sizeForPaths({dir.path() + "/one.bin", dir.path() + "/two.bin"}), backend.sizeText(6000));
     }
 
     void zoomChangesTheCardSizeAndStopsAtTheEnds() {
@@ -902,6 +988,8 @@ private slots:
         Theme theme(dir.path());
         Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        QSettings assistantSettings(settings.path() + "/settings.ini", QSettings::IniFormat);
+        SearchAssistant assistant(&assistantSettings);
 
         QQmlApplicationEngine engine;
         engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider);
@@ -914,6 +1002,7 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("assistant", &assistant);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());

@@ -43,112 +43,93 @@ Flickable {
         width: home.width - 48
         spacing: 22
 
-        // ---------------------------------------------------------- the hero
-        Rectangle {
+        // A line, not a card: what the library is, and what is left to do
+        // about it. The big clean-up card this used to be said less and took
+        // a third of the screen; the cards themselves are one click away.
+        RowLayout {
             width: parent.width
-            height: 128
-            radius: Style.radius
-            border.width: 1
-            border.color: Style.accentHairline
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.20) }
-                GradientStop { position: 1; color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.03) }
+            spacing: 10
+
+            Text {
+                text: qsTr("%n files", "", backend.totalFiles - backend.appCount) + " · " + backend.sizeText(backend.libraryBytes)
+                font.pixelSize: 11
+                color: home.muted
+            }
+            Text {
+                text: "· " + qsTr("%1 free of %2").arg(backend.sizeText(backend.diskFree)).arg(backend.sizeText(backend.diskTotal))
+                font.pixelSize: 11
+                color: home.muted
+            }
+
+            Item { Layout.fillWidth: true }
+
+            // What the last clean up actually freed, for a while.
+            Rectangle {
+                visible: home.showFreed && backend.lastFreedBytes > 0
+                Layout.preferredHeight: 20
+                Layout.preferredWidth: freedLabel.implicitWidth + 16
+                radius: 10
+                color: Qt.rgba(Style.categoryColor("documents").r, Style.categoryColor("documents").g,
+                               Style.categoryColor("documents").b, 0.20)
+                Text {
+                    id: freedLabel
+                    anchors.centerIn: parent
+                    text: qsTr("%1 back").arg(backend.lastFreedText)
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
+                    color: theme.foreground
+                }
             }
 
             RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 24
-                anchors.rightMargin: 24
-                spacing: 20
+                spacing: 6
+                visible: backend.duplicatesScanned && backend.reclaimable === 0
+                Glyph {
+                    name: "check_circle"
+                    size: 13
+                    color: Style.categoryColor("documents")
+                }
+                Text {
+                    text: qsTr("Everything is tidy")
+                    font.pixelSize: 11
+                    color: theme.foreground
+                }
+            }
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
-                    spacing: 5
-
-                    RowLayout {
-                        spacing: 10
-
-                        Glyph {
-                            visible: backend.duplicatesScanned && backend.reclaimable === 0
-                            name: "check_circle"
-                            size: 22
-                            color: theme.colors.green || theme.accent
-                        }
-
-                        Text {
-                            text: !backend.duplicatesScanned ? qsTr("See what you can get back")
-                                  : backend.reclaimable > 0 ? qsTr("Free up %1").arg(backend.sizeText(home.shownFree))
-                                  : qsTr("Everything is tidy")
-                            font.pixelSize: home.width < 820 ? 21 : 26
-                            font.weight: Font.DemiBold
-                            color: theme.foreground
-                            elide: Text.ElideRight
-                        }
-
-                        // What the last clean up actually freed, for a while.
-                        Rectangle {
-                            id: freedPill
-                            visible: home.showFreed && backend.lastFreedBytes > 0
-                            Layout.preferredHeight: 22
-                            Layout.preferredWidth: freedLabel.implicitWidth + 18
-                            radius: 11
-                            color: Qt.rgba(theme.colors.green ? theme.colors.green.r : theme.accent.r,
-                                           theme.colors.green ? theme.colors.green.g : theme.accent.g,
-                                           theme.colors.green ? theme.colors.green.b : theme.accent.b, 0.22)
-
-                            Text {
-                                id: freedLabel
-                                anchors.centerIn: parent
-                                text: qsTr("%1 back").arg(backend.lastFreedText)
-                                font.pixelSize: 10
-                                font.weight: Font.DemiBold
-                                color: theme.foreground
-                            }
-                        }
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        Layout.maximumWidth: 470
-                        text: !backend.duplicatesScanned
-                              ? qsTr("Copies of the same file, installers you already ran, screenshots you forgot. Look, then decide what goes.")
-                              : backend.reclaimable > 0
-                                ? qsTr("Everything here goes to the trash, so you can always put it back.")
-                                : qsTr("Nothing left to clear out. Your shelves are tidy.")
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 3
-                        elide: Text.ElideRight
-                        font.pixelSize: 12
-                        color: home.muted
+            RowLayout {
+                spacing: 6
+                visible: backend.reclaimable > 0
+                Text {
+                    text: qsTr("%1 to get back").arg(backend.reclaimableText)
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    color: theme.foreground
+                }
+                Text {
+                    text: qsTr("Review →")
+                    font.pixelSize: 11
+                    color: theme.accent
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.setSection("cleanup")
                     }
                 }
+            }
 
-                RowLayout {
-                    Layout.alignment: Qt.AlignVCenter
-                    spacing: 10
-
-                    Button {
-                        text: !backend.duplicatesScanned ? qsTr("Look for copies")
-                              : backend.reclaimable > 0 ? qsTr("Duplicates")
-                              : qsTr("Look again")
-                        highlighted: true
-                        font.pixelSize: home.width < 820 ? 11 : 13
-                        Material.roundedScale: theme.radius
-                        focusPolicy: Qt.NoFocus
-                        onClicked: {
-                            if (backend.duplicatesScanned && backend.reclaimable === 0)
-                                backend.scanDuplicates();
-                            else
-                                backend.setSection("duplicates");
-                        }
-                    }
-                    Button {
-                        text: qsTr("Clean Up")
-                        font.pixelSize: home.width < 820 ? 11 : 13
-                        Material.roundedScale: theme.radius
-                        focusPolicy: Qt.NoFocus
-                        onClicked: backend.setSection("cleanup")
+            RowLayout {
+                spacing: 6
+                visible: !backend.duplicatesScanned
+                Text {
+                    text: qsTr("Look for copies")
+                    font.pixelSize: 11
+                    color: theme.accent
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.setSection("duplicates")
                     }
                 }
             }
@@ -178,11 +159,6 @@ Flickable {
                         font.pixelSize: 13
                         font.weight: Font.DemiBold
                         color: theme.foreground
-                    }
-                    Text {
-                        text: qsTr("%n files", "", backend.totalFiles - backend.appCount) + " · " + backend.sizeText(backend.libraryBytes)
-                        font.pixelSize: 11
-                        color: home.muted
                     }
                     Item { Layout.fillWidth: true }
                     Text {
@@ -298,7 +274,7 @@ Flickable {
                     width: shelves.cardWidth
                     height: 88
                     radius: Style.radius
-                    color: shelfHover.hovered ? Style.hover : Style.panel
+                    color: shelfPointer.containsMouse ? Style.hover : Style.panel
                     Behavior on color { ColorAnimation { duration: 110 } }
 
                     Rectangle {
@@ -345,9 +321,12 @@ Flickable {
                         }
                     }
 
-                    HoverHandler { id: shelfHover }
+                    // The pointer's own answer, so two cards can never both
+                    // be lit while the mouse crosses the gap between them.
                     MouseArea {
+                        id: shelfPointer
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: backend.setSection(shelf.modelData.key)
                     }

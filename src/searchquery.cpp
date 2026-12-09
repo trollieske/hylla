@@ -193,6 +193,21 @@ ParsedQuery parseSearchQuery(const QString &text, const QDateTime &now) {
         return match;
     };
 
+    // "quoted words": kept together, as typed.
+    static const QRegularExpression quoted(QStringLiteral("\"([^\"]+)\"|\u201c([^\u201d]+)\u201d"));
+    for (int i = 0; i < 4; ++i) {
+        const QRegularExpressionMatch match = quoted.match(work);
+        if (!match.hasMatch())
+            break;
+        const QString phrase = (match.captured(1).isEmpty() ? match.captured(2) : match.captured(1)).trimmed();
+        work.remove(match.capturedStart(), match.capturedLength());
+        work = work.simplified();
+        if (!phrase.isEmpty()) {
+            parsed.filter.phrases.append(phrase);
+            parsed.chips.append(chip("phrase", QStringLiteral("\u201c%1\u201d").arg(phrase), QString()));
+        }
+    }
+
     // Sizes: "over 5 mb", "større enn 10 MB", "> 1gb", "under 200 kb".
     static const QRegularExpression atLeast(
         QStringLiteral("(?:over|above|more than|bigger than|larger than|st[øo]rre enn|mer enn|over)\\s*(\\d+(?:[.,]\\d+)?)\\s*(b|kb|mb|gb|tb|k|m|g|t)?|>\\s*(\\d+(?:[.,]\\d+)?)\\s*(b|kb|mb|gb|tb|k|m|g|t)?"));
@@ -217,6 +232,34 @@ ParsedQuery parseSearchQuery(const QString &text, const QDateTime &now) {
     if (auto match = cut(QRegularExpression(QStringLiteral("\\b(small|tiny|liten|lite|sm[åa])\\b"))); match.hasMatch()) {
         parsed.filter.maxSize = parsed.filter.maxSize < 0 ? qint64(1000) * 1000 : qMin(parsed.filter.maxSize, qint64(1000) * 1000);
         parsed.chips.append(chip("size", sizeLabel(false, parsed.filter.maxSize), match.captured(0)));
+    }
+
+    // What must not be in the answer. A word that names a kind excludes that
+    // kind; anything else must not appear in the name or the text.
+    static const QRegularExpression excluded(
+        QStringLiteral("(?:^|\\s)(?:not|no|without|ikke|uten)\\s+([\\w\u00e6\u00f8\u00e5-]+)|(?:^|\\s)-([\\w\u00e6\u00f8\u00e5-]+)"));
+    for (int i = 0; i < 4; ++i) {
+        const QRegularExpressionMatch match = excluded.match(work);
+        if (!match.hasMatch())
+            break;
+        const QString word = (match.captured(1).isEmpty() ? match.captured(2) : match.captured(1)).toLower();
+        work.remove(match.capturedStart(), match.capturedLength());
+        work = work.simplified();
+        if (word.isEmpty())
+            continue;
+        bool kind = false;
+        for (const TypeWord &type : typeWords) {
+            if (word != QLatin1String(type.word))
+                continue;
+            parsed.filter.categoriesNot.insert(int(type.category));
+            kind = true;
+            parsed.chips.append(chip("not", SearchStrings::tr("Not %1").arg(categoryLabel(type.category)), word));
+            break;
+        }
+        if (!kind) {
+            parsed.filter.textNot.append(word);
+            parsed.chips.append(chip("not", SearchStrings::tr("Not %1").arg(word), word));
+        }
     }
 
     // Ages, from a word to the range of times it means. `now` is a parameter so
@@ -270,6 +313,17 @@ ParsedQuery parseSearchQuery(const QString &text, const QDateTime &now) {
         parsed.filter.before = now.addDays(-days).toMSecsSinceEpoch();
         parsed.chips.append(chip("date", SearchStrings::tr("Older than %n days", "", days), match.captured(0)));
     }
+    if (auto match = cut(QRegularExpression(QStringLiteral("\\b(\\d+)\\s*(day|days|dager|dag|week|weeks|uke|uker|month|months|m\u00e5ned|m\u00e5neder)\\s+(?:ago|siden)\\b")));
+        match.hasMatch()) {
+        int days = match.captured(1).toInt();
+        const QString unit = match.captured(2);
+        if (unit.startsWith(QLatin1Char('w')) || unit.startsWith(QStringLiteral("uke")))
+            days *= 7;
+        else if (unit.startsWith(QLatin1Char('m')))
+            days *= 31;
+        setRange(now.addDays(-days), now.addDays(-days).addDays(1));
+        parsed.chips.append(chip("date", SearchStrings::tr("Older than %n days", "", days), match.captured(0)));
+    }
     if (auto match = cut(QRegularExpression(QStringLiteral("\\b(?:in|from|fra|i|siden|since)\\s+(20\\d\\d)\\b"))); match.hasMatch()) {
         const int year = match.captured(1).toInt();
         setRange(QDateTime(QDate(year, 1, 1), QTime(0, 0)), QDateTime(QDate(year + 1, 1, 1), QTime(0, 0)));
@@ -279,6 +333,25 @@ ParsedQuery parseSearchQuery(const QString &text, const QDateTime &now) {
         match.hasMatch()) {
         parsed.filter.sources = {match.captured(1)};
         parsed.chips.append(chip("source", SearchStrings::tr("From %1").arg(match.captured(1)), match.captured(0)));
+    }
+
+    // "in Downloads", "på skrivebordet": a folder by the name people call it.
+    static const QRegularExpression inFolder(
+        QStringLiteral("(?:^|\\s)(?:in|inside|from the|i|p\u00e5|fra)\\s+(downloads?|nedlastinger|documents?|dokumenter|pictures?|bilder|photos?|videos?|videoer|music|musikk|desktop|skrivebord(?:et)?)(?:\\s|$)"));
+    if (auto match = cut(inFolder); match.hasMatch()) {
+        static const QHash<QString, QString> folders{
+            {"download", "Download"}, {"downloads", "Download"}, {"nedlastinger", "Download"},
+            {"document", "Documents"}, {"documents", "Documents"}, {"dokumenter", "Documents"},
+            {"picture", "Pictures"}, {"pictures", "Pictures"}, {"bilder", "Pictures"}, {"photo", "Pictures"}, {"photos", "Pictures"},
+            {"video", "Videos"}, {"videos", "Videos"}, {"videoer", "Videos"},
+            {"music", "Music"}, {"musikk", "Music"},
+            {"desktop", "Desktop"}, {"skrivebord", "Desktop"}, {"skrivebordet", "Desktop"},
+        };
+        const QString word = match.captured(1).toLower();
+        if (folders.contains(word)) {
+            parsed.filter.folderContains = folders.value(word);
+            parsed.chips.append(chip("folder", SearchStrings::tr("In %1").arg(folders.value(word)), match.captured(0)));
+        }
     }
 
     // Kinds: a word per category, or an extension on its own.
@@ -338,6 +411,31 @@ ParsedQuery parseSearchQuery(const QString &text, const QDateTime &now) {
                 continue;
             parsed.filter.hints.append(QRegularExpression(QString::fromUtf8(concept.pattern)));
             parsed.chips.append(chip("concept", word, word));
+            words[i].clear();
+            break;
+        }
+    }
+
+    // "largest", "oldest": how the answer should be ordered.
+    static const struct {
+        const char *word;
+        const char *key;
+        int descending;
+    } sorts[] = {
+        {"largest", "size", 1}, {"biggest", "size", 1}, {"største", "size", 1}, {"størst", "size", 1},
+        {"smallest", "size", 0}, {"minste", "size", 0},
+        {"oldest", "date", 0}, {"eldste", "date", 0},
+        {"newest", "date", 1}, {"nyeste", "date", 1}, {"latest", "date", 1},
+    };
+    for (int i = 0; i < words.size(); ++i) {
+        if (words[i].isEmpty())
+            continue;
+        for (const auto &sort : sorts) {
+            if (words[i] != QString::fromUtf8(sort.word))
+                continue;
+            parsed.sortKey = QString::fromLatin1(sort.key);
+            parsed.sortDescending = sort.descending;
+            parsed.chips.append(chip("sort", SearchStrings::tr("Largest first"), words[i]));
             words[i].clear();
             break;
         }

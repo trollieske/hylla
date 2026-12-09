@@ -27,7 +27,9 @@ uses, and the same trash.
   Archives and Apps, each with how many and how much space.
 - **Storage, as a mosaic.** Every file a rectangle whose area is its share of
   the disk, colored by kind, with the biggest files listed and weighed beside
-  it. The file that is eating your disk is impossible to miss.
+  it. The file that is eating your disk is impossible to miss. Click to pick
+  one, Ctrl-click to pick several, right-click for the full menu, and pack or
+  trash a whole selection from the bar that appears.
 - **Search the way you would say it.** `pdfs from last week over 5 mb`,
   `screenshots from i går`, `store videoer`, `writing apps`, `from github`.
   Hylla reads type, age, size, where a download came from and what word means
@@ -104,12 +106,30 @@ move to the trash.
 | `nettleser` | A browser, whatever language the entry speaks |
 | `invoice .pdf` | A name, and a kind of file |
 | `notater eldre enn 30 dager` | Older than 30 days |
+| `3 days ago` | That day |
+| `pdfs not screenshots` | PDFs, never screenshots |
+| `"board deck"` | Those two words together |
+| `largest videos in downloads` | Videos in Downloads, biggest first |
 
 Words match what an entry says about itself as well as its name, in English,
 Norwegian and Danish, with stemming (`writing` finds `Write`), and the names it
 matched come first.
 
 ![A search understood as chips: over 2 MB, this week, PDFs](docs/search.png)
+
+![With the field empty, a few sentences the search understands](docs/suggestions.png)
+
+### Smart search, if you want one
+
+The grammar reads most sentences on its own. For the rest there is an optional
+model — **off by default** — that turns a sentence into those same filters. It
+is given **the words you type and nothing else**: no file names, no paths, no
+text out of any file. It answers with a filter, and Hylla does the matching
+itself. Point it at OpenRouter (your key is kept in
+`~/.config/hylla/settings.ini`, readable by you alone) or at a model running on
+this machine (Ollama, LM Studio, anything with an OpenAI-compatible endpoint).
+The sparkle in the search field opens the settings; while it is on, a sentence
+the grammar found nothing for is offered to the model after a moment.
 
 The same search works from the command line, for an agent or a keybinding:
 

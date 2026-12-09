@@ -12,6 +12,10 @@
 struct ParsedQuery {
     Filter filter;
     QVariantList chips;
+    // "largest", "oldest": a sort the sentence asked for, empty when it
+    // didn't ask for one.
+    QString sortKey;
+    int sortDescending = -1;
 };
 
 ParsedQuery parseSearchQuery(const QString &text, const QDateTime &now = QDateTime::currentDateTime());

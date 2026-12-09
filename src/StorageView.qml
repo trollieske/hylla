@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 import "style"
@@ -13,6 +14,13 @@ Item {
 
     property var tiles: []
     property var hovered: null
+    // The same set of paths the file views pick, so the context menu and the
+    // actions on it mean the same thing here as everywhere else.
+    property var picked: ({})
+
+    signal activate(int row)
+    signal pick(int row, int modifiers)
+    signal context(int row)
 
     readonly property color muted: Style.secondary
 
@@ -59,9 +67,8 @@ Item {
                     height: Math.max(0, modelData.h - 1)
                     radius: Math.min(3, Style.radius)
                     color: Style.categoryColor(modelData.category)
-                    opacity: tileHover.hovered ? 1.0 : 0.82
-                    border.width: tileHover.hovered ? 2 : 0
-                    border.color: theme.background
+                    opacity: tilePointer.containsMouse || tile.picked ? 1.0 : 0.82
+                    border.width: 0
 
                     // Only the tiles with room for it say what they hold.
                     Column {
@@ -88,6 +95,21 @@ Item {
                         }
                     }
 
+                    // A picked file is outlined and marked, so a multi-file
+                    // choice is visible in the mosaic itself.
+                    readonly property bool picked: !tile.modelData.rest && view.picked[tile.modelData.path] === true
+
+                    Rectangle {
+                        visible: tile.picked
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        radius: tile.radius
+                        color: "transparent"
+                        border.width: 2
+                        border.color: theme.foreground
+                        opacity: 0.85
+                    }
+
                     HoverHandler {
                         id: tileHover
                         onHoveredChanged: {
@@ -99,13 +121,29 @@ Item {
                     }
 
                     MouseArea {
+                        id: tilePointer
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (tile.modelData.rest)
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: mouse => {
+                            if (tile.modelData.rest) {
                                 backend.setSection("large");
-                            else
-                                backend.openPath(tile.modelData.path);
+                                return;
+                            }
+                            const row = backend.rowForPath(tile.modelData.path);
+                            if (row < 0)
+                                return;
+                            view.pick(row, mouse.button === Qt.RightButton ? Qt.NoModifier : mouse.modifiers);
+                            if (mouse.button === Qt.RightButton)
+                                view.context(row);
+                        }
+                        onDoubleClicked: {
+                            if (tile.modelData.rest)
+                                return;
+                            const row = backend.rowForPath(tile.modelData.path);
+                            if (row >= 0)
+                                view.activate(row);
                         }
                     }
                 }
@@ -147,6 +185,62 @@ Item {
 
             onWidthChanged: settle.restart()
             onHeightChanged: settle.restart()
+
+            // What a pick can be turned into, without leaving the mosaic.
+            Rectangle {
+                id: pickBar
+                visible: pickedCount > 0
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 14
+                height: 40
+                width: pickRow.implicitWidth + 24
+                radius: Style.chipRadius
+                color: theme.colors.darker_background || Qt.darker(theme.background, 1.35)
+                border.width: 1
+                border.color: Style.hairline
+
+                readonly property int pickedCount: Object.keys(view.picked).length
+
+                Row {
+                    id: pickRow
+                    anchors.centerIn: parent
+                    spacing: 10
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("%n files", "", pickBar.pickedCount) + " · " + backend.sizeForPaths(Object.keys(view.picked))
+                        font.pixelSize: 11
+                        color: theme.foreground
+                    }
+                    Button {
+                        text: qsTr("Compress")
+                        font.pixelSize: 10
+                        Material.roundedScale: theme.radius
+                        focusPolicy: Qt.NoFocus
+                        onClicked: backend.compressPaths(Object.keys(view.picked))
+                    }
+                    Button {
+                        text: qsTr("Trash")
+                        font.pixelSize: 10
+                        Material.roundedScale: theme.radius
+                        focusPolicy: Qt.NoFocus
+                        onClicked: backend.trashPaths(Object.keys(view.picked))
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("Clear")
+                        font.pixelSize: 10
+                        color: Style.secondary
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -6
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: view.picked = ({})
+                        }
+                    }
+                }
+            }
 
             // An empty library says so instead of showing a blank rectangle.
             Text {

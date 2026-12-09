@@ -56,6 +56,9 @@ var paths = {
     copy: { path: "M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1z M19 5H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z" },
     keyboard: { path: "M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zM11 8h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zM5 8h2v2H5V8zm0 3h2v2H5v-2zm2 3h10v2H7v-2zm10-3h2v2h-2v-2zm0-3h2v2h-2V8z" },
     storage: { path: "M3 5h18v4H3V5z M3 10.5h18v4H3v-4z M3 16h18v4H3v-4z" },
+    sparkle: {
+        path: "M19 2l1.6 3.9L24 7.5l-3.4 1.6L19 13l-1.6-3.9L14 7.5l3.4-1.6L19 2z M7 9l1.3 3.2L11.5 13.5l-3.2 1.3L7 18l-1.3-3.2L2.5 13.5l3.2-1.3L7 9z M13 15l1 2.5L16.5 18.5 14 19.5 13 22l-1-2.5L9.5 18.5 12 17.5 13 15z",
+    },
     check_circle: {
         path: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-2 15l-5-5 1.4-1.4L10 14.2l7.6-7.6L19 8l-9 9z",
         rule: "evenodd",

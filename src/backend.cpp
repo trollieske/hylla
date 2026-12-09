@@ -496,8 +496,80 @@ void Backend::applyView() {
             filter.sources = search.sources;
         if (!search.hints.isEmpty())
             filter.hints = search.hints;
+        if (!search.phrases.isEmpty())
+            filter.phrases = search.phrases;
+        if (!search.textNot.isEmpty())
+            filter.textNot = search.textNot;
+        if (!search.categoriesNot.isEmpty())
+            filter.categoriesNot = search.categoriesNot;
+
+        // A sentence can choose the order as well as the filter: "largest
+        // videos in downloads" should list the big ones first.
+        if (!parsed.sortKey.isEmpty()) {
+            m_sortKey = parsed.sortKey;
+            m_descending = parsed.sortDescending > 0;
+            m_settings.setValue(QStringLiteral("sort"), m_sortKey);
+            m_settings.setValue(QStringLiteral("descending"), m_descending);
+            emit layoutChanged();
+        }
         if (search.screenshotsOnly)
             filter.screenshotsOnly = true;
+    }
+
+    // What an outside model said the sentence means, applied on top of the
+    // local reading: the model read words, this app still does the matching.
+    if (!m_assistant.isEmpty()) {
+        const auto strings = [](const QVariant &value) {
+            QStringList list;
+            for (const QString &item : value.toStringList())
+                if (!item.trimmed().isEmpty())
+                    list.append(item.trimmed());
+            return list;
+        };
+        const QStringList categories = strings(m_assistant.value(QStringLiteral("categories")));
+        if (!categories.isEmpty()) {
+            QSet<int> mapped;
+            for (const QString &key : categories) {
+                for (Category category : {Category::Images, Category::Videos, Category::Music, Category::Documents,
+                                          Category::Archives, Category::Apps, Category::Other})
+                    if (categoryKey(category) == key)
+                        mapped.insert(int(category));
+            }
+            if (!mapped.isEmpty())
+                filter.categories = mapped;
+        }
+        const QStringList extensions = strings(m_assistant.value(QStringLiteral("extensions")));
+        if (!extensions.isEmpty())
+            filter.suffixes = extensions;
+        const QStringList words = strings(m_assistant.value(QStringLiteral("words")));
+        if (!words.isEmpty())
+            filter.text = (filter.text.isEmpty() ? QString() : filter.text + QLatin1Char(' ')) + words.join(QLatin1Char(' '));
+        const QStringList notWords = strings(m_assistant.value(QStringLiteral("notWords")));
+        if (!notWords.isEmpty())
+            filter.textNot = notWords;
+        const QStringList sources = strings(m_assistant.value(QStringLiteral("sources")));
+        if (!sources.isEmpty())
+            filter.sources = sources;
+        if (m_assistant.value(QStringLiteral("screenshotsOnly")).toBool())
+            filter.screenshotsOnly = true;
+        if (m_assistant.value(QStringLiteral("minBytes")).toLongLong() > 0)
+            filter.minSize = m_assistant.value(QStringLiteral("minBytes")).toLongLong();
+        if (m_assistant.value(QStringLiteral("maxBytes")).toLongLong() > 0)
+            filter.maxSize = m_assistant.value(QStringLiteral("maxBytes")).toLongLong();
+        const QDateTime now = QDateTime::currentDateTime();
+        if (m_assistant.value(QStringLiteral("afterDays")).toInt() > 0)
+            filter.after = now.addDays(-m_assistant.value(QStringLiteral("afterDays")).toInt()).toMSecsSinceEpoch();
+        if (m_assistant.value(QStringLiteral("beforeDays")).toInt() > 0)
+            filter.before = now.addDays(-m_assistant.value(QStringLiteral("beforeDays")).toInt()).toMSecsSinceEpoch();
+        const QString sort = m_assistant.value(QStringLiteral("sort")).toString();
+        if (!sort.isEmpty()) {
+            m_sortKey = sort;
+            m_descending = m_assistant.value(QStringLiteral("sortDescending")).toBool();
+            emit layoutChanged();
+        }
+        m_chips.append(QVariantMap{{QStringLiteral("kind"), QStringLiteral("assistant")},
+                                   {QStringLiteral("label"), m_assistantExplanation.isEmpty() ? tr("Smart search") : m_assistantExplanation},
+                                   {QStringLiteral("words"), QString()}});
     }
 
     list->setFilter(filter);
@@ -804,6 +876,9 @@ void Backend::setQuery(const QString &query) {
     if (m_query == query)
         return;
     m_query = query;
+    // A new sentence makes what the model said about the old one stale.
+    m_assistant.clear();
+    m_assistantExplanation.clear();
     if (!query.trimmed().isEmpty() && m_view == QLatin1String("home")) {
         m_view = QStringLiteral("library");
         m_section = QStringLiteral("search");
@@ -821,14 +896,11 @@ void Backend::removeChip(int index) {
     if (index < 0 || index >= m_chips.size())
         return;
     const QVariantMap chip = m_chips[index].toMap();
-    const QString kind = chip.value(QStringLiteral("kind")).toString();
-    // Taking a chip back out takes the words that made it out too, so the
-    // search field and the window still say the same thing. Every chip carries
-    // the words it was read from, which is what gets removed.
+    // Every chip carries the words it was read from, and removing it removes
+    // exactly those words from the field. The field stays the one truth: the
+    // chips are what was read, never a second copy of the query.
     const QString words = chip.value(QStringLiteral("words")).toString();
-    if (kind == QLatin1String("text")) {
-        m_query.clear();
-    } else if (!words.isEmpty()) {
+    if (!words.isEmpty()) {
         QString query = m_query;
         query.remove(words, Qt::CaseInsensitive);
         m_query = query.simplified();
@@ -946,6 +1018,24 @@ QVariantMap Backend::detailsFor(int row) const {
     if (entry->category == Category::Images && !entry->text.isEmpty())
         map.insert(QStringLiteral("imageText"), entry->text.left(4000));
     return map;
+}
+
+int Backend::rowForPath(const QString &path) const {
+    for (int row = 0; row < m_model->count(); ++row)
+        if (m_model->pathAt(row) == path)
+            return row;
+    return -1;
+}
+
+QString Backend::sizeForPaths(const QStringList &paths) const {
+    qint64 bytes = 0;
+    for (const QString &path : paths)
+        for (const Entry &entry : std::as_const(m_all))
+            if (entry.path == path) {
+                bytes += entry.size;
+                break;
+            }
+    return humanSize(bytes);
 }
 
 QVariantList Backend::rowsForPaths(const QStringList &paths) const {
@@ -1462,6 +1552,20 @@ void Backend::trashCleanup(const QString &id) {
 }
 
 // ------------------------------------------------------------- the library
+
+void Backend::applyAssistantFilter(const QVariantMap &filter, const QString &explanation) {
+    if (filter.isEmpty())
+        return;
+    m_assistant = filter;
+    m_assistantExplanation = explanation;
+    applyView();
+}
+
+void Backend::clearAssistant() {
+    m_assistant.clear();
+    m_assistantExplanation.clear();
+    applyView();
+}
 
 QVariantList Backend::treemap(qreal width, qreal height) const {
     QVariantList tiles;
