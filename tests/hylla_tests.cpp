@@ -757,6 +757,50 @@ private slots:
         QCOMPARE(backend.sizeForPaths({dir.path() + "/one.bin", dir.path() + "/two.bin"}), backend.sizeText(6000));
     }
 
+    void droppingFilesMovesOrCopiesThem() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        QVERIFY(QDir(dir.path()).mkpath("from"));
+        QVERIFY(QDir(dir.path()).mkpath("to"));
+        const QString a = makeFile(dir.path() + "/from", "a.txt");
+        const QString b = makeFile(dir.path() + "/from", "b.txt");
+        const QString c = makeFile(dir.path() + "/from", "c.txt");
+        makeFile(dir.path() + "/to", "c.txt"); // a clash, on purpose
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        // Many at once.
+        backend.movePaths({a, b}, dir.path() + "/to");
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(dir.path() + "/to/a.txt"), 15000);
+        QVERIFY(QFileInfo::exists(dir.path() + "/to/b.txt"));
+        QVERIFY(!QFileInfo::exists(a));
+        QVERIFY(!QFileInfo::exists(b));
+
+        // A name that is already there stops the whole move, and nothing moves.
+        backend.movePaths({c}, dir.path() + "/to");
+        QTRY_VERIFY_WITH_TIMEOUT(backend.message().contains("already", Qt::CaseInsensitive), 15000);
+        QVERIFY(QFileInfo::exists(c));
+
+        // A copy leaves the original where it was.
+        backend.copyPathsTo({dir.path() + "/to/a.txt"}, dir.path() + "/from");
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(dir.path() + "/from/a.txt"), 15000);
+        QVERIFY(QFileInfo::exists(dir.path() + "/to/a.txt"));
+
+        // A drop hands over URLs, and they become paths again.
+        QCOMPARE(backend.localPaths({QUrl::fromLocalFile(a)}), QStringList{a});
+        QCOMPARE(backend.localPaths({QUrl::fromLocalFile(a).toString()}), QStringList{a});
+        QVERIFY(backend.localPaths({QUrl("https://example.com")}).isEmpty());
+
+        // Dropping folders on the favorites pins them; a file pins its folder.
+        QVERIFY(QDir(dir.path()).mkpath("other"));
+        const QString loose = makeFile(dir.path() + "/other", "loose.txt");
+        backend.pinDropped({dir.path() + "/to", loose});
+        QCOMPARE(backend.pins().size(), 2);
+        QVERIFY(backend.isFolder(dir.path() + "/to"));
+        QVERIFY(!backend.isFolder(loose));
+    }
+
     void theWholeMachineIsReachable() {
         QTemporaryDir dir;
         QTemporaryDir settings;

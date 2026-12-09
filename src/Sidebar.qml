@@ -329,9 +329,82 @@ Rectangle {
                     }
                 }
 
-                NavHeading {
-                    label: qsTr("PINNED")
-                    shown: backend.pins.length > 0
+                // Favorites are always on show, because a place you can drop
+                // things on has to be visible before you have any.
+                Item {
+                    width: sidebar.width
+                    height: 30
+
+                    Text {
+                        x: 20
+                        y: 12
+                        text: qsTr("FAVORITES")
+                        font.pixelSize: 10
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1.15
+                        color: Style.muted
+                    }
+
+                    // The heading is a place to drop a folder as well.
+                    DropArea {
+                        anchors.fill: parent
+                        onEntered: drag => drag.accept(Qt.MoveAction)
+                        onDropped: drop => {
+                            if (drop.hasUrls)
+                                backend.pinDropped(backend.localPaths(drop.urls));
+                        }
+                    }
+
+                    Glyph {
+                        id: addFavorite
+                        name: "add"
+                        size: 13
+                        anchors.right: parent.right
+                        anchors.rightMargin: 16
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: addFavoriteHover.containsMouse ? theme.foreground : Style.secondary
+
+                        MouseArea {
+                            id: addFavoriteHover
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.addFavorite()
+                        }
+                    }
+                }
+
+                // Nothing pinned yet: a place to drop a folder, and the words
+                // that say so.
+                Rectangle {
+                    id: favoritesHint
+                    visible: backend.pins.length === 0
+                    width: sidebar.width - 24
+                    x: 12
+                    height: 38
+                    radius: Math.min(7, theme.radius)
+                    color: favoritesDrop.containsDrag
+                           ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14) : "transparent"
+                    border.width: 1
+                    border.color: favoritesDrop.containsDrag ? theme.accent : Style.hairline
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: qsTr("Drop a folder here")
+                        font.pixelSize: 10
+                        color: Style.muted
+                    }
+
+                    DropArea {
+                        id: favoritesDrop
+                        anchors.fill: parent
+                        onEntered: drag => drag.accept(Qt.MoveAction)
+                        onDropped: drop => {
+                            if (drop.hasUrls)
+                                backend.pinDropped(backend.localPaths(drop.urls));
+                        }
+                    }
                 }
 
                 Repeater {
@@ -354,7 +427,10 @@ Rectangle {
                                 anchors.fill: parent
                                 radius: Math.min(7, theme.radius)
                                 color: pinRow.active ? theme.colors.selection
+                                     : pinDrop.containsDrag ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.18)
                                      : pinHover.hovered ? Style.hover : "transparent"
+                                border.width: pinDrop.containsDrag ? 1 : 0
+                                border.color: theme.accent
                             }
 
                             Glyph {
@@ -379,6 +455,17 @@ Rectangle {
                                 font.pixelSize: 12
                                 font.weight: pinRow.active ? Font.DemiBold : Font.Normal
                                 color: pinRow.active ? theme.foreground : Style.secondary
+                            }
+                        }
+
+                        // Dropping a file on a favorite moves it there.
+                        DropArea {
+                            id: pinDrop
+                            anchors.fill: parent
+                            onEntered: drag => drag.accept(Qt.MoveAction)
+                            onDropped: drop => {
+                                if (drop.hasUrls)
+                                    backend.movePaths(backend.localPaths(drop.urls), pinRow.modelData.path);
                             }
                         }
 
@@ -409,6 +496,10 @@ Rectangle {
                             AppMenuItem {
                                 text: qsTr("Open in terminal")
                                 onTriggered: backend.openTerminal(pinMenu.path)
+                            }
+                            AppMenuItem {
+                                text: qsTr("Copy path")
+                                onTriggered: backend.copyPath(pinMenu.path)
                             }
                         }
                     }

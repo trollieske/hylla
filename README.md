@@ -55,6 +55,11 @@ uses, and the same trash.
   look and menu, and `Ctrl+H` shows hidden files. Backspace goes back to where
   you were; `Alt+Up` walks up the tree; right-clicking the empty space of a
   folder gives new folder, paste, a terminal and hidden files.
+- **Favorites, and things you can drop on them.** Drag a folder onto the
+  sidebar to keep it there (or press `+`). Drag one file or fifty onto a
+  favorite, onto a folder card, onto a breadcrumb or onto a volume in Computer
+  and they move there — from this app or from any other, one at a time or all
+  at once. A name that is already there stops the move instead of overwriting.
 - **A real file manager's habits.** Grid or list, click-to-sort columns,
   breadcrumbs, multi-select, rename, new folder, copy and paste, compress and
   extract, open a terminal here, quick look, an inspector and a music player.
@@ -192,7 +197,9 @@ plus flatpak's exported entries; an entry with `NoDisplay=true`, one whose
 `Type` isn't `Application`, and one whose `TryExec` isn't installed are left
 out.
 
-Drop a file on the sidebar to pin its folder; right-click a pin to remove it.
+Drag a folder onto **Favorites** in the sidebar to keep it, or press the `+`
+beside the heading to pin the folder you are in. Right-click a favorite to
+unpin it, open a terminal there, or copy its path.
 
 ## Install
 

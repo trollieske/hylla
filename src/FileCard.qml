@@ -17,6 +17,12 @@ Item {
     required property string preview
     required property bool isDir
 
+    // What a drag from this card carries: the whole pick when it is part of
+    // one, and the card itself when it isn't.
+    property var dragUrls: [path]
+    // A drag carries file URLs, which is what every other program expects to
+    // receive and what this app reads back out of a drop.
+    readonly property var dragFileUrls: dragUrls.map(function (one) { return backend.urlFor(one); })
     property real edge: 200
     property bool current: false
     property bool picked: false
@@ -49,15 +55,22 @@ Item {
         return Style.secondary;
     }
 
-    // Dragging a card takes the file with it, into a mail, a chat or another
-    // file manager. Dragging is what a press that moves does; a press that
-    // doesn't is a click.
-    Drag.active: pointer.drag.active
-    Drag.dragType: Drag.Automatic
-    Drag.supportedActions: Qt.CopyAction
-    Drag.mimeData: ({ "text/uri-list": [path] })
-    Drag.hotSpot.x: card.width / 2
-    Drag.hotSpot.y: card.height / 2
+    // Dragging a card takes the file with it, into a mail, a chat, another
+    // file manager or a folder in this window. The drag rides on a tiny
+    // invisible proxy, so the card itself stays in the grid where it belongs.
+    Item {
+        id: dragProxy
+        width: 1
+        height: 1
+        visible: false
+
+        Drag.active: pointer.drag.active
+        Drag.dragType: Drag.Automatic
+        Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
+        Drag.mimeData: ({ "text/uri-list": card.dragFileUrls })
+        Drag.hotSpot.x: 0
+        Drag.hotSpot.y: 0
+    }
 
     Rectangle {
         id: tile
@@ -144,12 +157,36 @@ Item {
         elide: Text.ElideRight
     }
 
+    // A folder is somewhere to drop things, and says so while something is
+    // over it.
+    DropArea {
+        id: folderDrop
+        anchors.fill: parent
+        enabled: card.isDir
+        onEntered: drag => drag.accept(Qt.MoveAction)
+        onDropped: drop => {
+            if (drop.hasUrls)
+                backend.movePaths(backend.localPaths(drop.urls), card.path);
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 2
+            radius: theme.radius
+            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14)
+            border.width: 2
+            border.color: theme.accent
+            visible: folderDrop.containsDrag
+            z: 5
+        }
+    }
+
     HoverHandler { id: hover }
 
     MouseArea {
         id: pointer
         anchors.fill: parent
-        drag.target: card
+        drag.target: dragProxy
         drag.threshold: 12
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor

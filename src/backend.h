@@ -187,6 +187,17 @@ public:
     Q_INVOKABLE void newFolder();
     Q_INVOKABLE bool renamePath(const QString &path, const QString &newName);
     Q_INVOKABLE void pasteInto(const QString &folder);
+    // Dropping files on a folder: the move or the copy a file manager is
+    // expected to do, with nothing overwritten by surprise.
+    Q_INVOKABLE void movePaths(const QStringList &sources, const QString &destination);
+    Q_INVOKABLE void copyPathsTo(const QStringList &sources, const QString &destination);
+    Q_INVOKABLE void addFavorite();
+    // A folder dropped on the favorites pins itself; a file pins the folder it
+    // lives in.
+    Q_INVOKABLE void pinDropped(const QStringList &paths);
+    Q_INVOKABLE bool isFolder(const QString &path) const;
+    // What a drop carries, as paths: a drag from this app or from any other.
+    Q_INVOKABLE QStringList localPaths(const QVariantList &urls) const;
     // A terminal in a folder, packed archives, unpacked archives, and the
     // trash: the things a file manager is expected to do with a right click.
     Q_INVOKABLE void openTerminal(const QString &folder);

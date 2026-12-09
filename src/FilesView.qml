@@ -24,6 +24,28 @@ Item {
         onClicked: view.backgroundContext()
     }
 
+    // Dropping on the empty space of a folder moves things into it.
+    DropArea {
+        anchors.fill: parent
+        enabled: backend.section === "folder"
+        onEntered: drag => drag.accept(Qt.MoveAction)
+        onDropped: drop => {
+            if (drop.hasUrls)
+                backend.movePaths(backend.localPaths(drop.urls), backend.folder);
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 6
+            radius: theme.radius
+            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.08)
+            border.width: 2
+            border.color: theme.accent
+            visible: parent.containsDrag
+            z: -1
+        }
+    }
+
     GridView {
         id: grid
         objectName: "grid"
@@ -83,6 +105,7 @@ Item {
                 isDir: cell.isDir
                 current: cell.entryRow === backend.selectedIndex
                 picked: view.picked[cell.path] === true
+                dragUrls: view.picked[cell.path] === true ? Object.keys(view.picked) : [cell.path]
                 onClicked: modifiers => {
                     grid.currentIndex = cell.entryRow;
                     view.pick(cell.entryRow, modifiers);
@@ -136,6 +159,7 @@ Item {
             width: list.width
             current: entryRow === backend.selectedIndex
             picked: view.picked[path] === true
+            dragUrls: view.picked[path] === true ? Object.keys(view.picked) : [path]
             onClicked: modifiers => {
                 list.currentIndex = entryRow;
                 view.pick(entryRow, modifiers);

@@ -4,6 +4,7 @@
   "%1 free of %2": "%1 ledig av %2",
   "%1 in copies": "%1 i kopier",
   "%1 in your library": "%1 i biblioteket ditt",
+  "%1 is already there": "%1 ligger der allerede",
   "%1 of %2": "%1 av %2",
   "%1 to get back": "%1 å hente tilbake",
   "%n applications": {
@@ -51,6 +52,7 @@
   "Compress to a .zip": "Komprimer til .zip",
   "Computer": "Datamaskin",
   "Computer: every volume and folder": "Datamaskin: hver disk og mappe",
+  "Copied %1": "Kopierte %1",
   "Copied %n files": {
     "one": "Kopierte %n fil",
     "other": "Kopierte %n filer"
@@ -63,9 +65,17 @@
   "Copy path": "Kopier sti",
   "Copy the file, ready to paste": "Kopier filen, klar til å limes inn",
   "Copy the full path": "Kopier hele stien",
+  "Couldn't copy %n files": {
+    "one": "Kunne ikke kopiere %n fil",
+    "other": "Kunne ikke kopiere %n filer"
+  },
   "Couldn't empty the trash": "Kunne ikke tømme papirkurven",
   "Couldn't make a folder in %1": "Kunne ikke lage mappe i %1",
   "Couldn't make room for the archive": "Kunne ikke lage plass til arkivet",
+  "Couldn't move %n files": {
+    "one": "Kunne ikke flytte %n fil",
+    "other": "Kunne ikke flytte %n filer"
+  },
   "Couldn't move %n files to the trash": {
     "one": "Kunne ikke flytte %n fil til papirkurven",
     "other": "Kunne ikke flytte %n filer til papirkurven"
@@ -93,6 +103,7 @@
   "Documents": "Dokumenter",
   "Downloaded from": "Lastet ned fra",
   "Downloads": "Nedlastinger",
+  "Drop a folder here": "Slipp en mappe her",
   "Duplicates": "Duplikater",
   "Duplicates, old installers and forgotten downloads, reviewed before they go": "Duplikater, gamle installasjonsfiler og glemte nedlastinger, gjennomgått før de går",
   "Empty the trash": "Tøm papirkurven",
@@ -101,6 +112,7 @@
   "Everything here was moved to the trash. Nothing is gone for good yet.": "Alt her er flyttet til papirkurven. Ingenting er borte for godt ennå.",
   "Everything is tidy": "Alt er ryddig",
   "Extract here": "Pakk ut her",
+  "FAVORITES": "FAVORITTER",
   "File": "Fil",
   "File system": "Filsystem",
   "Files of this kind appear here as soon as they arrive": "Filer av denne typen dukker opp her så snart de kommer",
@@ -141,6 +153,11 @@
   "Move it to the trash": "Flytt den til papirkurven",
   "Move through the shelf": "Beveg deg gjennom hyllen",
   "Move to the trash": "Flytt til papirkurven",
+  "Moved %1": "Flyttet %1",
+  "Moved %n files": {
+    "one": "Flyttet %n fil",
+    "other": "Flyttet %n filer"
+  },
   "Moved %n files to the trash": {
     "one": "Flyttet %n fil til papirkurven",
     "other": "Flyttet %n filer til papirkurven"
@@ -163,6 +180,7 @@
   "Nothing to clear out": "Ingenting å rydde",
   "Nothing to measure yet": "Ingenting å måle ennå",
   "Nothing to paste": "Ingenting å lime inn",
+  "Nothing to pin": "Ingenting å feste",
   "Old installers": "Gamle installasjonsfiler",
   "Old installers, forgotten downloads and screenshots show up here once they age": "Gamle installasjonsfiler, glemte nedlastinger og skjermbilder dukker opp her når de blir gamle",
   "Old screenshots": "Gamle skjermbilder",
@@ -178,7 +196,6 @@
   "Other": "Annet",
   "Over %1": "Over %1",
   "PDFs, Office documents and screenshots are read on this machine, and searched": "PDF-er, Office-dokumenter og skjermbilder leses på denne maskinen, og søkes i",
-  "PINNED": "FESTET",
   "Packed %1": "Pakket %1",
   "Packed %n files": {
     "one": "Pakket %n fil",
@@ -193,6 +210,7 @@
   "Path": "Sti",
   "Pick every file in the section": "Velg alle filene i seksjonen",
   "Pin the folder": "Fest mappen",
+  "Pin this folder": "Fest denne mappen",
   "Pinned to the sidebar": "Festet i sidepanelet",
   "Play": "Spill av",
   "Playing": "Spiller",

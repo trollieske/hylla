@@ -229,11 +229,29 @@ ApplicationWindow {
                             spacing: 4
 
                             Text {
+                                id: crumbLabel
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: index === 0 ? "/" + modelData : modelData
                                 font.pixelSize: 11
-                                color: crumbHover.hovered ? theme.accent : win.muted
+                                color: crumbDrop.containsDrag || crumbHover.hovered ? theme.accent : win.muted
                                 HoverHandler { id: crumbHover }
+                            }
+
+                            // A breadcrumb is a folder too: dropping on it moves
+                            // things up to there.
+                            DropArea {
+                                id: crumbDrop
+                                anchors.fill: parent
+                                anchors.margins: -3
+                                onEntered: drag => drag.accept(Qt.MoveAction)
+                                onDropped: drop => {
+                                    if (!drop.hasUrls)
+                                        return;
+                                    let path = "";
+                                    for (let i = 0; i <= index; ++i)
+                                        path += "/" + crumbs.parts[i];
+                                    backend.movePaths(backend.localPaths(drop.urls), path);
+                                }
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -1013,6 +1031,7 @@ ApplicationWindow {
         AppMenuItem { text: qsTr("New folder here"); onTriggered: backend.newFolder() }
         AppMenuItem { text: qsTr("Paste here"); onTriggered: backend.pasteInto(backend.folder) }
         AppMenuItem { text: qsTr("Open in terminal"); onTriggered: backend.openTerminal(backend.folder) }
+        AppMenuItem { text: qsTr("Pin this folder"); onTriggered: backend.addFavorite() }
         AppMenuSeparator {}
         AppMenuItem {
             text: qsTr("Show hidden files")

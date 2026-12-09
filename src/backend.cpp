@@ -2097,6 +2097,137 @@ void Backend::pasteInto(const QString &folder) {
                                                  + QStringList{destination});
 }
 
+namespace {
+
+// A move or a copy that refuses to land on top of something: the names that
+// are already there are reported, and nothing is touched.
+QStringList clashesIn(const QStringList &sources, const QString &destination) {
+    QStringList clashes;
+    for (const QString &source : sources) {
+        const QString name = QFileInfo(source).fileName();
+        if (!name.isEmpty() && QFileInfo::exists(destination + QLatin1Char('/') + name))
+            clashes.append(name);
+    }
+    return clashes;
+}
+
+} // namespace
+
+void Backend::movePaths(const QStringList &sources, const QString &destination) {
+    const QFileInfo target(destination);
+    if (!target.isDir()) {
+        setMessage(tr("There is no folder called %1").arg(destination));
+        return;
+    }
+    QStringList moving;
+    for (const QString &source : sources) {
+        const QFileInfo info(source);
+        if (!info.exists() || info.absolutePath() == target.absoluteFilePath()
+            || info.absoluteFilePath() == target.absoluteFilePath())
+            continue;
+        moving.append(source);
+    }
+    if (moving.isEmpty())
+        return;
+    if (const QStringList clashes = clashesIn(moving, target.absoluteFilePath()); !clashes.isEmpty()) {
+        setMessage(tr("%1 is already there").arg(clashes.first()));
+        return;
+    }
+
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process, moving, destination](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        if (status != QProcess::NormalExit || code != 0) {
+            setMessage(tr("Couldn't move %n files", "", int(moving.size())));
+            return;
+        }
+        setMessage(moving.size() == 1 ? tr("Moved %1").arg(QFileInfo(moving.first()).fileName())
+                                      : tr("Moved %n files", "", int(moving.size())));
+        if (m_section == QLatin1String("folder"))
+            openFolder(m_folder, false);
+        startScan();
+    });
+    process->start(QStringLiteral("gio"), QStringList{QStringLiteral("move"), QStringLiteral("--")} + moving
+                                                 + QStringList{target.absoluteFilePath()});
+}
+
+void Backend::copyPathsTo(const QStringList &sources, const QString &destination) {
+    const QFileInfo target(destination);
+    if (!target.isDir()) {
+        setMessage(tr("There is no folder called %1").arg(destination));
+        return;
+    }
+    QStringList copying;
+    for (const QString &source : sources)
+        if (QFileInfo::exists(source))
+            copying.append(source);
+    if (copying.isEmpty())
+        return;
+    if (const QStringList clashes = clashesIn(copying, target.absoluteFilePath()); !clashes.isEmpty()) {
+        setMessage(tr("%1 is already there").arg(clashes.first()));
+        return;
+    }
+
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process, copying, destination](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        if (status != QProcess::NormalExit || code != 0) {
+            setMessage(tr("Couldn't copy %n files", "", int(copying.size())));
+            return;
+        }
+        setMessage(copying.size() == 1 ? tr("Copied %1").arg(QFileInfo(copying.first()).fileName())
+                                       : tr("Copied %n files", "", int(copying.size())));
+        if (m_section == QLatin1String("folder"))
+            openFolder(m_folder, false);
+        startScan();
+    });
+    process->start(QStringLiteral("gio"), QStringList{QStringLiteral("copy"), QStringLiteral("--")} + copying
+                                                 + QStringList{target.absoluteFilePath()});
+}
+
+bool Backend::isFolder(const QString &path) const {
+    return QFileInfo(path).isDir();
+}
+
+void Backend::pinDropped(const QStringList &paths) {
+    int pinned = 0;
+    for (const QString &path : paths) {
+        const QFileInfo info(path);
+        if (!info.exists())
+            continue;
+        pinPath(info.isDir() ? info.absoluteFilePath() : info.absolutePath());
+        ++pinned;
+    }
+    if (pinned == 0)
+        setMessage(tr("Nothing to pin"));
+}
+
+QStringList Backend::localPaths(const QVariantList &urls) const {
+    QStringList paths;
+    for (const QVariant &value : urls) {
+        if (value.canConvert<QUrl>()) {
+            const QString path = value.toUrl().toLocalFile();
+            if (!path.isEmpty())
+                paths.append(path);
+            continue;
+        }
+        const QString text = value.toString();
+        if (text.startsWith(QLatin1String("file://")))
+            paths.append(QUrl(text).toLocalFile());
+        else if (!text.isEmpty())
+            paths.append(text);
+    }
+    return paths;
+}
+
+void Backend::addFavorite() {
+    // The folder in front of you, or the one the selected file lives in.
+    const QString folder = m_section == QLatin1String("folder") && !m_folder.isEmpty()
+        ? m_folder
+        : QFileInfo(m_model->pathAt(m_selected)).absolutePath();
+    pinPath(folder.isEmpty() ? QDir::homePath() : folder);
+}
+
 void Backend::pruneDuplicates() {
     if (m_duplicates.isEmpty()) {
         m_dupGroups.clear();

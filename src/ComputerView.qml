@@ -203,6 +203,27 @@ Flickable {
                         }
                     }
 
+                    DropArea {
+                        id: placeDrop
+                        anchors.fill: parent
+                        onEntered: drag => drag.accept(Qt.MoveAction)
+                        onDropped: drop => {
+                            if (drop.hasUrls)
+                                backend.movePaths(backend.localPaths(drop.urls), place.modelData.path);
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        radius: place.radius
+                        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14)
+                        border.width: 2
+                        border.color: theme.accent
+                        visible: placeDrop.containsDrag
+                        z: 5
+                    }
+
                     MouseArea {
                         id: placePointer
                         anchors.fill: parent
