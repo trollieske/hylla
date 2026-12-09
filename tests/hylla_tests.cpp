@@ -1212,6 +1212,10 @@ private slots:
         QVERIFY(fileMenu);
         QMetaObject::invokeMethod(fileMenu, "popup");
         QTRY_VERIFY(fileMenu->property("visible").toBool());
+        // A menu that is wider than a scrollbar and tall enough for its rows:
+        // a popup that collapsed to its padding was the whole bug.
+        QVERIFY(fileMenu->property("width").toReal() > 150);
+        QVERIFY(fileMenu->property("height").toReal() < 560);
         int visibleRows = 0;
         for (QObject *item : fileMenu->findChildren<QObject *>()) {
             if (!QByteArray(item->metaObject()->className()).startsWith("AppMenuItem"))

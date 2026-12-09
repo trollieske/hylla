@@ -7,8 +7,8 @@ import "style"
 MenuSeparator {
     id: control
 
-    topPadding: 4
-    bottomPadding: 4
+    topPadding: 3
+    bottomPadding: 3
 
     contentItem: Rectangle {
         implicitHeight: 1

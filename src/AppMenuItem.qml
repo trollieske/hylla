@@ -8,7 +8,7 @@ import "style"
 MenuItem {
     id: control
 
-    implicitHeight: 32
+    implicitHeight: 30
     padding: 0
 
     contentItem: Text {
