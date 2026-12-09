@@ -161,11 +161,22 @@ Flickable {
                         color: theme.foreground
                     }
                     Item { Layout.fillWidth: true }
+                    // A door into the storage map, and it looks like one.
                     Text {
-                        text: qsTr("What is big →")
+                        id: storageLink
+                        text: qsTr("Storage map →")
                         font.pixelSize: 11
                         font.weight: Font.Medium
-                        color: theme.accent
+                        color: storageLinkHover.containsMouse ? theme.foreground : theme.accent
+                        Behavior on color { ColorAnimation { duration: 100 } }
+                        MouseArea {
+                            id: storageLinkHover
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.setSection("storage")
+                        }
                     }
                 }
 

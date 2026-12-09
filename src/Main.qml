@@ -47,6 +47,7 @@ ApplicationWindow {
     }
 
     function pickRow(row, modifiers) {
+        win.closeSearch();
         const path = backend.pathAt(row);
         if (path === "")
             return;
@@ -90,6 +91,16 @@ ApplicationWindow {
         searchField.selectAll();
     }
 
+    // Out of the search: no focus kept, nothing waiting for a key press, and
+    // the keyboard back in the window so it moves when you change window.
+    function closeSearch() {
+        if (!searchOpen && !searchField.activeFocus)
+            return;
+        searchOpen = false;
+        searchField.focus = false;
+        root.forceActiveFocus();
+    }
+
     Connections {
         target: backend
         function onViewChanged() {
@@ -98,6 +109,16 @@ ApplicationWindow {
         }
     }
 
+    // A click on anything that isn't a control leaves the search, so the
+    // field never sits waiting for keys you meant for somewhere else.
+    MouseArea {
+        anchors.fill: parent
+        z: -1
+        onClicked: win.closeSearch()
+    }
+
+    onActiveChanged: if (!win.active) win.closeSearch()
+
     RowLayout {
         id: root
         anchors.fill: parent
@@ -105,9 +126,12 @@ ApplicationWindow {
         focus: true
 
         Sidebar {
-            Layout.preferredWidth: 236
+            Layout.preferredWidth: 240
             Layout.fillHeight: true
-            onChosen: section => backend.setSection(section)
+            onChosen: section => {
+                win.closeSearch();
+                backend.setSection(section);
+            }
         }
 
         // Everything above the section: where you are, what you are looking
@@ -466,7 +490,7 @@ ApplicationWindow {
                         id: suggestionText
                         anchors.centerIn: parent
                         text: modelData
-                        font.pixelSize: 10.5 < 11 ? 11 : 11
+                        font.pixelSize: 10 < 11 ? 11 : 11
                         color: Style.secondary
                     }
                     MouseArea {
@@ -749,6 +773,26 @@ ApplicationWindow {
     }
 
     Popup {
+        id: welcomePopup
+        objectName: "welcome"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: parent.width
+        height: parent.height
+        padding: 0
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        visible: backend.welcome
+        background: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+
+        WelcomeView {
+            anchors.fill: parent
+            onStart: backend.dismissWelcome()
+        }
+    }
+
+    Popup {
         id: help
         objectName: "help"
         parent: Overlay.overlay
@@ -779,6 +823,23 @@ ApplicationWindow {
                 Layout.bottomMargin: 4
             }
 
+            // The welcome is worth seeing twice, if only to show someone else.
+            Text {
+                text: qsTr("Show the welcome again")
+                font.pixelSize: 11
+                color: theme.accent
+                Layout.topMargin: 4
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -6
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        help.close();
+                        backend.showWelcome();
+                    }
+                }
+            }
+
             Repeater {
                 model: [
                     { keys: "↑ ↓ ← →", action: qsTr("Move through the shelf") },
@@ -790,6 +851,8 @@ ApplicationWindow {
                     { keys: "Ctrl+Shift+N", action: qsTr("New folder") },
                     { keys: "F2", action: qsTr("Rename") },
                     { keys: "Ctrl+Alt+T", action: qsTr("Open a terminal here") },
+                    { keys: "Ctrl+D", action: qsTr("Save this search") },
+                    { keys: "Ctrl+,", action: qsTr("Smart search settings") },
                     { keys: "/", action: qsTr("Search, as you would say it") },
                     { keys: "Ctrl+A", action: qsTr("Pick every file in the section") },
                     { keys: "G / L", action: qsTr("Grid or list") },
@@ -846,6 +909,38 @@ ApplicationWindow {
                 text: modelData.label + (backend.sortKey === modelData.key ? "  ✓" : "")
                 onTriggered: backend.setSort(modelData.key)
             }
+        }
+    }
+
+    // A search worth keeping gets a name, and a place in the sidebar.
+    Dialog {
+        id: saveSearchDialog
+        objectName: "saveSearchDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Save this search")
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.width: 1
+            border.color: Style.hairline
+            radius: theme.radius
+        }
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onOpened: {
+            searchNameField.text = backend.query;
+            searchNameField.forceActiveFocus();
+            searchNameField.selectAll();
+        }
+        onAccepted: backend.saveSearch(searchNameField.text)
+
+        TextField {
+            id: searchNameField
+            objectName: "searchNameField"
+            implicitWidth: 320
+            placeholderText: qsTr("Name")
+            onAccepted: saveSearchDialog.accept()
         }
     }
 
@@ -1169,6 +1264,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+N"; enabled: !win.typing; onActivated: backend.newFolder() }
     Shortcut { sequence: "F2"; enabled: !win.typing && !backend.current.isApp; onActivated: win.askRename() }
     Shortcut { sequence: "Ctrl+Alt+T"; enabled: !win.typing; onActivated: backend.openTerminal(backend.current.folder || backend.folder) }
+    Shortcut { sequence: "Ctrl+,"; onActivated: smartSearchDialog.open() }
+    Shortcut { sequence: "Ctrl+D"; enabled: !win.typing && backend.query !== ""; onActivated: saveSearchDialog.open() }
     Shortcut { sequence: "Ctrl+C"; enabled: !win.typing; onActivated: backend.copyPaths(win.pickedPaths()) }
     Shortcut { sequence: "/"; enabled: !win.typing; onActivated: win.focusSearch() }
     Shortcut { sequence: "Ctrl+F"; onActivated: win.focusSearch() }

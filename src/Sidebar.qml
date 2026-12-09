@@ -240,6 +240,87 @@ Rectangle {
                 }
 
                 NavHeading {
+                    label: qsTr("SEARCHES")
+                    shown: backend.searches.length > 0
+                }
+
+                Repeater {
+                    model: backend.searches
+
+                    delegate: Item {
+                        id: searchRow
+                        required property var modelData
+                        width: sidebar.width
+                        height: sidebar.rowHeight
+
+                        readonly property bool active: backend.query === modelData.query && backend.section === "search"
+
+                        Item {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Math.min(7, theme.radius)
+                                color: searchRow.active ? theme.colors.selection
+                                     : searchHover.hovered ? Style.hover : "transparent"
+                            }
+
+                            Glyph {
+                                id: searchGlyph
+                                name: "search"
+                                size: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 20
+                                color: searchRow.active ? theme.foreground : Style.secondary
+                                opacity: searchRow.active ? 1 : 0.8
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: searchGlyph.right
+                                anchors.leftMargin: 9
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                text: modelData.name
+                                elide: Text.ElideMiddle
+                                font.pixelSize: 12
+                                font.weight: searchRow.active ? Font.DemiBold : Font.Normal
+                                color: searchRow.active ? theme.foreground : Style.secondary
+                            }
+                        }
+
+                        HoverHandler { id: searchHover }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    searchMenu.name = searchRow.modelData.name;
+                                    searchMenu.popup();
+                                } else {
+                                    backend.openSearch(searchRow.modelData.query);
+                                }
+                            }
+                        }
+
+                        Menu {
+                            id: searchMenu
+                            property string name: ""
+                            Material.roundedScale: theme.radius
+                            MenuItem {
+                                text: qsTr("Forget this search")
+                                onTriggered: backend.removeSearch(searchMenu.name)
+                            }
+                        }
+                    }
+                }
+
+                NavHeading {
                     label: qsTr("PINNED")
                     shown: backend.pins.length > 0
                 }

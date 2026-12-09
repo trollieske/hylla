@@ -700,6 +700,40 @@ private slots:
         QCOMPARE(backend.sizeForPaths({dir.path() + "/one.bin", dir.path() + "/two.bin"}), backend.sizeText(6000));
     }
 
+    void searchesAreKeptAndShownInTheSidebar() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        makeFile(dir.path(), "invoice.pdf");
+
+        {
+            Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+            QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+            QVERIFY(backend.welcome());
+            backend.dismissWelcome();
+            QVERIFY(!backend.welcome());
+
+            backend.setQuery("invoice");
+            backend.saveSearch("Invoices");
+            QCOMPARE(backend.searches().size(), 1);
+            QCOMPARE(backend.searches().first().toMap().value("name").toString(), QString("Invoices"));
+            QCOMPARE(backend.searches().first().toMap().value("query").toString(), QString("invoice"));
+            QCOMPARE(backend.fileCount(), 1);
+        }
+
+        // A new run remembers them, and opening one is a search of everything.
+        Backend reopened(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!reopened.scanning(), 15000);
+        QVERIFY(!reopened.welcome());
+        QCOMPARE(reopened.searches().size(), 1);
+        reopened.openSearch(reopened.searches().first().toMap().value("query").toString());
+        QCOMPARE(reopened.query(), QString("invoice"));
+        QCOMPARE(reopened.section(), QString("search"));
+        QCOMPARE(reopened.fileCount(), 1);
+
+        reopened.removeSearch("Invoices");
+        QCOMPARE(reopened.searches().size(), 0);
+    }
+
     void zoomChangesTheCardSizeAndStopsAtTheEnds() {
         QTemporaryDir dir;
         QTemporaryDir settings;
@@ -1011,6 +1045,15 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
 
+        // A first run opens on the welcome, which says what the app is for.
+        QVERIFY(backend.welcome());
+        auto *welcome = window->findChild<QObject *>("welcome");
+        QVERIFY(welcome);
+        QTRY_VERIFY(welcome->property("visible").toBool());
+        backend.dismissWelcome();
+        QTRY_VERIFY(!welcome->property("visible").toBool());
+        QVERIFY(!backend.welcome());
+
         // The home screen, with its shelves.
         QTRY_COMPARE(backend.view(), QString("home"));
         QVERIFY(item(window->contentItem(), "homeView") != nullptr);
@@ -1028,6 +1071,11 @@ private slots:
             QTest::keyClick(window, letter);
         QTRY_COMPARE(backend.fileCount(), 1);
         QTRY_VERIFY(!backend.chips().isEmpty());
+
+        // A click on the window itself leaves the search: the field must not
+        // sit waiting for keys meant for another window.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(6, 6));
+        QTRY_VERIFY(!search->hasActiveFocus());
 
         // The shortcuts overlay.
         auto *help = window->findChild<QObject *>("help");

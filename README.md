@@ -7,7 +7,7 @@ than where you put it. One shelf per kind of file, a search that understands
 plain English, a mosaic of the disk that makes the big files impossible to
 miss, and a clean up that only ever moves things to the trash.
 
-![Hylla at home: what you can get back, one stacked bar for the whole library, and a shelf for every kind of file](docs/home.png)
+![Hylla at home: what the library weighs, what is free on the disk, and a shelf for every kind of file](docs/home.png)
 
 ## Why another file manager
 
@@ -20,6 +20,8 @@ themselves: nothing is moved, renamed or uploaded unless you say so.
 It follows the desktop: the theme's whole palette (light or dark), Hyprland's
 window rounding, the Omarchy language, the same `.desktop` entries the launcher
 uses, and the same trash.
+
+![The welcome, once: what it is for, in four sentences](docs/welcome.png)
 
 ## What it does
 
@@ -81,6 +83,8 @@ machine: no account, no uploads, no network at all.
 | `D` | Duplicates |
 | `C` | Clean Up |
 | `F2` | Rename |
+| `Ctrl+D` | Save this search to the sidebar |
+| `Ctrl+,` | Smart search settings |
 | `Ctrl+C` / `Ctrl+V` | Copy files, and paste them into a folder |
 | `Ctrl+Shift+N` | New folder |
 | `Ctrl+Alt+T` | Open a terminal here |

@@ -75,6 +75,8 @@ class Backend : public QObject {
     Q_PROPERTY(QString lastFreedText READ lastFreedText NOTIFY lastFreedChanged)
     Q_PROPERTY(int appCount READ appCount NOTIFY indexChanged)
     Q_PROPERTY(int trashCount READ trashCount NOTIFY indexChanged)
+    Q_PROPERTY(QVariantList searches READ searches NOTIFY searchesChanged)
+    Q_PROPERTY(bool welcome READ welcome NOTIFY welcomeChanged)
     Q_PROPERTY(bool inTrash READ inTrash NOTIFY viewChanged)
     Q_PROPERTY(qint64 diskTotal READ diskTotal NOTIFY indexChanged)
     Q_PROPERTY(qint64 diskFree READ diskFree NOTIFY indexChanged)
@@ -122,6 +124,8 @@ public:
     QString lastFreedText() const;
     int appCount() const { return m_appCount; }
     int trashCount() const { return m_trashCount; }
+    QVariantList searches() const { return m_searches; }
+    bool welcome() const { return m_welcome; }
     bool inTrash() const { return m_section == QLatin1String("trash"); }
     qint64 diskTotal() const { return m_diskTotal; }
     qint64 diskFree() const { return m_diskFree; }
@@ -187,6 +191,13 @@ public:
     Q_INVOKABLE void applyAssistantFilter(const QVariantMap &filter, const QString &explanation);
     Q_INVOKABLE void clearAssistant();
     Q_INVOKABLE void showMessage(const QString &message) { setMessage(message); }
+
+    // Searches kept for next time, by the name they were given.
+    Q_INVOKABLE void saveSearch(const QString &name);
+    Q_INVOKABLE void removeSearch(const QString &name);
+    Q_INVOKABLE void openSearch(const QString &query);
+    Q_INVOKABLE void dismissWelcome();
+    Q_INVOKABLE void showWelcome();
     Q_INVOKABLE void emptyTrash();
     Q_INVOKABLE void chooseKeep(int group, int file);
     Q_INVOKABLE void trashGroup(int group);
@@ -227,6 +238,8 @@ signals:
     void messageChanged();
     void textIndexChanged();
     void lastFreedChanged();
+    void searchesChanged();
+    void welcomeChanged();
 
 private:
     void applyView();
@@ -275,6 +288,8 @@ private:
     qint64 m_lastFreed = 0;
     int m_appCount = 0;
     int m_trashCount = 0;
+    QVariantList m_searches;
+    bool m_welcome = false;
     QVariantList m_cleanup;
     qint64 m_reclaimable = 0;
     struct CleanupList {

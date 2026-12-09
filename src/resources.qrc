@@ -10,6 +10,7 @@
         <file alias="DuplicatesView.qml">DuplicatesView.qml</file>
         <file alias="CleanupView.qml">CleanupView.qml</file>
         <file alias="StorageView.qml">StorageView.qml</file>
+        <file alias="WelcomeView.qml">WelcomeView.qml</file>
         <file alias="Inspector.qml">Inspector.qml</file>
         <file alias="QuickLook.qml">QuickLook.qml</file>
         <file alias="Player.qml">Player.qml</file>

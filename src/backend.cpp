@@ -258,6 +258,8 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
       m_settings(settingsFile.isEmpty() ? defaultSettingsFile() : settingsFile, QSettings::IniFormat), m_roots(roots),
       m_applications(applications), m_appDirectories(appDirectories) {
     m_pins = m_settings.value(QStringLiteral("pins")).toList();
+    m_searches = m_settings.value(QStringLiteral("searches")).toList();
+    m_welcome = !m_settings.value(QStringLiteral("welcome/done"), false).toBool();
     m_layout = m_settings.value(QStringLiteral("layout"), QStringLiteral("grid")).toString();
     m_cardSize = m_settings.value(QStringLiteral("cardSize"), 220).toInt();
     m_sortKey = m_settings.value(QStringLiteral("sort"), QStringLiteral("date")).toString();
@@ -1565,6 +1567,67 @@ void Backend::clearAssistant() {
     m_assistant.clear();
     m_assistantExplanation.clear();
     applyView();
+}
+
+void Backend::saveSearch(const QString &name) {
+    const QString query = m_query.trimmed();
+    if (query.isEmpty())
+        return;
+    const QString label = name.trimmed().isEmpty() ? query : name.trimmed();
+    for (QVariant &entry : m_searches) {
+        QVariantMap map = entry.toMap();
+        if (map.value(QStringLiteral("name")).toString() == label) {
+            map.insert(QStringLiteral("query"), query);
+            entry = map;
+            m_settings.setValue(QStringLiteral("searches"), m_searches);
+            emit searchesChanged();
+            setMessage(tr("Saved “%1”").arg(label));
+            return;
+        }
+    }
+    m_searches.append(QVariantMap{{QStringLiteral("name"), label}, {QStringLiteral("query"), query}});
+    m_settings.setValue(QStringLiteral("searches"), m_searches);
+    emit searchesChanged();
+    setMessage(tr("Saved “%1”").arg(label));
+}
+
+void Backend::removeSearch(const QString &name) {
+    for (int i = 0; i < m_searches.size(); ++i) {
+        if (m_searches.at(i).toMap().value(QStringLiteral("name")).toString() != name)
+            continue;
+        m_searches.removeAt(i);
+        m_settings.setValue(QStringLiteral("searches"), m_searches);
+        emit searchesChanged();
+        return;
+    }
+}
+
+void Backend::openSearch(const QString &query) {
+    m_view = QStringLiteral("library");
+    m_section = QStringLiteral("search");
+    m_folder.clear();
+    m_cleanupTitle.clear();
+    m_assistant.clear();
+    m_query = query;
+    m_selected = 0;
+    if (m_section == QLatin1String("folder"))
+        m_folderEntries.clear();
+    applyView();
+}
+
+void Backend::dismissWelcome() {
+    if (!m_welcome)
+        return;
+    m_welcome = false;
+    m_settings.setValue(QStringLiteral("welcome/done"), true);
+    emit welcomeChanged();
+}
+
+void Backend::showWelcome() {
+    if (m_welcome)
+        return;
+    m_welcome = true;
+    emit welcomeChanged();
 }
 
 QVariantList Backend::treemap(qreal width, qreal height) const {
