@@ -197,6 +197,11 @@ Rectangle {
                 NavHeading { label: qsTr("SMART") }
 
                 NavRow {
+                    sectionKey: "computer"
+                    label: qsTr("Computer")
+                    icon: "disk"
+                }
+                NavRow {
                     sectionKey: "downloads"
                     label: qsTr("Downloads")
                     icon: "download"
@@ -308,11 +313,11 @@ Rectangle {
                             }
                         }
 
-                        Menu {
+                        AppMenu {
                             id: searchMenu
                             property string name: ""
-                            Material.roundedScale: theme.radius
-                            MenuItem {
+
+                            AppMenuItem {
                                 text: qsTr("Forget this search")
                                 onTriggered: backend.removeSearch(searchMenu.name)
                             }
@@ -389,15 +394,15 @@ Rectangle {
                             }
                         }
 
-                        Menu {
+                        AppMenu {
                             id: pinMenu
                             property string path: ""
-                            Material.roundedScale: theme.radius
-                            MenuItem {
+
+                            AppMenuItem {
                                 text: qsTr("Unpin")
                                 onTriggered: backend.unpin(pinMenu.path)
                             }
-                            MenuItem {
+                            AppMenuItem {
                                 text: qsTr("Open in terminal")
                                 onTriggered: backend.openTerminal(pinMenu.path)
                             }

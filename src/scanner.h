@@ -35,4 +35,4 @@ QVector<Entry> scanTrash(const QString &root = {});
 
 // One folder's own contents, for browsing rather than filtering: the files and
 // the subfolders in it, no recursion.
-QVector<Entry> readFolder(const QString &path);
+QVector<Entry> readFolder(const QString &path, bool showHidden = false);

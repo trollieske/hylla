@@ -1,0 +1,246 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+import "style"
+
+// The whole machine, the way a file manager has always shown it: every volume
+// that is mounted, its free space, and a field to type any path into. The
+// library is a convenience on top of this, not a fence around it.
+Flickable {
+    id: view
+
+    clip: true
+    contentHeight: column.implicitHeight + 40
+    boundsBehavior: Flickable.StopAtBounds
+    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+    readonly property color muted: Style.secondary
+    readonly property int columns: width < 760 ? 1 : 2
+
+    Column {
+        id: column
+        x: 24
+        y: 4
+        width: view.width - 48
+        spacing: 16
+
+        // Any path, typed. `~` means the home folder, and a file means the
+        // folder it lives in.
+        Rectangle {
+            width: parent.width
+            height: 44
+            radius: Style.radius
+            color: Style.panel
+            border.width: pathField.activeFocus ? 1 : 0
+            border.color: theme.accent
+
+            Glyph {
+                id: pathGlyph
+                name: "folder"
+                size: 15
+                anchors.left: parent.left
+                anchors.leftMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                color: Style.secondary
+            }
+
+            TextField {
+                id: pathField
+                objectName: "pathField"
+                anchors.left: pathGlyph.right
+                anchors.leftMargin: 10
+                anchors.right: goButton.left
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                placeholderText: qsTr("Go to a folder: /, ~/Documents, /run/media/…")
+                color: theme.foreground
+                font.pixelSize: 12
+                background: Item {}
+                padding: 0
+                onAccepted: {
+                    backend.goToPath(text);
+                    text = "";
+                }
+            }
+
+            Button {
+                id: goButton
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Go")
+                font.pixelSize: 11
+                Material.roundedScale: theme.radius
+                focusPolicy: Qt.NoFocus
+                onClicked: {
+                    backend.goToPath(pathField.text);
+                    pathField.text = "";
+                }
+            }
+        }
+
+        Text {
+            text: qsTr("Volumes")
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+            color: theme.foreground
+        }
+
+        Grid {
+            id: places
+            width: parent.width
+            columns: view.columns
+            spacing: 12
+
+            readonly property int cardWidth: Math.floor((width - (columns - 1) * spacing) / columns)
+
+            Repeater {
+                model: backend.places
+
+                delegate: Rectangle {
+                    id: place
+                    required property var modelData
+                    width: places.cardWidth
+                    height: 96
+                    radius: Style.radius
+                    color: Style.panel
+                    border.width: 1
+                    border.color: placePointer.containsMouse ? Style.hairline : "transparent"
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: place.radius
+                        color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
+                        opacity: placePointer.containsMouse ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                    }
+
+                    Rectangle {
+                        id: badge
+                        width: 40
+                        height: 40
+                        radius: Math.min(9, Style.radius)
+                        anchors.left: parent.left
+                        anchors.leftMargin: 16
+                        anchors.top: parent.top
+                        anchors.topMargin: 16
+                        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.16)
+
+                        Glyph {
+                            anchors.centerIn: parent
+                            name: place.modelData.kind === "home" ? "home" : place.modelData.kind === "external" ? "download" : "disk"
+                            size: 19
+                            color: theme.accent
+                        }
+                    }
+
+                    Column {
+                        anchors.left: badge.right
+                        anchors.leftMargin: 14
+                        anchors.right: parent.right
+                        anchors.rightMargin: 16
+                        anchors.top: parent.top
+                        anchors.topMargin: 16
+                        spacing: 2
+
+                        Text {
+                            width: parent.width
+                            text: place.modelData.name
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            color: theme.foreground
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            width: parent.width
+                            text: place.modelData.path
+                            font.pixelSize: 10
+                            color: view.muted
+                            elide: Text.ElideMiddle
+                        }
+                    }
+
+                    // How full the volume is, in the accent, with the numbers
+                    // beside it rather than instead of it.
+                    Item {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 16
+                        anchors.right: parent.right
+                        anchors.rightMargin: 16
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 14
+                        height: 20
+
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.top
+                            anchors.bottomMargin: 6
+                            height: 6
+                            radius: 3
+                            color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+                        }
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.bottom: parent.top
+                            anchors.bottomMargin: 6
+                            height: 6
+                            radius: 3
+                            width: Math.max(2, parent.width * Math.min(1, place.modelData.usedShare))
+                            color: theme.accent
+                            opacity: 0.85
+                            Behavior on width { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
+                        }
+                        Text {
+                            anchors.left: parent.left
+                            anchors.bottom: parent.bottom
+                            text: qsTr("%1 free of %2").arg(place.modelData.freeText).arg(place.modelData.sizeText)
+                            font.pixelSize: 10
+                            color: view.muted
+                        }
+                    }
+
+                    MouseArea {
+                        id: placePointer
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.navigate(place.modelData.path)
+                    }
+                }
+            }
+        }
+
+        // Hidden files are part of the machine too; the shortcut is the
+        // switch, and this says which way it is set.
+        RowLayout {
+            width: parent.width
+            spacing: 10
+
+            CheckBox {
+                id: hiddenBox
+                text: qsTr("Show hidden files")
+                checked: backend.showHidden
+                font.pixelSize: 11
+                Material.roundedScale: theme.radius
+                onToggled: backend.setShowHidden(checked)
+            }
+            Item { Layout.fillWidth: true }
+            Text {
+                text: qsTr("Ctrl+H")
+                font.pixelSize: 10
+                color: Style.muted
+            }
+        }
+
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: qsTr("Folders here open in the same window, with the same search, quick look and right-click. Nothing is off limits — the library is only the part of the machine Hylla reads ahead of time.")
+            font.pixelSize: 10
+            color: Style.muted
+        }
+    }
+}

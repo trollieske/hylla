@@ -303,12 +303,14 @@ QVector<Entry> scanTrash(const QString &rootPath) {
     return entries;
 }
 
-QVector<Entry> readFolder(const QString &path) {
+QVector<Entry> readFolder(const QString &path, bool showHidden) {
     QVector<Entry> entries;
-    const QFileInfoList items =
-        QDir(path).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoSymLinks | QDir::NoDotAndDotDot, QDir::DirsFirst);
+    QDir::Filters filters = QDir::Files | QDir::Dirs | QDir::NoSymLinks | QDir::NoDotAndDotDot;
+    if (showHidden)
+        filters |= QDir::Hidden;
+    const QFileInfoList items = QDir(path).entryInfoList(filters, QDir::DirsFirst);
     for (const QFileInfo &info : items) {
-        if (info.fileName().startsWith(QLatin1Char('.')))
+        if (!showHidden && info.fileName().startsWith(QLatin1Char('.')))
             continue;
         if (!info.isReadable())
             continue;

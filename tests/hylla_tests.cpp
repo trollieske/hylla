@@ -745,6 +745,57 @@ private slots:
         QCOMPARE(backend.sizeForPaths({dir.path() + "/one.bin", dir.path() + "/two.bin"}), backend.sizeText(6000));
     }
 
+    void theWholeMachineIsReachable() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        QVERIFY(QDir(dir.path()).mkpath("visible"));
+        makeFile(dir.path(), "shown.txt");
+        makeFile(dir.path(), ".hidden.txt");
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        // The volumes the machine has: the root, and the home folder.
+        backend.refreshPlaces();
+        QVERIFY(backend.places().size() >= 2);
+        bool root = false;
+        bool home = false;
+        for (const QVariant &place : backend.places()) {
+            const QVariantMap map = place.toMap();
+            if (map.value("path").toString() == "/")
+                root = true;
+            if (map.value("path").toString() == QDir::homePath())
+                home = true;
+            QVERIFY(!map.value("sizeText").toString().isEmpty());
+            QVERIFY(map.value("free").toLongLong() >= 0);
+        }
+        QVERIFY(root);
+        QVERIFY(home);
+
+        // A typed path opens, a file opens its folder, a wrong one says so.
+        backend.goToPath(dir.path());
+        QCOMPARE(backend.section(), QString("folder"));
+        QCOMPARE(backend.folder(), QDir(dir.path()).absolutePath());
+        backend.goToPath(dir.path() + "/shown.txt");
+        QCOMPARE(backend.folder(), QDir(dir.path()).absolutePath());
+        backend.goToPath("/no/such/place/at/all");
+        QVERIFY(backend.message().contains("no folder", Qt::CaseInsensitive));
+
+        // Hidden files are a switch, not a secret.
+        backend.navigate(dir.path());
+        QTRY_VERIFY_WITH_TIMEOUT(backend.fileCount() >= 2, 5000);
+        const int withoutHidden = backend.fileCount();
+        backend.setShowHidden(true);
+        QTRY_VERIFY_WITH_TIMEOUT(backend.fileCount() > withoutHidden, 5000);
+        bool sawHidden = false;
+        for (int row = 0; row < backend.fileCount(); ++row)
+            if (backend.pathAt(row).endsWith(QLatin1String("/.hidden.txt")))
+                sawHidden = true;
+        QVERIFY(sawHidden);
+        backend.setShowHidden(false);
+        QTRY_COMPARE_WITH_TIMEOUT(backend.fileCount(), withoutHidden, 5000);
+    }
+
     void searchesAreKeptAndShownInTheSidebar() {
         QTemporaryDir dir;
         QTemporaryDir settings;
@@ -1140,6 +1191,31 @@ private slots:
         // sit waiting for keys meant for another window.
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(6, 6));
         QTRY_VERIFY(!search->hasActiveFocus());
+
+        // A menu opens with only the rows that apply in it: an item that is
+        // hidden must take no room, or the menu shows a hole.
+        backend.setSection("images");
+        QTRY_VERIFY(backend.fileCount() > 0);
+        auto *fileMenu = window->findChild<QObject *>("fileMenu");
+        QVERIFY(fileMenu);
+        QMetaObject::invokeMethod(fileMenu, "popup");
+        QTRY_VERIFY(fileMenu->property("visible").toBool());
+        int visibleRows = 0;
+        for (QObject *item : fileMenu->findChildren<QObject *>()) {
+            if (!QByteArray(item->metaObject()->className()).startsWith("AppMenuItem"))
+                continue;
+            if (item->property("visible").toBool())
+                ++visibleRows;
+            else
+                QCOMPARE(item->property("height").toInt(), 0);
+        }
+        QVERIFY(visibleRows >= 5);
+        QMetaObject::invokeMethod(fileMenu, "close");
+        QTRY_VERIFY(!fileMenu->property("visible").toBool());
+
+        // The app menu is short: an installed app is opened, not moved.
+        auto *appMenu = window->findChild<QObject *>("appMenu");
+        QVERIFY(appMenu);
 
         // The shortcuts overlay.
         auto *help = window->findChild<QObject *>("help");

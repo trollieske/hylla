@@ -49,13 +49,19 @@ uses, and the same trash.
 - **Clean Up.** Old installers, forgotten downloads, old screenshots, big old
   videos and huge files, each reviewed in a list with what it weighs before
   anything moves.
-- **A real file manager.** Grid or list, click-to-sort columns, breadcrumbs,
-  multi-select, rename, new folder, copy and paste, compress and extract,
-  open a terminal here, quick look, an inspector and a music player.
+- **A real file manager, and the whole machine.** `Ctrl+E` opens Computer:
+  every mounted volume with its free space, and a field for any path. Folders
+  outside the library open in the same window, with the same search, quick
+  look and menu, and `Ctrl+H` shows hidden files.
+- **A real file manager's habits.** Grid or list, click-to-sort columns,
+  breadcrumbs, multi-select, rename, new folder, copy and paste, compress and
+  extract, open a terminal here, quick look, an inspector and a music player.
 - **A small window over everything else.** `hylla --quick` is one field, the
   matches, and gone.
 
 ![Storage as a mosaic: every file's area is its size, in its kind's color](docs/storage.png)
+
+![Computer: every volume, its free space, and any path you type](docs/computer.png)
 
 Nothing is ever deleted outright: everything goes to the trash, and the trash
 can be looked through and put back from inside Hylla. Nothing leaves the
@@ -86,6 +92,9 @@ machine: no account, no uploads, no network at all.
 | `F2` | Rename |
 | `Ctrl+D` | Save this search to the sidebar |
 | `Ctrl+,` | Smart search settings |
+| `Ctrl+E` | Computer: every volume and folder |
+| `Ctrl+H` | Show hidden files |
+| `Shift+F10` | The menu for the selection |
 | `Ctrl+C` / `Ctrl+V` | Copy files, and paste them into a folder |
 | `Ctrl+Shift+N` | New folder |
 | `Ctrl+Alt+T` | Open a terminal here |

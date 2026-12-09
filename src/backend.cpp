@@ -265,6 +265,7 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
     m_sortKey = m_settings.value(QStringLiteral("sort"), QStringLiteral("date")).toString();
     m_descending = m_settings.value(QStringLiteral("descending"), true).toBool();
     m_inspector = m_settings.value(QStringLiteral("inspector"), true).toBool();
+    m_showHidden = m_settings.value(QStringLiteral("showHidden"), false).toBool();
     if (m_layout != QLatin1String("list"))
         m_layout = QStringLiteral("grid");
     m_cardSize = qBound(140, m_cardSize, 360);
@@ -448,6 +449,8 @@ QString Backend::sectionTitle(const QString &section) const {
         return tr("Storage");
     if (section == QLatin1String("trash"))
         return tr("Trash");
+    if (section == QLatin1String("computer"))
+        return tr("Computer");
     if (section == QLatin1String("duplicates"))
         return tr("Duplicates");
     if (section == QLatin1String("cleanup"))
@@ -757,6 +760,115 @@ void Backend::refreshIndex() {
     emit indexChanged();
 }
 
+void Backend::refreshPlaces() {
+    QVariantList places;
+    QSet<QString> seen;
+    // One card per device: a btrfs machine mounts /home, /var and the rest as
+    // subvolumes of the same disk, and listing them all says nothing.
+    QSet<QString> seenDevices;
+
+    const auto add = [&places, &seen](const QString &name, const QString &path, const QString &kind,
+                                      const QStorageInfo &storage) {
+        if (path.isEmpty() || seen.contains(path))
+            return;
+        seen.insert(path);
+        const qint64 total = storage.isValid() ? storage.bytesTotal() : 0;
+        const qint64 free = storage.isValid() ? storage.bytesAvailable() : 0;
+        places.append(QVariantMap{
+            {QStringLiteral("name"), name},
+            {QStringLiteral("path"), path},
+            {QStringLiteral("kind"), kind},
+            {QStringLiteral("device"), storage.isValid() ? QString::fromLatin1(storage.device()) : QString()},
+            {QStringLiteral("type"), storage.isValid() ? QString::fromLatin1(storage.fileSystemType()) : QString()},
+            {QStringLiteral("total"), total},
+            {QStringLiteral("free"), free},
+            {QStringLiteral("sizeText"), humanSize(total)},
+            {QStringLiteral("freeText"), humanSize(free)},
+            {QStringLiteral("usedShare"), total > 0 ? 1.0 - double(free) / double(total) : 0.0},
+        });
+    };
+
+    // The home folder and the root of the machine first, then every real
+    // volume that is mounted: the whole file system, not only the library.
+    const QStorageInfo home(QDir::homePath());
+    add(tr("Home"), QDir::homePath(), QStringLiteral("home"), home);
+
+    static const QSet<QString> pretend{
+        "tmpfs", "devtmpfs", "proc", "sysfs", "cgroup", "cgroup2", "devpts", "mqueue", "securityfs", "debugfs",
+        "tracefs", "fusectl", "configfs", "pstore", "bpf", "autofs", "overlay", "squashfs", "ramfs", "efivarfs",
+        "binfmt_misc", "rpc_pipefs", "nsfs", "fuse.gvfsd-fuse", "fuse.portal", "hugetlbfs", "zfs",
+    };
+    QVector<QStorageInfo> volumes = QStorageInfo::mountedVolumes();
+    std::sort(volumes.begin(), volumes.end(), [](const QStorageInfo &a, const QStorageInfo &b) {
+        if (a.rootPath() == QLatin1String("/"))
+            return true;
+        if (b.rootPath() == QLatin1String("/"))
+            return false;
+        return a.rootPath() < b.rootPath();
+    });
+    for (const QStorageInfo &storage : std::as_const(volumes)) {
+        if (!storage.isValid() || !storage.isReady() || storage.bytesTotal() == 0)
+            continue;
+        const QString type = QString::fromLatin1(storage.fileSystemType()).toLower();
+        if (pretend.contains(type))
+            continue;
+        const QString path = storage.rootPath();
+        const QString device = QString::fromLatin1(storage.device());
+        if (!device.isEmpty() && seenDevices.contains(device))
+            continue;
+        if (path.startsWith(QLatin1String("/proc")) || path.startsWith(QLatin1String("/sys"))
+            || path.startsWith(QLatin1String("/dev")) || path.startsWith(QLatin1String("/snap"))
+            || (path.startsWith(QLatin1String("/run")) && !path.startsWith(QLatin1String("/run/media")))
+            || path.startsWith(QLatin1String("/var/lib/docker")) || path.startsWith(QLatin1String("/var/lib/flatpak")))
+            continue;
+        QString name;
+        if (path == QLatin1String("/"))
+            name = tr("File system");
+        else if (path == QDir::homePath())
+            name = tr("Home");
+        else if (!storage.displayName().isEmpty())
+            name = storage.displayName();
+        else
+            name = path.section(QLatin1Char('/'), -1);
+        const bool external = path.startsWith(QLatin1String("/run/media")) || path.startsWith(QLatin1String("/media"))
+            || path.startsWith(QLatin1String("/mnt"));
+        add(name, path, external ? QStringLiteral("external") : QStringLiteral("system"), storage);
+        if (!device.isEmpty())
+            seenDevices.insert(device);
+    }
+
+    m_places = places;
+    emit placesChanged();
+}
+
+void Backend::goToPath(const QString &path) {
+    QString target = path.trimmed();
+    if (target.isEmpty())
+        return;
+    if (target == QLatin1String("~") || target.startsWith(QLatin1String("~/")))
+        target = QDir::homePath() + target.mid(1);
+    const QFileInfo info(target);
+    if (info.isDir()) {
+        navigate(info.absoluteFilePath());
+        return;
+    }
+    if (info.isFile()) {
+        navigate(info.absolutePath());
+        return;
+    }
+    setMessage(tr("There is no folder called %1").arg(target));
+}
+
+void Backend::setShowHidden(bool show) {
+    if (m_showHidden == show)
+        return;
+    m_showHidden = show;
+    m_settings.setValue(QStringLiteral("showHidden"), show);
+    emit showHiddenChanged();
+    if (m_section == QLatin1String("folder") && !m_folder.isEmpty())
+        openFolder(m_folder, false);
+}
+
 void Backend::setSection(const QString &section) {
     if (section == m_section && m_query.isEmpty() && !section.startsWith(QStringLiteral("cleanup")))
         return;
@@ -797,6 +909,14 @@ void Backend::setSection(const QString &section) {
         m_model->setFilter(Filter{});
         emit viewChanged();
         select(0);
+        return;
+    }
+    if (section == QLatin1String("computer")) {
+        m_view = QStringLiteral("computer");
+        m_title = tr("Computer");
+        m_subtitle = tr("Every volume and folder on this machine");
+        refreshPlaces();
+        emit viewChanged();
         return;
     }
     if (section == QLatin1String("storage")) {
@@ -858,7 +978,7 @@ void Backend::navigate(const QString &path) {
 }
 
 void Backend::openFolder(const QString &clean, bool remember) {
-    m_folderEntries = readFolder(clean);
+    m_folderEntries = readFolder(clean, m_showHidden);
     if (remember && !m_folder.isEmpty() && m_folder != clean) {
         m_history.append(m_folder);
         if (m_history.size() > 64)
@@ -961,6 +1081,16 @@ void Backend::setSort(const QString &key) {
     else
         m_sortKey = key;
     m_settings.setValue(QStringLiteral("sort"), m_sortKey);
+    m_settings.setValue(QStringLiteral("descending"), m_descending);
+    m_model->setSort(m_sortKey, m_descending);
+    emit layoutChanged();
+    emit indexChanged();
+}
+
+void Backend::setSortDescending(bool descending) {
+    if (m_descending == descending)
+        return;
+    m_descending = descending;
     m_settings.setValue(QStringLiteral("descending"), m_descending);
     m_model->setSort(m_sortKey, m_descending);
     emit layoutChanged();

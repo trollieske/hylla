@@ -78,6 +78,21 @@ ApplicationWindow {
         return paths.length > 0 ? paths : (backend.current.path ? [backend.current.path] : []);
     }
 
+    // The menu that fits what was right-clicked, with no rows that don't.
+    function openContextMenu(row) {
+        backend.select(row);
+        if (backend.inTrash) {
+            trashMenu.row = row;
+            trashMenu.popup();
+        } else if (backend.current.isApp === true) {
+            appMenu.row = row;
+            appMenu.popup();
+        } else {
+            fileMenu.row = row;
+            fileMenu.popup();
+        }
+    }
+
     function askRename() {
         if (backend.current.isApp === true)
             return;
@@ -645,7 +660,8 @@ ApplicationWindow {
                         currentIndex: backend.view === "home" ? 0
                                     : backend.view === "duplicates" ? 2
                                     : backend.view === "cleanup" ? 3
-                                    : backend.view === "storage" ? 4 : 1
+                                    : backend.view === "storage" ? 4
+                                    : backend.view === "computer" ? 5 : 1
 
                         // A section arrives with a short fade rather than a cut.
                         onCurrentIndexChanged: pageFade.restart()
@@ -677,11 +693,7 @@ ApplicationWindow {
                                 picked: win.picked
                                 onActivate: row => backend.open(row)
                                 onPick: (row, modifiers) => win.pickRow(row, modifiers)
-                                onContext: row => {
-                                    backend.select(row);
-                                    contextMenu.row = row;
-                                    contextMenu.popup();
-                                }
+                                onContext: row => win.openContextMenu(row)
                             }
                         }
 
@@ -717,10 +729,18 @@ ApplicationWindow {
                                 picked: win.picked
                                 onActivate: row => backend.open(row)
                                 onPick: (row, modifiers) => win.pickRow(row, modifiers)
-                                onContext: row => {
-                                    contextMenu.row = row;
-                                    contextMenu.popup();
-                                }
+                                onContext: row => win.openContextMenu(row)
+                            }
+                        }
+
+                        // Computer
+                        Item {
+                            objectName: "computerView"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            ComputerView {
+                                anchors.fill: parent
                             }
                         }
                     }
@@ -850,6 +870,7 @@ ApplicationWindow {
                     { keys: "Ctrl+C / Ctrl+V", action: qsTr("Copy and paste files") },
                     { keys: "Ctrl+Shift+N", action: qsTr("New folder") },
                     { keys: "F2", action: qsTr("Rename") },
+                    { keys: "Shift+F10", action: qsTr("The menu for the selection") },
                     { keys: "Ctrl+Alt+T", action: qsTr("Open a terminal here") },
                     { keys: "Ctrl+D", action: qsTr("Save this search") },
                     { keys: "Ctrl+,", action: qsTr("Smart search settings") },
@@ -864,6 +885,8 @@ ApplicationWindow {
                     { keys: "1 … 6", action: qsTr("Images through Apps") },
                     { keys: "R", action: qsTr("Recents") },
                     { keys: "T", action: qsTr("Storage") },
+                    { keys: "Ctrl+E", action: qsTr("Computer: every volume and folder") },
+                    { keys: "Ctrl+H", action: qsTr("Show hidden files") },
                     { keys: "D", action: qsTr("Duplicates") },
                     { keys: "C", action: qsTr("Clean Up") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
@@ -892,133 +915,100 @@ ApplicationWindow {
         }
     }
 
-    Menu {
+    AppMenu {
         id: sortMenu
-        Material.roundedScale: theme.radius
+        objectName: "sortMenu"
 
-        Repeater {
-            model: [
-                { key: "date", label: qsTr("Date") },
-                { key: "name", label: qsTr("Name") },
-                { key: "size", label: qsTr("Size") },
-                { key: "kind", label: qsTr("Kind") }
-            ]
-
-            MenuItem {
-                required property var modelData
-                text: modelData.label + (backend.sortKey === modelData.key ? "  ✓" : "")
-                onTriggered: backend.setSort(modelData.key)
-            }
+        AppMenuItem {
+            text: qsTr("Date")
+            checkable: true
+            checked: backend.sortKey === "date"
+            onTriggered: backend.setSort("date")
+        }
+        AppMenuItem {
+            text: qsTr("Name")
+            checkable: true
+            checked: backend.sortKey === "name"
+            onTriggered: backend.setSort("name")
+        }
+        AppMenuItem {
+            text: qsTr("Size")
+            checkable: true
+            checked: backend.sortKey === "size"
+            onTriggered: backend.setSort("size")
+        }
+        AppMenuItem {
+            text: qsTr("Kind")
+            checkable: true
+            checked: backend.sortKey === "kind"
+            onTriggered: backend.setSort("kind")
+        }
+        AppMenuSeparator {}
+        AppMenuItem {
+            text: qsTr("Newest first")
+            checkable: true
+            checked: backend.sortDescending
+            onTriggered: backend.setSortDescending(true)
+        }
+        AppMenuItem {
+            text: qsTr("Oldest first")
+            checkable: true
+            checked: !backend.sortDescending
+            onTriggered: backend.setSortDescending(false)
         }
     }
 
-    // A search worth keeping gets a name, and a place in the sidebar.
-    Dialog {
-        id: saveSearchDialog
-        objectName: "saveSearchDialog"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        title: qsTr("Save this search")
-        Material.roundedScale: theme.radius
-        background: Rectangle {
-            color: theme.background
-            border.width: 1
-            border.color: Style.hairline
-            radius: theme.radius
-        }
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onOpened: {
-            searchNameField.text = backend.query;
-            searchNameField.forceActiveFocus();
-            searchNameField.selectAll();
-        }
-        onAccepted: backend.saveSearch(searchNameField.text)
-
-        TextField {
-            id: searchNameField
-            objectName: "searchNameField"
-            implicitWidth: 320
-            placeholderText: qsTr("Name")
-            onAccepted: saveSearchDialog.accept()
-        }
-    }
-
-    // Renaming asks for a name in a small dialog: one field, Enter, done.
-    Dialog {
-        id: renameDialog
-        objectName: "renameDialog"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        title: qsTr("Rename")
-        Material.roundedScale: theme.radius
-        background: Rectangle {
-            color: theme.background
-            border.width: 1
-            border.color: Style.hairline
-            radius: theme.radius
-        }
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onOpened: {
-            renameField.forceActiveFocus();
-            renameField.selectAll();
-        }
-        onAccepted: backend.renamePath(backend.current.path || "", renameField.text)
-
-        TextField {
-            id: renameField
-            objectName: "renameField"
-            implicitWidth: 320
-            placeholderText: qsTr("Name")
-            onAccepted: renameDialog.accept()
-        }
-    }
-
-    Menu {
-        id: contextMenu
+    // Three menus, because a menu of items that don't apply leaves holes.
+    AppMenu {
+        id: fileMenu
+        objectName: "fileMenu"
         property int row: -1
-        Material.roundedScale: theme.radius
 
-        MenuItem { text: qsTr("Open"); onTriggered: backend.open(contextMenu.row) }
-        MenuItem { text: qsTr("Quick look"); onTriggered: quickLook.open() }
-        MenuItem { text: qsTr("Show in folder"); onTriggered: backend.reveal(contextMenu.row) }
-        MenuItem { text: qsTr("Rename…"); enabled: !backend.current.isApp; onTriggered: win.askRename() }
-        MenuSeparator {}
-        MenuItem { text: qsTr("Copy"); onTriggered: backend.copyPaths(win.pickedPaths()) }
-        MenuItem { text: qsTr("Copy path"); onTriggered: backend.copyPath(backend.current.path || "") }
-        MenuItem { text: qsTr("Pin the folder"); onTriggered: backend.pinPath(backend.current.folder || "") }
-        MenuItem {
-            text: qsTr("Open in terminal")
-            onTriggered: backend.openTerminal(backend.current.folder || backend.folder)
-        }
-        MenuSeparator {}
-        MenuItem {
-            text: qsTr("Compress to a .zip")
-            onTriggered: backend.compressPaths(win.pickedPaths())
-        }
-        MenuItem {
+        AppMenuItem { text: qsTr("Open"); onTriggered: backend.open(fileMenu.row) }
+        AppMenuItem { text: qsTr("Quick look"); onTriggered: quickLook.open() }
+        AppMenuItem { text: qsTr("Show in folder"); onTriggered: backend.reveal(fileMenu.row) }
+        AppMenuItem { text: qsTr("Open in terminal"); onTriggered: backend.openTerminal(backend.current.folder || backend.folder) }
+        AppMenuSeparator {}
+        AppMenuItem {
             text: qsTr("Extract here")
-            visible: backend.current.preview !== undefined && ["ZIP", "TAR", "GZ", "TGZ", "XZ", "ZST", "7Z", "RAR", "BZ2", "ISO"]
-                .indexOf(backend.current.kind) >= 0
+            visible: ["ZIP", "TAR", "GZ", "TGZ", "XZ", "ZST", "7Z", "RAR", "BZ2", "ISO"].indexOf(backend.current.kind) >= 0
+            height: visible ? implicitHeight : 0
             onTriggered: backend.extractArchive(backend.current.path || "")
         }
-        MenuSeparator {}
-        MenuItem { text: qsTr("Paste here"); onTriggered: backend.pasteInto(backend.current.folder || backend.folder) }
-        MenuItem { text: qsTr("New folder here"); onTriggered: backend.newFolder() }
-        MenuSeparator {}
-        MenuItem {
-            text: qsTr("Put back")
-            visible: backend.inTrash
-            onTriggered: backend.restorePaths(win.pickedPaths())
-        }
-        MenuItem {
-            text: qsTr("Empty the trash")
-            visible: backend.inTrash
-            onTriggered: backend.emptyTrash()
-        }
-        MenuSeparator {}
-        MenuItem { text: qsTr("Move to the trash"); onTriggered: backend.trashPaths(win.pickedPaths()) }
+        AppMenuItem { text: qsTr("Compress to a .zip"); onTriggered: backend.compressPaths(win.pickedPaths()) }
+        AppMenuSeparator {}
+        AppMenuItem { text: qsTr("Rename…"); onTriggered: win.askRename() }
+        AppMenuItem { text: qsTr("Copy"); onTriggered: backend.copyPaths(win.pickedPaths()) }
+        AppMenuItem { text: qsTr("Copy path"); onTriggered: backend.copyPath(backend.current.path || "") }
+        AppMenuItem { text: qsTr("Pin the folder"); onTriggered: backend.pinPath(backend.current.folder || "") }
+        AppMenuSeparator {}
+        AppMenuItem { text: qsTr("Paste here"); onTriggered: backend.pasteInto(backend.current.folder || backend.folder) }
+        AppMenuItem { text: qsTr("New folder here"); onTriggered: backend.newFolder() }
+        AppMenuSeparator {}
+        AppMenuItem { text: qsTr("Move to the trash"); onTriggered: backend.trashPaths(win.pickedPaths()) }
+    }
+
+    AppMenu {
+        id: appMenu
+        objectName: "appMenu"
+        property int row: -1
+
+        AppMenuItem { text: qsTr("Open"); onTriggered: backend.open(appMenu.row) }
+        AppMenuItem { text: qsTr("Show in folder"); onTriggered: backend.reveal(appMenu.row) }
+        AppMenuSeparator {}
+        AppMenuItem { text: qsTr("Copy path"); onTriggered: backend.copyPath(backend.current.path || "") }
+        AppMenuItem { text: qsTr("Pin the folder"); onTriggered: backend.pinPath(backend.current.folder || "") }
+    }
+
+    AppMenu {
+        id: trashMenu
+        objectName: "trashMenu"
+        property int row: -1
+
+        AppMenuItem { text: qsTr("Put back"); onTriggered: backend.restorePaths(win.pickedPaths()) }
+        AppMenuItem { text: qsTr("Empty the trash"); onTriggered: backend.emptyTrash() }
+        AppMenuSeparator {}
+        AppMenuItem { text: qsTr("Copy path"); onTriggered: backend.copyPath(backend.current.path || "") }
     }
 
     // A short word about what just happened.
@@ -1263,6 +1253,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+V"; enabled: !win.typing; onActivated: backend.pasteInto(backend.folder) }
     Shortcut { sequence: "Ctrl+Shift+N"; enabled: !win.typing; onActivated: backend.newFolder() }
     Shortcut { sequence: "F2"; enabled: !win.typing && !backend.current.isApp; onActivated: win.askRename() }
+    // The menu key, for the keyboard: the same menu the right button opens.
+    Shortcut { sequence: "Shift+F10"; enabled: !win.typing && backend.fileCount > 0; onActivated: win.openContextMenu(backend.selectedIndex) }
     Shortcut { sequence: "Ctrl+Alt+T"; enabled: !win.typing; onActivated: backend.openTerminal(backend.current.folder || backend.folder) }
     Shortcut { sequence: "Ctrl+,"; onActivated: smartSearchDialog.open() }
     Shortcut { sequence: "Ctrl+D"; enabled: !win.typing && backend.query !== ""; onActivated: saveSearchDialog.open() }
@@ -1274,6 +1266,8 @@ ApplicationWindow {
     Shortcut { sequence: "H"; enabled: !win.typing; onActivated: backend.goHome() }
     Shortcut { sequence: "R"; enabled: !win.typing; onActivated: backend.setSection("recents") }
     Shortcut { sequence: "T"; enabled: !win.typing; onActivated: backend.setSection("storage") }
+    Shortcut { sequence: "Ctrl+E"; enabled: !win.typing; onActivated: backend.setSection("computer") }
+    Shortcut { sequence: "Ctrl+H"; enabled: !win.typing; onActivated: backend.setShowHidden(!backend.showHidden) }
     Shortcut { sequence: "1"; enabled: !win.typing; onActivated: backend.setSection("images") }
     Shortcut { sequence: "2"; enabled: !win.typing; onActivated: backend.setSection("videos") }
     Shortcut { sequence: "3"; enabled: !win.typing; onActivated: backend.setSection("music") }

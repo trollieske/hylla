@@ -77,6 +77,8 @@ class Backend : public QObject {
     Q_PROPERTY(int trashCount READ trashCount NOTIFY indexChanged)
     Q_PROPERTY(QVariantList searches READ searches NOTIFY searchesChanged)
     Q_PROPERTY(bool welcome READ welcome NOTIFY welcomeChanged)
+    Q_PROPERTY(QVariantList places READ places NOTIFY placesChanged)
+    Q_PROPERTY(bool showHidden READ showHidden NOTIFY showHiddenChanged)
     Q_PROPERTY(bool inTrash READ inTrash NOTIFY viewChanged)
     Q_PROPERTY(qint64 diskTotal READ diskTotal NOTIFY indexChanged)
     Q_PROPERTY(qint64 diskFree READ diskFree NOTIFY indexChanged)
@@ -126,6 +128,8 @@ public:
     int trashCount() const { return m_trashCount; }
     QVariantList searches() const { return m_searches; }
     bool welcome() const { return m_welcome; }
+    QVariantList places() const { return m_places; }
+    bool showHidden() const { return m_showHidden; }
     bool inTrash() const { return m_section == QLatin1String("trash"); }
     qint64 diskTotal() const { return m_diskTotal; }
     qint64 diskFree() const { return m_diskFree; }
@@ -153,6 +157,7 @@ public:
     Q_INVOKABLE void zoom(int delta);
     Q_INVOKABLE void cycleSort();
     Q_INVOKABLE void setSort(const QString &key);
+    Q_INVOKABLE void setSortDescending(bool descending);
     Q_INVOKABLE void select(int row);
     Q_INVOKABLE void toggleInspector();
     Q_INVOKABLE void setInspector(bool on);
@@ -196,6 +201,9 @@ public:
     Q_INVOKABLE void saveSearch(const QString &name);
     Q_INVOKABLE void removeSearch(const QString &name);
     Q_INVOKABLE void openSearch(const QString &query);
+    Q_INVOKABLE void refreshPlaces();
+    Q_INVOKABLE void goToPath(const QString &path);
+    Q_INVOKABLE void setShowHidden(bool show);
     Q_INVOKABLE void dismissWelcome();
     Q_INVOKABLE void showWelcome();
     Q_INVOKABLE void emptyTrash();
@@ -240,6 +248,8 @@ signals:
     void lastFreedChanged();
     void searchesChanged();
     void welcomeChanged();
+    void placesChanged();
+    void showHiddenChanged();
 
 private:
     void applyView();
@@ -290,6 +300,8 @@ private:
     int m_trashCount = 0;
     QVariantList m_searches;
     bool m_welcome = false;
+    QVariantList m_places;
+    bool m_showHidden = false;
     QVariantList m_cleanup;
     qint64 m_reclaimable = 0;
     struct CleanupList {
