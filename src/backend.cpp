@@ -951,6 +951,9 @@ void Backend::goBack() {
     // Going up the tree is its own action (Alt+Up), as it is everywhere else.
     if (m_section == QLatin1String("folder")) {
         if (!m_history.isEmpty()) {
+            m_forward.append(m_folder);
+            if (m_forward.size() > 64)
+                m_forward.removeFirst();
             openFolder(m_history.takeLast(), false);
             return;
         }
@@ -976,6 +979,23 @@ void Backend::goBack() {
         goHome();
 }
 
+void Backend::goForward() {
+    if (m_section == QLatin1String("folder") && !m_forward.isEmpty()) {
+        m_history.append(m_folder);
+        openFolder(m_forward.takeLast(), false);
+    }
+}
+
+void Backend::refresh() {
+    if (m_section == QLatin1String("folder") && !m_folder.isEmpty())
+        openFolder(m_folder, false);
+    startScan();
+}
+
+int Backend::childCount(const QString &path) const {
+    return QDir(path).entryList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden).size();
+}
+
 void Backend::goUp() {
     if (m_section != QLatin1String("folder") || m_folder.isEmpty())
         return;
@@ -996,6 +1016,7 @@ void Backend::navigate(const QString &path) {
     // Back can return there once the folders are walked out of.
     if (m_section != QLatin1String("folder"))
         m_cameFrom = m_section;
+    m_forward.clear();
     openFolder(info.absoluteFilePath(), true);
 }
 
@@ -1146,7 +1167,10 @@ QVariantMap Backend::detailsFor(int row) const {
     }
     map.insert(QStringLiteral("modifiedText"), humanDate(entry->modified));
     map.insert(QStringLiteral("addedText"), humanDate(entry->added));
-    if (!entry->isApp) {
+    if (entry->isDir) {
+        map.insert(QStringLiteral("sizeText"), QString());
+        map.insert(QStringLiteral("children"), childCount(entry->path));
+    } else if (!entry->isApp) {
         map.insert(QStringLiteral("sizeText"), humanSize(entry->size));
         map.insert(QStringLiteral("bytes"), entry->size);
     }
@@ -1297,6 +1321,53 @@ void Backend::revealPath(const QString &path) {
         QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
 }
 
+void Backend::copyToClipboard(const QStringList &paths) {
+    QStringList existing;
+    for (const QString &path : paths)
+        if (QFileInfo::exists(path))
+            existing.append(path);
+    if (existing.isEmpty())
+        return;
+    m_clipboard = existing;
+    m_clipboardCut = false;
+    emit clipboardChanged();
+    // On the desktop's clipboard too, so another program can take it.
+    QStringList urls;
+    for (const QString &path : std::as_const(existing))
+        urls.append(QUrl::fromLocalFile(path).toString());
+    QProcess copy;
+    copy.start(QStringLiteral("wl-copy"), {"--type", "text/uri-list"});
+    if (copy.waitForStarted(2000)) {
+        copy.write(urls.join(QLatin1Char('\n')).toUtf8());
+        copy.closeWriteChannel();
+        copy.waitForFinished(2000);
+    }
+    setMessage(existing.size() == 1 ? tr("Copied %1").arg(QFileInfo(existing.first()).fileName())
+                                    : tr("Copied %n files", "", int(existing.size())));
+}
+
+void Backend::cutToClipboard(const QStringList &paths) {
+    QStringList existing;
+    for (const QString &path : paths)
+        if (QFileInfo::exists(path))
+            existing.append(path);
+    if (existing.isEmpty())
+        return;
+    m_clipboard = existing;
+    m_clipboardCut = true;
+    emit clipboardChanged();
+    setMessage(existing.size() == 1 ? tr("Cut %1").arg(QFileInfo(existing.first()).fileName())
+                                    : tr("Cut %n files", "", int(existing.size())));
+}
+
+void Backend::clearClipboard() {
+    if (m_clipboard.isEmpty() && !m_clipboardCut)
+        return;
+    m_clipboard.clear();
+    m_clipboardCut = false;
+    emit clipboardChanged();
+}
+
 void Backend::copyPaths(const QStringList &paths) {
     if (paths.isEmpty())
         return;
@@ -1361,6 +1432,16 @@ void Backend::trash(const QStringList &paths) {
             setMessage(tr("Couldn't move %n files to the trash", "", int(existing.size())));
             return;
         }
+        // What went to the trash can be put back, so that is what undo holds.
+        QStringList trashed;
+        for (const Entry &entry : scanTrash()) {
+            for (const QString &path : std::as_const(existing))
+                if (entry.trashedFrom == path)
+                    trashed.append(entry.path);
+        }
+        if (!trashed.isEmpty())
+            rememberUndo({QStringLiteral("trash"), trashed, {}, {}}, tr("Moved to the trash"));
+
         removeFromLibrary(existing);
         m_lastFreed = freed;
         emit lastFreedChanged();
@@ -1878,6 +1959,8 @@ void Backend::newFolder() {
         setMessage(tr("Couldn't make a folder in %1").arg(base));
         return;
     }
+    rememberUndo({QStringLiteral("folder"), {base + QLatin1Char('/') + name}, {}, {}},
+                 tr("Made %1").arg(name));
     setMessage(tr("Made %1").arg(name));
     if (m_section == QLatin1String("folder"))
         openFolder(base, false);
@@ -1901,6 +1984,8 @@ bool Backend::renamePath(const QString &path, const QString &newName) {
         setMessage(tr("Couldn't rename it"));
         return false;
     }
+    rememberUndo({QStringLiteral("rename"), {path}, target, {}},
+                 tr("Renamed to %1").arg(name));
 
     // The index holds the old name until it is patched, and a filter that
     // matched the old name would hide the renamed file until the next scan.
@@ -1963,6 +2048,7 @@ void Backend::compressPaths(const QStringList &paths) {
                                        : tr("Packed %n files", "", int(sources.size())));
         startScan();
     });
+    rememberUndo({QStringLiteral("compress"), {target}, {}, {}}, tr("Compressed"));
     process->start(QStringLiteral("zip"), arguments);
 }
 
@@ -2058,8 +2144,21 @@ void Backend::emptyTrash() {
 }
 
 void Backend::pasteInto(const QString &folder) {
-    // The clipboard is the desktop's, so what was copied in another file
-    // manager can be pasted here, and the other way round.
+    const QString destination = !folder.isEmpty() ? folder
+        : (m_section == QLatin1String("folder") ? m_folder : QFileInfo(m_model->pathAt(m_selected)).absolutePath());
+    // What this app copied or cut goes first; the desktop's clipboard is for
+    // what came from another program.
+    if (!m_clipboard.isEmpty()) {
+        const QStringList paths = m_clipboard;
+        const bool cut = m_clipboardCut;
+        clearClipboard();
+        if (cut)
+            movePaths(paths, destination.isEmpty() ? QDir::homePath() : destination);
+        else
+            copyPathsTo(paths, destination.isEmpty() ? QDir::homePath() : destination);
+        return;
+    }
+
     QProcess clipboard;
     clipboard.start(QStringLiteral("wl-paste"), {QStringLiteral("--type"), QStringLiteral("text/uri-list")});
     if (!clipboard.waitForFinished(1500)) {
@@ -2076,8 +2175,6 @@ void Backend::pasteInto(const QString &folder) {
         setMessage(tr("Nothing to paste"));
         return;
     }
-    const QString destination = !folder.isEmpty() ? folder : (m_section == QLatin1String("folder") ? m_folder
-                                                                                                 : QDir::homePath());
     auto *process = new QProcess(this);
     connect(process, &QProcess::finished, this, [this, process, sources, destination](int code, QProcess::ExitStatus status) {
         process->deleteLater();
@@ -2113,6 +2210,71 @@ QStringList clashesIn(const QStringList &sources, const QString &destination) {
 
 } // namespace
 
+void Backend::rememberUndo(const UndoOp &op, const QString &label) {
+    m_undo.append(op);
+    if (m_undo.size() > 20)
+        m_undo.removeFirst();
+    m_undoLabel = label;
+    emit undoChanged();
+}
+
+void Backend::undo() {
+    if (m_undo.isEmpty())
+        return;
+    const UndoOp op = m_undo.takeLast();
+    m_undoLabel = m_undo.isEmpty() ? QString() : m_undo.last().kind;
+    emit undoChanged();
+
+    if (op.kind == QLatin1String("move") || op.kind == QLatin1String("copy")) {
+        QStringList moved;
+        for (const QString &original : op.paths) {
+            const QString current = op.destination + QLatin1Char('/') + QFileInfo(original).fileName();
+            if (!QFileInfo::exists(current))
+                continue;
+            if (op.kind == QLatin1String("copy")) {
+                moved.append(current);
+                continue;
+            }
+            QProcess::startDetached(QStringLiteral("gio"),
+                                    {QStringLiteral("move"), QStringLiteral("--"), current,
+                                     QFileInfo(original).absolutePath()});
+        }
+        if (!moved.isEmpty())
+            trash(moved);
+        setMessage(tr("Undone"));
+        QTimer::singleShot(600, this, [this] {
+            if (m_section == QLatin1String("folder") && !m_folder.isEmpty())
+                openFolder(m_folder, false);
+            startScan();
+        });
+        return;
+    }
+    if (op.kind == QLatin1String("rename")) {
+        if (QFileInfo::exists(op.destination) && !QFileInfo::exists(op.paths.first()))
+            QFile::rename(op.destination, op.paths.first());
+        setMessage(tr("Undone"));
+        refresh();
+        return;
+    }
+    if (op.kind == QLatin1String("folder")) {
+        QDir().rmdir(op.paths.first());
+        setMessage(tr("Undone"));
+        refresh();
+        return;
+    }
+    if (op.kind == QLatin1String("compress")) {
+        QFile::remove(op.paths.first());
+        setMessage(tr("Undone"));
+        refresh();
+        return;
+    }
+    if (op.kind == QLatin1String("trash")) {
+        restorePaths(op.paths);
+        setMessage(tr("Undone"));
+        return;
+    }
+}
+
 void Backend::movePaths(const QStringList &sources, const QString &destination) {
     const QFileInfo target(destination);
     if (!target.isDir()) {
@@ -2141,8 +2303,11 @@ void Backend::movePaths(const QStringList &sources, const QString &destination) 
             setMessage(tr("Couldn't move %n files", "", int(moving.size())));
             return;
         }
-        setMessage(moving.size() == 1 ? tr("Moved %1").arg(QFileInfo(moving.first()).fileName())
-                                      : tr("Moved %n files", "", int(moving.size())));
+        rememberUndo({QStringLiteral("move"), moving, destination, {}},
+                     moving.size() == 1 ? tr("Moved %1").arg(QFileInfo(moving.first()).fileName())
+                                        : tr("Moved %n files", "", int(moving.size())));
+        setMessage(moving.size() == 1 ? tr("Moved %1 · Ctrl+Z to undo").arg(QFileInfo(moving.first()).fileName())
+                                      : tr("Moved %n files · Ctrl+Z to undo", "", int(moving.size())));
         if (m_section == QLatin1String("folder"))
             openFolder(m_folder, false);
         startScan();
@@ -2175,6 +2340,9 @@ void Backend::copyPathsTo(const QStringList &sources, const QString &destination
             setMessage(tr("Couldn't copy %n files", "", int(copying.size())));
             return;
         }
+        rememberUndo({QStringLiteral("copy"), copying, destination, {}},
+                     copying.size() == 1 ? tr("Copied %1").arg(QFileInfo(copying.first()).fileName())
+                                         : tr("Copied %n files", "", int(copying.size())));
         setMessage(copying.size() == 1 ? tr("Copied %1").arg(QFileInfo(copying.first()).fileName())
                                        : tr("Copied %n files", "", int(copying.size())));
         if (m_section == QLatin1String("folder"))

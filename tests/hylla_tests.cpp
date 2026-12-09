@@ -83,15 +83,17 @@ struct FakeTrash {
         trashed = dir.path() + "/trashed";
         calls = dir.path() + "/calls";
         const QString gio = dir.path() + "/bin/gio";
+        // Only `trash` is stood in for; move, copy and the rest go to the real
+        // gio, so a test that also moves files is still testing the app.
         write(gio, "#!/bin/bash\n"
                    "echo \"$@\" >> '" + calls.toUtf8() + "'\n"
-                   "cmd=$1; shift\n"
-                   "if [ \"$cmd\" = trash ]; then\n"
-                   "  case \"$1\" in\n"
-                   "    --empty) exit 0 ;;\n"
-                   "    --restore) shift; for path in \"$@\"; do mv \"$path\" '" + trashed.toUtf8() + "/restored'; done; exit 0 ;;\n"
-                   "  esac\n"
-                   "fi\n"
+                   "cmd=$1\n"
+                   "if [ \"$cmd\" != trash ]; then exec /usr/bin/gio \"$@\"; fi\n"
+                   "shift\n"
+                   "case \"$1\" in\n"
+                   "  --empty) exit 0 ;;\n"
+                   "  --restore) shift; for path in \"$@\"; do mv \"$path\" '" + trashed.toUtf8() + "/restored'; done; exit 0 ;;\n"
+                   "esac\n"
                    "mkdir -p '" + trashed.toUtf8() + "'\n"
                    "for path in \"$@\"; do mv \"$path\" '" + trashed.toUtf8() + "/'; done\n");
         QFile::setPermissions(gio, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
@@ -755,6 +757,85 @@ private slots:
         QCOMPARE(backend.rowForPath(dir.path() + "/one.bin") >= 0, true);
         QCOMPARE(backend.rowForPath(dir.path() + "/nothing.bin"), -1);
         QCOMPARE(backend.sizeForPaths({dir.path() + "/one.bin", dir.path() + "/two.bin"}), backend.sizeText(6000));
+    }
+
+    void cutPasteAndUndoBehaveLikeAFileManager() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        FakeTrash trash;
+        QVERIFY(QDir(dir.path()).mkpath("from"));
+        QVERIFY(QDir(dir.path()).mkpath("to"));
+        const QString a = makeFile(dir.path() + "/from", "a.txt");
+        const QString b = makeFile(dir.path() + "/from", "b.txt");
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        // Cut, paste elsewhere: a move.
+        backend.cutToClipboard({a});
+        QVERIFY(backend.clipboardCut());
+        QCOMPARE(backend.clipboardPaths(), QStringList{a});
+        backend.pasteInto(dir.path() + "/to");
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(dir.path() + "/to/a.txt"), 15000);
+        QVERIFY(!QFileInfo::exists(a));
+        QVERIFY(backend.clipboardPaths().isEmpty()); // paste spends the clipboard
+
+        // Undo puts it back where it came from.
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.undoLabel().isEmpty(), 15000);
+        backend.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(a), 15000);
+        QVERIFY(!QFileInfo::exists(dir.path() + "/to/a.txt"));
+
+        // Copy, paste, then undo removes the copy and leaves the original.
+        backend.copyToClipboard({b});
+        QVERIFY(!backend.clipboardCut());
+        backend.pasteInto(dir.path() + "/to");
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(dir.path() + "/to/b.txt"), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.undoLabel().isEmpty(), 15000);
+        backend.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(dir.path() + "/to/b.txt"), 15000);
+        QVERIFY(QFileInfo::exists(b));
+    }
+
+    void forwardGoesBackToWhereYouCameFrom() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        QVERIFY(QDir(dir.path()).mkpath("sub/deep"));
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        backend.setSection("computer");
+        backend.navigate(dir.path() + "/sub");
+        backend.navigate(dir.path() + "/sub/deep");
+        backend.goBack();
+        QCOMPARE(backend.folder(), dir.path() + "/sub");
+        backend.goForward();
+        QCOMPARE(backend.folder(), dir.path() + "/sub/deep");
+        backend.goBack();
+        QCOMPARE(backend.folder(), dir.path() + "/sub");
+
+        // A new place to go forgets the forward path.
+        backend.navigate(dir.path());
+        backend.goForward();
+        QCOMPARE(backend.folder(), dir.path());
+    }
+
+    void foldersSayWhatTheyHoldNotHowMuch() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        QVERIFY(QDir(dir.path()).mkpath("folder"));
+        makeFile(dir.path() + "/folder", "one.txt");
+        makeFile(dir.path() + "/folder", "two.txt");
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        backend.navigate(dir.path());
+        QTRY_VERIFY_WITH_TIMEOUT(backend.fileCount() >= 1, 5000);
+        backend.select(0);
+        QCOMPARE(backend.current().value("isDir").toBool(), true);
+        QCOMPARE(backend.current().value("sizeText").toString(), QString());
+        QCOMPARE(backend.current().value("children").toInt(), 2);
+        QVERIFY(!backend.current().value("kind").toString().isEmpty());
     }
 
     void droppingFilesMovesOrCopiesThem() {

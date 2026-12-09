@@ -61,8 +61,13 @@ uses, and the same trash.
   and they move there — from this app or from any other, one at a time or all
   at once. A name that is already there stops the move instead of overwriting.
 - **A real file manager's habits.** Grid or list, click-to-sort columns,
-  breadcrumbs, multi-select, rename, new folder, copy and paste, compress and
-  extract, open a terminal here, quick look, an inspector and a music player.
+  breadcrumbs that navigate and take drops, back / forward / up, `F5` to read a
+  folder again, multi-select with a count of what is picked, `Ctrl+X` / `Ctrl+C`
+  / `Ctrl+V` for moving and copying (cut files show dimmed until pasted),
+  `Ctrl+Z` to undo the last move, copy, rename, folder or trash, rename, new
+  folder, compress and extract, a terminal here, quick look, an inspector and a
+  music player. A folder has no size of its own: it says *Folder* and, in the
+  inspector, how many things are in it.
 - **A small window over everything else.** `hylla --quick` is one field, the
   matches, and gone.
 
@@ -102,7 +107,11 @@ machine: no account, no uploads, no network at all.
 | `Ctrl+E` | Computer: every volume and folder |
 | `Ctrl+H` | Show hidden files |
 | `Shift+F10` | The menu for the selection |
-| `Ctrl+C` / `Ctrl+V` | Copy files, and paste them into a folder |
+| `Ctrl+C` / `Ctrl+X` | Copy or cut what is picked |
+| `Ctrl+V` | Paste into this folder |
+| `Ctrl+Z` | Undo the last thing done to a file |
+| `F5` | Read the folder and the library again |
+| `Ctrl+Right` / `Alt+Right` | Forward again |
 | `Ctrl+Shift+N` | New folder |
 | `Ctrl+Alt+T` | Open a terminal here |
 | `Backspace` | Back, to where you were |

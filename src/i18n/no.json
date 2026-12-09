@@ -23,9 +23,17 @@
     "one": "%n gruppe",
     "other": "%n grupper"
   },
+  "%n items": {
+    "one": "%n element",
+    "other": "%n elementer"
+  },
   "%n more files": {
     "one": "%n fil til",
     "other": "%n filer til"
+  },
+  "%n selected": {
+    "one": "%n valgt",
+    "other": "%n valgt"
   },
   "A key is saved": "En nøkkel er lagret",
   "A model on this machine": "En modell på denne maskinen",
@@ -50,8 +58,10 @@
   "Comparing what is inside each file, not only its name": "Sammenligner innholdet i hver fil, ikke bare navnet",
   "Compress": "Komprimer",
   "Compress to a .zip": "Komprimer til .zip",
+  "Compressed": "Komprimerte",
   "Computer": "Datamaskin",
   "Computer: every volume and folder": "Datamaskin: hver disk og mappe",
+  "Contains": "Inneholder",
   "Copied %1": "Kopierte %1",
   "Copied %n files": {
     "one": "Kopierte %n fil",
@@ -61,7 +71,7 @@
   "Copied the path": "Kopierte stien",
   "Copies and clutter": "Kopier og rot",
   "Copy": "Kopier",
-  "Copy and paste files": "Kopier og lim inn filer",
+  "Copy or cut what is picked": "Kopier eller klipp ut det som er valgt",
   "Copy path": "Kopier sti",
   "Copy the file, ready to paste": "Kopier filen, klar til å limes inn",
   "Copy the full path": "Kopier hele stien",
@@ -96,6 +106,11 @@
   "Couldn't start %1": "Kunne ikke starte %1",
   "Couldn't unpack it": "Kunne ikke pakke den ut",
   "Ctrl+H": "Ctrl+H",
+  "Cut %1": "Klippet ut %1",
+  "Cut %n files": {
+    "one": "Klippet ut %n fil",
+    "other": "Klippet ut %n filer"
+  },
   "Date": "Dato",
   "Date, newest first": "Dato, nyeste først",
   "Date, oldest first": "Dato, eldste først",
@@ -121,6 +136,7 @@
   "Forget this search": "Glem dette søket",
   "Forgotten downloads": "Glemte nedlastinger",
   "Format": "Format",
+  "Forward again": "Fremover igjen",
   "From %1": "Fra %1",
   "Go": "Gå",
   "Go back": "Gå tilbake",
@@ -154,6 +170,7 @@
   "Move through the shelf": "Beveg deg gjennom hyllen",
   "Move to the trash": "Flytt til papirkurven",
   "Moved %1": "Flyttet %1",
+  "Moved %1 · Ctrl+Z to undo": "Flyttet %1 · Ctrl+Z for å angre",
   "Moved %n files": {
     "one": "Flyttet %n fil",
     "other": "Flyttet %n filer"
@@ -162,6 +179,11 @@
     "one": "Flyttet %n fil til papirkurven",
     "other": "Flyttet %n filer til papirkurven"
   },
+  "Moved %n files · Ctrl+Z to undo": {
+    "one": "Flyttet %n fil · Ctrl+Z for å angre",
+    "other": "Flyttet %n filer · Ctrl+Z for å angre"
+  },
+  "Moved to the trash": "Flyttet til papirkurven",
   "Music": "Musikk",
   "Name": "Navn",
   "Name, A to Z": "Navn, A til Å",
@@ -202,6 +224,7 @@
     "other": "Pakket %n filer"
   },
   "Paste here": "Lim inn her",
+  "Paste into this folder": "Lim inn i denne mappen",
   "Paste the key": "Lim inn nøkkelen",
   "Pasted %n files": {
     "one": "Limte inn %n fil",
@@ -224,6 +247,7 @@
   "Quick look": "Hurtigtitt",
   "Quick look at the file": "Hurtigtitt på filen",
   "Quit": "Avslutt",
+  "Read the folder again": "Les mappen på nytt",
   "Reading every file…": "Leser hver fil…",
   "Reads with": "Leser med",
   "Recent": "Nylige",
@@ -243,6 +267,7 @@
   "Save this search": "Lagre dette søket",
   "Saved “%1”": "Lagret «%1»",
   "Screenshots": "Skjermbilder",
+  "Search files and folders": "Søk i filer og mapper",
   "Search in plain words": "Søk med vanlige ord",
   "Search, as you would say it": "Søk slik du ville sagt det",
   "Search: pdfs from last week": "Søk: pdf-er fra forrige uke",
@@ -289,6 +314,8 @@
   "Trash the rest": "Kast resten",
   "Try fewer words, or a kind of file": "Prøv færre ord, eller en type fil",
   "Under %1": "Under %1",
+  "Undo the last thing done to a file": "Angre det siste som ble gjort med en fil",
+  "Undone": "Angret",
   "Unpacked into %1": "Pakket ut i %1",
   "Unpin": "Fjern festing",
   "Videos": "Videoer",

@@ -59,7 +59,11 @@ Rectangle {
                 Glyph {
                     anchors.centerIn: parent
                     visible: !big.visible
-                    name: inspector.preview === "app" ? "apps" : inspector.preview === "audio" ? "music" : inspector.preview === "video" ? "videos" : inspector.preview === "image" ? "images" : "documents"
+                    name: inspector.file.isDir ? "folder"
+                        : inspector.preview === "app" ? "apps"
+                        : inspector.preview === "audio" ? "music"
+                        : inspector.preview === "video" ? "videos"
+                        : inspector.preview === "image" ? "images" : "documents"
                     size: 46
                     color: inspector.muted
                     opacity: 0.8
@@ -170,6 +174,8 @@ Rectangle {
                             rows.push([qsTr("Desktop file"), inspector.file.path || ""]);
                             return rows;
                         }
+                        if (inspector.file.children !== undefined)
+                            rows.push([qsTr("Contains"), qsTr("%n items", "", inspector.file.children)]);
                         if (inspector.file.dimensions)
                             rows.push([qsTr("Size in pixels"), inspector.file.dimensions]);
                         if (inspector.file.duration)

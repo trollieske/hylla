@@ -79,6 +79,9 @@ class Backend : public QObject {
     Q_PROPERTY(bool welcome READ welcome NOTIFY welcomeChanged)
     Q_PROPERTY(QVariantList places READ places NOTIFY placesChanged)
     Q_PROPERTY(bool showHidden READ showHidden NOTIFY showHiddenChanged)
+    Q_PROPERTY(QStringList clipboardPaths READ clipboardPaths NOTIFY clipboardChanged)
+    Q_PROPERTY(bool clipboardCut READ clipboardCut NOTIFY clipboardChanged)
+    Q_PROPERTY(QString undoLabel READ undoLabel NOTIFY undoChanged)
     Q_PROPERTY(bool inTrash READ inTrash NOTIFY viewChanged)
     Q_PROPERTY(qint64 diskTotal READ diskTotal NOTIFY indexChanged)
     Q_PROPERTY(qint64 diskFree READ diskFree NOTIFY indexChanged)
@@ -130,6 +133,9 @@ public:
     bool welcome() const { return m_welcome; }
     QVariantList places() const { return m_places; }
     bool showHidden() const { return m_showHidden; }
+    QStringList clipboardPaths() const { return m_clipboard; }
+    bool clipboardCut() const { return m_clipboardCut; }
+    QString undoLabel() const { return m_undoLabel; }
     bool inTrash() const { return m_section == QLatin1String("trash"); }
     qint64 diskTotal() const { return m_diskTotal; }
     qint64 diskFree() const { return m_diskFree; }
@@ -149,6 +155,9 @@ public:
     Q_INVOKABLE void goHome();
     Q_INVOKABLE void goBack();
     Q_INVOKABLE void goUp();
+    Q_INVOKABLE void goForward();
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE int childCount(const QString &path) const;
     Q_INVOKABLE void navigate(const QString &path);
     void openFolder(const QString &path, bool remember);
     Q_INVOKABLE void setQuery(const QString &query);
@@ -170,6 +179,11 @@ public:
     Q_INVOKABLE void reveal(int row);
     Q_INVOKABLE void revealPath(const QString &path);
     Q_INVOKABLE void copyPaths(const QStringList &paths);
+    // The clipboard a file manager needs: copy or cut here, paste there.
+    Q_INVOKABLE void copyToClipboard(const QStringList &paths);
+    Q_INVOKABLE void cutToClipboard(const QStringList &paths);
+    Q_INVOKABLE void clearClipboard();
+    Q_INVOKABLE void undo();
     Q_INVOKABLE void copyPath(const QString &path);
     Q_INVOKABLE void trashPaths(const QStringList &paths);
     Q_INVOKABLE void trashCurrent();
@@ -262,10 +276,22 @@ signals:
     void welcomeChanged();
     void placesChanged();
     void showHiddenChanged();
+    void clipboardChanged();
+    void undoChanged();
 
 private:
+    // One step back for the last thing done to the files, the way every file
+    // manager has a Ctrl+Z.
+    struct UndoOp {
+        QString kind; // move, copy, rename, folder, compress, trash
+        QStringList paths;
+        QString destination;
+        QString extra;
+    };
+
     void applyView();
     void launchApp(const Entry &entry);
+    void rememberUndo(const UndoOp &op, const QString &label);
     void indexImageTexts();
     void pruneDuplicates();
     void setEntryText(const QString &path, const QString &text);
@@ -317,6 +343,12 @@ private:
     bool m_welcome = false;
     QVariantList m_places;
     bool m_showHidden = false;
+    QStringList m_clipboard;
+    bool m_clipboardCut = false;
+    QStringList m_forward;
+
+    QVector<UndoOp> m_undo;
+    QString m_undoLabel;
     QVariantList m_cleanup;
     qint64 m_reclaimable = 0;
     struct CleanupList {

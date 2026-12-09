@@ -35,18 +35,18 @@ Item {
     readonly property color panel: Style.panel
     readonly property bool hasThumb: thumb !== ""
 
+    Drag.active: pointer.drag.active
+    Drag.dragType: Drag.Automatic
+    Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
+    Drag.mimeData: ({ "text/uri-list": row.dragFileUrls })
+    Drag.hotSpot.x: 60
+    Drag.hotSpot.y: height / 2
+
     Item {
         id: dragProxy
         width: 1
         height: 1
         visible: false
-
-        Drag.active: pointer.drag.active
-        Drag.dragType: Drag.Automatic
-        Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
-        Drag.mimeData: ({ "text/uri-list": row.dragFileUrls })
-        Drag.hotSpot.x: 0
-        Drag.hotSpot.y: 0
     }
 
     Rectangle {

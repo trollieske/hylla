@@ -56,20 +56,21 @@ Item {
     }
 
     // Dragging a card takes the file with it, into a mail, a chat, another
-    // file manager or a folder in this window. The drag rides on a tiny
-    // invisible proxy, so the card itself stays in the grid where it belongs.
+    // file manager or a folder in this window — and the picture under the
+    // pointer is the card itself, the way a file manager shows it. The card
+    // stays where it is: the drag rides on a tiny invisible proxy.
+    Drag.active: pointer.drag.active
+    Drag.dragType: Drag.Automatic
+    Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
+    Drag.mimeData: ({ "text/uri-list": dragFileUrls })
+    Drag.hotSpot.x: width / 2
+    Drag.hotSpot.y: height / 2
+
     Item {
         id: dragProxy
         width: 1
         height: 1
         visible: false
-
-        Drag.active: pointer.drag.active
-        Drag.dragType: Drag.Automatic
-        Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
-        Drag.mimeData: ({ "text/uri-list": card.dragFileUrls })
-        Drag.hotSpot.x: 0
-        Drag.hotSpot.y: 0
     }
 
     Rectangle {

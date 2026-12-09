@@ -23,9 +23,17 @@
     "one": "%n group",
     "other": "%n groups"
   },
+  "%n items": {
+    "one": "%n item",
+    "other": "%n items"
+  },
   "%n more files": {
     "one": "%n more files",
     "other": "%n more files"
+  },
+  "%n selected": {
+    "one": "%n selected",
+    "other": "%n selected"
   },
   "A key is saved": "A key is saved",
   "A model on this machine": "A model on this machine",
@@ -50,8 +58,10 @@
   "Comparing what is inside each file, not only its name": "Comparing what is inside each file, not only its name",
   "Compress": "Compress",
   "Compress to a .zip": "Compress to a .zip",
+  "Compressed": "Compressed",
   "Computer": "Computer",
   "Computer: every volume and folder": "Computer: every volume and folder",
+  "Contains": "Contains",
   "Copied %1": "Copied %1",
   "Copied %n files": {
     "one": "Copied %n file",
@@ -61,7 +71,7 @@
   "Copied the path": "Copied the path",
   "Copies and clutter": "Copies and clutter",
   "Copy": "Copy",
-  "Copy and paste files": "Copy and paste files",
+  "Copy or cut what is picked": "Copy or cut what is picked",
   "Copy path": "Copy path",
   "Copy the file, ready to paste": "Copy the file, ready to paste",
   "Copy the full path": "Copy the full path",
@@ -96,6 +106,11 @@
   "Couldn't start %1": "Couldn't start %1",
   "Couldn't unpack it": "Couldn't unpack it",
   "Ctrl+H": "Ctrl+H",
+  "Cut %1": "Cut %1",
+  "Cut %n files": {
+    "one": "Cut %n file",
+    "other": "Cut %n files"
+  },
   "Date": "Date",
   "Date, newest first": "Date, newest first",
   "Date, oldest first": "Date, oldest first",
@@ -121,6 +136,7 @@
   "Forget this search": "Forget this search",
   "Forgotten downloads": "Forgotten downloads",
   "Format": "Format",
+  "Forward again": "Forward again",
   "From %1": "From %1",
   "Go": "Go",
   "Go back": "Go back",
@@ -154,6 +170,7 @@
   "Move through the shelf": "Move through the shelf",
   "Move to the trash": "Move to the trash",
   "Moved %1": "Moved %1",
+  "Moved %1 · Ctrl+Z to undo": "Moved %1 · Ctrl+Z to undo",
   "Moved %n files": {
     "one": "Moved %n file",
     "other": "Moved %n files"
@@ -162,6 +179,11 @@
     "one": "Moved %n file to the trash",
     "other": "Moved %n files to the trash"
   },
+  "Moved %n files · Ctrl+Z to undo": {
+    "one": "Moved %n file · Ctrl+Z to undo",
+    "other": "Moved %n files · Ctrl+Z to undo"
+  },
+  "Moved to the trash": "Moved to the trash",
   "Music": "Music",
   "Name": "Name",
   "Name, A to Z": "Name, A to Z",
@@ -202,6 +224,7 @@
     "other": "Packed %n files"
   },
   "Paste here": "Paste here",
+  "Paste into this folder": "Paste into this folder",
   "Paste the key": "Paste the key",
   "Pasted %n files": {
     "one": "Pasted %n file",
@@ -224,6 +247,7 @@
   "Quick look": "Quick look",
   "Quick look at the file": "Quick look at the file",
   "Quit": "Quit",
+  "Read the folder again": "Read the folder again",
   "Reading every file…": "Reading every file…",
   "Reads with": "Reads with",
   "Recent": "Recent",
@@ -243,6 +267,7 @@
   "Save this search": "Save this search",
   "Saved “%1”": "Saved “%1”",
   "Screenshots": "Screenshots",
+  "Search files and folders": "Search files and folders",
   "Search in plain words": "Search in plain words",
   "Search, as you would say it": "Search, as you would say it",
   "Search: pdfs from last week": "Search: pdfs from last week",
@@ -289,6 +314,8 @@
   "Trash the rest": "Trash the rest",
   "Try fewer words, or a kind of file": "Try fewer words, or a kind of file",
   "Under %1": "Under %1",
+  "Undo the last thing done to a file": "Undo the last thing done to a file",
+  "Undone": "Undone",
   "Unpacked into %1": "Unpacked into %1",
   "Unpin": "Unpin",
   "Videos": "Videos",

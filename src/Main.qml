@@ -27,6 +27,7 @@ ApplicationWindow {
     // Files picked out one at a time with Ctrl, or a run of them with Shift.
     property var picked: ({})
     readonly property bool typing: searchField.activeFocus
+    readonly property int selectedCount: Object.keys(picked).length
     // The suggestions stay while the search is being written, whether or not
     // the field has the keyboard at that instant.
     property bool searchOpen: false
@@ -201,40 +202,57 @@ ApplicationWindow {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: backend.subtitle
+                    text: win.selectedCount > 1
+                          ? qsTr("%n selected", "", win.selectedCount) + " · " + backend.sizeForPaths(Object.keys(win.picked))
+                          : backend.subtitle
                     font.pixelSize: 11
-                    color: win.muted
+                    color: win.selectedCount > 1 ? theme.accent : win.muted
                     elide: Text.ElideMiddle
                     visible: text !== "" && backend.section !== "folder"
                 }
 
                 // Inside a folder, the path itself is the way back up.
-                Row {
+                RowLayout {
                     id: crumbs
                     Layout.fillWidth: true
+                    Layout.preferredHeight: 16
                     spacing: 4
                     visible: backend.section === "folder"
 
-                    readonly property var parts: {
-                        const all = backend.folder.split("/").filter(function (part) { return part !== ""; });
-                        return all;
-                    }
+                    readonly property var parts: backend.folder.split("/").filter(function (part) { return part !== ""; })
 
                     Repeater {
                         model: crumbs.parts
 
-                        delegate: Row {
+                        delegate: Item {
+                            id: crumb
                             required property int index
                             required property string modelData
-                            spacing: 4
 
-                            Text {
-                                id: crumbLabel
+                            Layout.preferredWidth: content.implicitWidth
+                            Layout.preferredHeight: 16
+
+                            Row {
+                                id: content
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: index === 0 ? "/" + modelData : modelData
-                                font.pixelSize: 11
-                                color: crumbDrop.containsDrag || crumbHover.hovered ? theme.accent : win.muted
-                                HoverHandler { id: crumbHover }
+                                spacing: 4
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: crumb.index === 0 ? "/" + crumb.modelData : crumb.modelData
+                                    font.pixelSize: 11
+                                    color: crumbDrop.containsDrag || crumbHover.hovered ? theme.accent : win.muted
+                                    HoverHandler { id: crumbHover }
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: crumb.index < crumbs.parts.length - 1
+                                    text: "›"
+                                    font.pixelSize: 11
+                                    color: win.muted
+                                    opacity: 0.6
+                                }
                             }
 
                             // A breadcrumb is a folder too: dropping on it moves
@@ -248,25 +266,18 @@ ApplicationWindow {
                                     if (!drop.hasUrls)
                                         return;
                                     let path = "";
-                                    for (let i = 0; i <= index; ++i)
+                                    for (let i = 0; i <= crumb.index; ++i)
                                         path += "/" + crumbs.parts[i];
                                     backend.movePaths(backend.localPaths(drop.urls), path);
                                 }
                             }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: index < crumbs.parts.length - 1
-                                text: "›"
-                                font.pixelSize: 11
-                                color: win.muted
-                                opacity: 0.6
-                            }
+
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     let path = "";
-                                    for (let i = 0; i <= index; ++i)
+                                    for (let i = 0; i <= crumb.index; ++i)
                                         path += "/" + crumbs.parts[i];
                                     backend.navigate(path);
                                 }
@@ -335,7 +346,7 @@ ApplicationWindow {
                     anchors.leftMargin: 8
                     anchors.right: clearGlyph.left
                     anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Search: pdfs from last week")
+                    text: qsTr("Search files and folders")
                     font.pixelSize: 12
                     color: win.muted
                     elide: Text.ElideRight
@@ -890,7 +901,10 @@ ApplicationWindow {
                     { keys: "Return", action: qsTr("Open it") },
                     { keys: "Shift+Return", action: qsTr("Show it in its folder") },
                     { keys: "Delete", action: qsTr("Move it to the trash") },
-                    { keys: "Ctrl+C / Ctrl+V", action: qsTr("Copy and paste files") },
+                    { keys: "Ctrl+C / Ctrl+X", action: qsTr("Copy or cut what is picked") },
+                    { keys: "Ctrl+V", action: qsTr("Paste into this folder") },
+                    { keys: "Ctrl+Z", action: qsTr("Undo the last thing done to a file") },
+                    { keys: "F5", action: qsTr("Read the folder again") },
                     { keys: "Ctrl+Shift+N", action: qsTr("New folder") },
                     { keys: "F2", action: qsTr("Rename") },
                     { keys: "Shift+F10", action: qsTr("The menu for the selection") },
@@ -905,6 +919,7 @@ ApplicationWindow {
                     { keys: "I", action: qsTr("Show or hide the inspector") },
                     { keys: "Backspace", action: qsTr("Go back") },
                     { keys: "Alt+Up", action: qsTr("The folder above") },
+                    { keys: "Ctrl+Right", action: qsTr("Forward again") },
                     { keys: "H", action: qsTr("Home") },
                     { keys: "1 … 6", action: qsTr("Images through Apps") },
                     { keys: "R", action: qsTr("Recents") },
@@ -1320,7 +1335,12 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Alt+T"; enabled: !win.typing; onActivated: backend.openTerminal(backend.current.folder || backend.folder) }
     Shortcut { sequence: "Ctrl+,"; onActivated: smartSearchDialog.open() }
     Shortcut { sequence: "Ctrl+D"; enabled: !win.typing && backend.query !== ""; onActivated: saveSearchDialog.open() }
-    Shortcut { sequence: "Ctrl+C"; enabled: !win.typing; onActivated: backend.copyPaths(win.pickedPaths()) }
+    Shortcut { sequence: "Ctrl+C"; enabled: !win.typing; onActivated: backend.copyToClipboard(win.pickedPaths()) }
+    Shortcut { sequence: "Ctrl+X"; enabled: !win.typing; onActivated: backend.cutToClipboard(win.pickedPaths()) }
+    Shortcut { sequence: "Ctrl+Z"; enabled: !win.typing; onActivated: backend.undo() }
+    Shortcut { sequence: "F5"; onActivated: backend.refresh() }
+    Shortcut { sequence: "Ctrl+Right"; enabled: !win.typing; onActivated: backend.goForward() }
+    Shortcut { sequence: "Alt+Right"; enabled: !win.typing; onActivated: backend.goForward() }
     Shortcut { sequence: "/"; enabled: !win.typing; onActivated: win.focusSearch() }
     Shortcut { sequence: "Ctrl+F"; onActivated: win.focusSearch() }
     Shortcut { sequence: "Escape"; enabled: !win.typing; onActivated: win.picked = ({}) }

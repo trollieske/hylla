@@ -105,6 +105,7 @@ Item {
                 isDir: cell.isDir
                 current: cell.entryRow === backend.selectedIndex
                 picked: view.picked[cell.path] === true
+                opacity: backend.clipboardCut && backend.clipboardPaths.indexOf(cell.path) >= 0 ? 0.45 : 1
                 dragUrls: view.picked[cell.path] === true ? Object.keys(view.picked) : [cell.path]
                 onClicked: modifiers => {
                     grid.currentIndex = cell.entryRow;
@@ -159,6 +160,7 @@ Item {
             width: list.width
             current: entryRow === backend.selectedIndex
             picked: view.picked[path] === true
+            opacity: backend.clipboardCut && backend.clipboardPaths.indexOf(path) >= 0 ? 0.45 : 1
             dragUrls: view.picked[path] === true ? Object.keys(view.picked) : [path]
             onClicked: modifiers => {
                 list.currentIndex = entryRow;
