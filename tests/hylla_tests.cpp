@@ -1373,6 +1373,22 @@ private slots:
         root->setProperty("dragActive", false);
         QTRY_VERIFY(!ghost->property("visible").toBool());
 
+        // Columns: a folder opens as columns of folders, and switching to it
+        // from another layout does not leave it blank.
+        backend.navigate(dir.path());
+        QTRY_VERIFY(backend.fileCount() > 0);
+        backend.setLayout("columns");
+        QTRY_VERIFY(item(window->contentItem(), "millerView") != nullptr);
+        auto *miller = item(window->contentItem(), "millerView");
+        QTRY_VERIFY(miller->isVisible());
+        QTRY_VERIFY(miller->property("columns").toList().size() >= 1);
+        const QVariantList columns = miller->property("columns").toList();
+        int rows = 0;
+        for (const QVariant &column : columns)
+            rows += column.toMap().value("rows").toList().size();
+        QVERIFY2(rows >= backend.fileCount(), qPrintable(QString("rows %1").arg(rows)));
+        backend.setLayout("grid");
+
         // A menu opens with only the rows that apply in it: an item that is
         // hidden must take no room, or the menu shows a hole.
         backend.setSection("images");

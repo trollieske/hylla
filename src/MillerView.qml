@@ -4,42 +4,71 @@ import QtQuick.Layouts
 
 import "style"
 
-// The Finder's columns: the folders above, this one, and whatever is picked
-// inside it. A single click on a folder steps into it and the columns slide.
+// The Finder's columns: the folders above, the one you are in, and what is
+// picked inside it. A click on a folder steps into it and the columns move.
 Item {
     id: view
 
-    readonly property var chain: backend.folderChain()
-    readonly property string here: backend.folder
+    // Each column carries its own rows, read when the folder changes: a
+    // function called from a binding would be read once and never again.
+    property var columns: []
+    property var preview: ({ path: "", name: "", rows: [] })
 
-    // The folder picked in the last column, if any: its own contents become
-    // the third column, the way Finder previews the next step.
-    property string next: ""
-
-    function syncNext() {
-        next = backend.current.isDir === true ? String(backend.current.path) : "";
+    function rebuild() {
+        const chain = backend.folderChain();
+        const made = [];
+        for (let i = 0; i < chain.length; ++i) {
+            made.push({
+                name: chain[i].name,
+                path: chain[i].path,
+                rows: backend.listing(chain[i].path),
+                last: i === chain.length - 1
+            });
+        }
+        columns = made;
+        updatePreview();
     }
+
+    function updatePreview() {
+        const picked = backend.current.path || "";
+        if (backend.current.isDir === true && picked !== "") {
+            preview = { path: picked, name: backend.current.name, rows: backend.listing(picked) };
+        } else {
+            preview = { path: "", name: "", rows: [] };
+        }
+    }
+
     Connections {
         target: backend
-        function onSelectedChanged() { view.syncNext(); }
-        function onViewChanged() { view.next = ""; }
+        function onViewChanged() { view.rebuild(); }
+        function onSelectedChanged() { view.updatePreview(); }
     }
+
+    Component.onCompleted: rebuild()
 
     RowLayout {
         anchors.fill: parent
         spacing: 1
 
-        // One column per folder in the chain, then the one picked inside it.
         Repeater {
-            model: view.chain
+            model: view.columns
 
             delegate: Item {
                 id: column
                 required property var modelData
                 required property int index
 
-                Layout.fillWidth: column.index === view.chain.length - 1 && view.next === "" ? 1 : 0
-                Layout.preferredWidth: column.index === view.chain.length - 1 && view.next === "" ? -1 : 260
+                // The folder this column's selection leads to: the next
+                // column's folder, so the way through is marked in both.
+                readonly property string leadsTo: column.index + 1 < view.columns.length
+                                                   ? view.columns[column.index + 1].path
+                                                   : (view.preview.path !== "" ? view.preview.path : backend.current.path)
+
+                // Every column of the tree is the same width, so the columns
+                // line up like the Finder's. The preview beside them takes
+                // whatever is left.
+                Layout.preferredWidth: 270
+                Layout.maximumWidth: 270
                 Layout.fillHeight: true
 
                 Rectangle {
@@ -52,24 +81,25 @@ Item {
                     id: columnList
                     anchors.fill: parent
                     clip: true
-                    model: backend.listing(column.modelData.path)
-                    currentIndex: column.index === view.chain.length - 1 ? backend.selectedIndex : -1
+                    model: column.modelData.rows
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                    onCurrentIndexChanged: if (column.index === view.chain.length - 1 && currentIndex >= 0 && currentIndex !== backend.selectedIndex)
-                        backend.select(currentIndex)
+                    cacheBuffer: 2000
 
                     delegate: Rectangle {
                         id: row
                         required property var modelData
-                        required property int index
 
                         width: columnList.width
                         height: 30
-                        color: (column.index === view.chain.length - 1 && row.index === backend.selectedIndex)
-                               ? theme.colors.selection
-                               : rowPointer.containsMouse ? Style.hover : "transparent"
+                        readonly property bool picked: row.modelData.path === column.leadsTo
+                        color: row.picked ? theme.colors.selection
+                             : win.dropTargetPath === row.modelData.path ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.22)
+                             : rowPointer.containsMouse ? Style.hover : "transparent"
+                        border.width: win.dropTargetPath === row.modelData.path ?  1 : 0
+                        border.color: theme.accent
+
+                        readonly property string dropPath: row.modelData.isDir ? row.modelData.path : ""
 
                         Glyph {
                             id: rowIcon
@@ -88,12 +118,21 @@ Item {
                             anchors.left: rowIcon.right
                             anchors.leftMargin: 8
                             anchors.right: parent.right
-                            anchors.rightMargin: 10
+                            anchors.rightMargin: 28
                             anchors.verticalCenter: parent.verticalCenter
                             text: row.modelData.name
                             font.pixelSize: 12
                             color: theme.foreground
                             elide: Text.ElideMiddle
+                        }
+
+                        Text {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: row.modelData.isDir ? "" : row.modelData.sizeText
+                            font.pixelSize: 10
+                            color: Style.muted
                         }
 
                         MouseArea {
@@ -103,16 +142,28 @@ Item {
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onClicked: mouse => {
-                                if (column.index === view.chain.length - 1 && row.modelData.isDir) {
-                                    backend.navigate(row.modelData.path);
+                                const index = backend.rowForPath(row.modelData.path);
+                                if (index >= 0)
+                                    backend.select(index);
+                                if (mouse.button === Qt.RightButton) {
+                                    if (index >= 0)
+                                        win.openContextMenu(index);
                                     return;
                                 }
-                                const rowIndex = backend.rowForPath(row.modelData.path);
-                                if (rowIndex >= 0) {
-                                    backend.select(rowIndex);
-                                    if (mouse.button === Qt.RightButton)
-                                        win.openContextMenu(rowIndex);
-                                }
+                                // A click on a folder steps into it, as the
+                                // Finder does: the columns are the way through.
+                                if (row.modelData.isDir)
+                                    backend.navigate(row.modelData.path);
+                            }
+                        }
+
+                        DropArea {
+                            anchors.fill: parent
+                            enabled: row.modelData.isDir
+                            onEntered: drag => drag.accept(Qt.MoveAction)
+                            onDropped: drop => {
+                                if (drop.hasUrls)
+                                    backend.movePaths(backend.localPaths(drop.urls), row.modelData.path);
                             }
                         }
                     }
@@ -120,34 +171,41 @@ Item {
             }
         }
 
-        // The picked folder's own contents, as the third column.
+        // What is in the folder picked in the last column.
         Item {
-            id: nextColumn
-            visible: view.next !== ""
-            Layout.preferredWidth: 260
+            id: previewColumn
+            visible: view.preview.path !== ""
+            Layout.preferredWidth: 270
+            Layout.fillWidth: true
+            Layout.maximumWidth: 360
             Layout.fillHeight: true
 
             ListView {
                 anchors.fill: parent
                 clip: true
-                model: backend.listing(view.next)
+                model: view.preview.rows
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                cacheBuffer: 2000
 
                 delegate: Rectangle {
-                    id: nextRow
+                    id: previewRow
                     required property var modelData
-                    width: nextColumn.width
+                    width: previewColumn.width
                     height: 30
-                    color: nextPointer.containsMouse ? Style.hover : "transparent"
+                    readonly property bool picked: previewRow.modelData.path === backend.current.path
+                    color: previewRow.picked ? theme.colors.selection
+                         : previewPointer.containsMouse ? Style.hover : "transparent"
 
                     Glyph {
                         anchors.left: parent.left
                         anchors.leftMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        name: nextRow.modelData.isDir ? "folder" : "documents"
+                        name: previewRow.modelData.isDir ? "folder"
+                            : previewRow.modelData.preview === "image" ? "images"
+                            : previewRow.modelData.preview === "video" ? "videos" : "documents"
                         size: 13
-                        color: nextRow.modelData.isDir ? theme.accent : Style.secondary
+                        color: previewRow.modelData.isDir ? theme.accent : Style.secondary
                     }
                     Text {
                         anchors.left: parent.left
@@ -155,18 +213,18 @@ Item {
                         anchors.right: parent.right
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
-                        text: nextRow.modelData.name
+                        text: previewRow.modelData.name
                         font.pixelSize: 11
-                        color: Style.secondary
+                        color: theme.foreground
                         elide: Text.ElideMiddle
                     }
                     MouseArea {
-                        id: nextPointer
+                        id: previewPointer
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: backend.navigate(nextRow.modelData.isDir ? nextRow.modelData.path
-                                                                             : backend.parentFolder(nextRow.modelData.path))
+                        onClicked: backend.navigate(previewRow.modelData.isDir ? previewRow.modelData.path
+                                                                                 : backend.parentFolder(previewRow.modelData.path))
                     }
                 }
             }

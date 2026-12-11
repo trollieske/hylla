@@ -1125,6 +1125,7 @@ ApplicationWindow {
                     { keys: "/", action: qsTr("Search, as you would say it") },
                     { keys: "Ctrl+A", action: qsTr("Pick every file in the section") },
                     { keys: "G / L", action: qsTr("Grid or list") },
+                    { keys: "V", action: qsTr("Next view: grid, list, columns") },
                     { keys: "+ / −", action: qsTr("Bigger or smaller cards") },
                     { keys: "S", action: qsTr("Change what it is sorted by") },
                     { keys: "I", action: qsTr("Show or hide the inspector") },
@@ -1708,6 +1709,7 @@ ApplicationWindow {
     Shortcut { sequence: "6"; enabled: !win.typing; onActivated: backend.setSection("apps") }
     Shortcut { sequence: "D"; enabled: !win.typing; onActivated: backend.setSection("duplicates") }
     Shortcut { sequence: "C"; enabled: !win.typing; onActivated: backend.setSection("cleanup") }
+    Shortcut { sequence: "V"; enabled: !win.typing; onActivated: backend.cycleLayout() }
     Shortcut { sequence: "G"; enabled: !win.typing; onActivated: backend.setLayout("grid") }
     Shortcut { sequence: "L"; enabled: !win.typing; onActivated: backend.setLayout("list") }
     Shortcut { sequence: "I"; enabled: !win.typing; onActivated: backend.toggleInspector() }

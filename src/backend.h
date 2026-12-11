@@ -178,6 +178,7 @@ public:
     Q_INVOKABLE void removeChip(int index);
     Q_INVOKABLE void clearQuery();
     Q_INVOKABLE void setLayout(const QString &layout);
+    Q_INVOKABLE void cycleLayout();
     Q_INVOKABLE void zoom(int delta);
     Q_INVOKABLE void cycleSort();
     Q_INVOKABLE void setSort(const QString &key);

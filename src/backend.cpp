@@ -1104,6 +1104,15 @@ void Backend::setLayout(const QString &layout) {
     emit layoutChanged();
 }
 
+void Backend::cycleLayout() {
+    if (m_layout == QLatin1String("grid"))
+        setLayout(QStringLiteral("list"));
+    else if (m_layout == QLatin1String("list"))
+        setLayout(QStringLiteral("columns"));
+    else
+        setLayout(QStringLiteral("grid"));
+}
+
 void Backend::zoom(int delta) {
     const int size = qBound(140, m_cardSize + delta, 360);
     if (size == m_cardSize)
@@ -2723,6 +2732,9 @@ QVariantList Backend::folderChain() const {
         path += QLatin1Char('/') + part;
         parts.append(path);
     }
+    // The root is a column of its own when the path is shallow.
+    if (!parts.isEmpty() && parts.first() != QLatin1String("/"))
+        parts.prepend(QStringLiteral("/"));
     // The last two folders above the one being looked at, then that one: three
     // columns is what a Finder window shows without scrolling sideways.
     for (int i = qMax(0, parts.size() - 3); i < parts.size(); ++i)
