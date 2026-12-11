@@ -15,7 +15,7 @@ desktop's theme, language and rounding, tested offscreen on every change.
 - Source: `~/Work/shelf` (the directory is still called *shelf*; the app, the
   binary, the package and the `.desktop` id are all **hylla**). GitHub:
   `trollieske/hylla`, MIT.
-- Current state: **1.8.2**, **44 tests** in `bin/test`, released on GitHub,
+- Current state: **1.9.0**, **45 tests** in `bin/test`, released on GitHub,
   installed for this user with `cmake --install build --prefix ~/.local`.
 
 ## The loop
