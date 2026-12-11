@@ -9,10 +9,10 @@ import "style"
 // means two things depending on where the pointer is.
 ApplicationWindow {
     id: win
-    width: 1180
-    height: 760
-    minimumWidth: 820
-    minimumHeight: 520
+    width: 1080
+    height: 700
+    minimumWidth: 640
+    minimumHeight: 460
     visible: true
     title: "Hylla"
     color: theme.background
@@ -31,11 +31,11 @@ ApplicationWindow {
     // Inline rename, and the picture that follows the pointer while dragging.
     property int renameRow: -1
     property bool dragActive: false
+    property var dragPaths: []
     property string dragLabel: ""
     property string dragDetail: ""
     property string dragIcon: "documents"
-    // The folder the drag is over, put there by the target itself when the
-    // drag enters it and taken away when it leaves.
+    // The folder or sidebar target the drag is currently over.
     property string dropTargetPath: ""
     property Item dragGhostItem: dragGhost
     // The suggestions stay while the search is being written, whether or not
@@ -105,9 +105,10 @@ ApplicationWindow {
     }
 
     // The drag picture: set up where the card is, then follow the pointer
-    // because the drag's target is the ghost itself.
+    // while tracking the drop target underneath.
     function beginDrag(label, detail, icon, item, paths) {
-        backend.setDragPaths(paths || []);
+        dragPaths = paths || [];
+        backend.setDragPaths(dragPaths);
         dragLabel = label;
         dragDetail = detail;
         dragIcon = icon;
@@ -119,6 +120,30 @@ ApplicationWindow {
     function endDrag() {
         dragActive = false;
         dropTargetPath = "";
+        dragPaths = [];
+    }
+
+    // Commits an internal drag onto whichever drop target is lit up under the
+    // pointer (folder card/row, sidebar favorite, Favorites zone, Trash,
+    // Downloads, breadcrumb, volume, or column). Hold Ctrl to copy instead of move.
+    function finishDrag(modifiers) {
+        const wasDragging = dragActive;
+        const target = dropTargetPath;
+        const sources = dragPaths.slice();
+        endDrag();
+        backend.setDragPaths([]);
+        if (!wasDragging || target === "" || sources.length === 0)
+            return;
+        if (target === ":favorites") {
+            backend.pinDropped(sources);
+        } else if (target === ":trash") {
+            backend.trashPaths(sources);
+        } else if (target.indexOf("/") === 0) {
+            if (modifiers & Qt.ControlModifier)
+                backend.copyPathsTo(sources, target);
+            else
+                backend.movePaths(sources, target);
+        }
     }
 
     function askRename() {
@@ -159,13 +184,13 @@ ApplicationWindow {
         objectName: "dragGhost"
         visible: win.dragActive
         z: 1000
-        width: Math.min(260, dragText.implicitWidth + 66)
+        width: Math.min(268, dragText.implicitWidth + 74)
         height: 46
-        radius: Style.smallRadius
+        radius: Style.controlRadius
         color: theme.background
-        border.width: 1
-        border.color: theme.accent
-        opacity: 0.97
+        border.width: 1.5
+        border.color: win.dropTargetPath === ":trash" ? Style.danger : theme.accent
+        opacity: 0.96
 
         RowLayout {
             anchors.fill: parent
@@ -175,14 +200,14 @@ ApplicationWindow {
             Rectangle {
                 Layout.preferredWidth: 30
                 Layout.preferredHeight: 30
-                radius: Math.min(6, Style.radius)
-                color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.18)
+                radius: Style.smallRadius
+                color: win.dropTargetPath === ":trash" ? Style.dangerSoft : Style.accentSoft
 
                 Glyph {
                     anchors.centerIn: parent
-                    name: win.dragIcon
+                    name: win.dropTargetPath === ":trash" ? "trash" : win.dragIcon
                     size: 16
-                    color: theme.accent
+                    color: win.dropTargetPath === ":trash" ? Style.danger : theme.accent
                 }
             }
 
@@ -201,9 +226,12 @@ ApplicationWindow {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: win.dragDetail
+                    text: win.dropTargetPath === ":favorites" ? qsTr("Pin to Favorites")
+                        : win.dropTargetPath === ":trash" ? qsTr("Move to the trash")
+                        : win.dropTargetPath !== "" ? qsTr("Move to %1").arg(backend.fileName(win.dropTargetPath) || win.dropTargetPath)
+                        : win.dragDetail
                     font.pixelSize: 9
-                    color: Style.muted
+                    color: win.dropTargetPath !== "" ? (win.dropTargetPath === ":trash" ? Style.danger : theme.accent) : Style.muted
                     elide: Text.ElideRight
                 }
             }
@@ -218,16 +246,28 @@ ApplicationWindow {
         onClicked: win.closeSearch()
     }
 
-    onActiveChanged: if (!win.active) win.closeSearch()
+    onActiveChanged: {
+        if (!win.active) {
+            win.closeSearch();
+            if (win.dragActive) {
+                win.endDrag();
+                backend.setDragPaths([]);
+            }
+        } else if (!win.typing) {
+            root.forceActiveFocus();
+        }
+    }
 
     RowLayout {
         id: root
         anchors.fill: parent
         spacing: 0
         focus: true
+        LayoutMirroring.enabled: win.rightToLeft
+        LayoutMirroring.childrenInherit: true
 
         Sidebar {
-            Layout.preferredWidth: 240
+            Layout.preferredWidth: 236
             Layout.fillHeight: true
             onChosen: section => {
                 win.closeSearch();
@@ -235,52 +275,81 @@ ApplicationWindow {
             }
         }
 
-        // Everything above the section: where you are, what you are looking
-        // for, and how it is laid out.
+        // Everything above the section: unified macOS-style toolbar and views.
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
 
-        RowLayout {
+        Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: 68
-            Layout.leftMargin: 20
-            Layout.rightMargin: 20
-            spacing: 12
+            Layout.preferredHeight: 56
 
-            Rectangle {
-                Layout.preferredWidth: 30
-                Layout.preferredHeight: 30
-                radius: Math.min(6, theme.radius)
-                visible: backend.canGoBack || backend.view !== "home"
-                color: hoverBack.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08) : "transparent"
-                Glyph {
-                    anchors.centerIn: parent
-                    name: "back"
-                    size: 17
-                    color: theme.foreground
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 18
+            anchors.rightMargin: 18
+            spacing: 10
+
+            // Back / Forward navigation pair, Finder-style.
+            Row {
+                spacing: 2
+                visible: backend.canGoBack || backend.canGoForward || backend.view !== "home"
+
+                Rectangle {
+                    width: 28
+                    height: 28
+                    radius: Style.smallRadius
+                    color: hoverBack.hovered && (backend.canGoBack || backend.view !== "home") ? Style.hover : "transparent"
+                    opacity: backend.canGoBack || backend.view !== "home" ? 1 : 0.35
+                    Glyph {
+                        anchors.centerIn: parent
+                        name: "back"
+                        size: 16
+                        color: theme.foreground
+                    }
+                    HoverHandler { id: hoverBack }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: backend.canGoBack || backend.view !== "home"
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.goBack()
+                    }
                 }
-                HoverHandler { id: hoverBack }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: backend.goBack()
+
+                Rectangle {
+                    width: 28
+                    height: 28
+                    radius: Style.smallRadius
+                    visible: backend.section === "folder" || backend.canGoForward
+                    color: hoverForward.hovered && backend.canGoForward ? Style.hover : "transparent"
+                    opacity: backend.canGoForward ? 1 : 0.32
+                    Glyph {
+                        anchors.centerIn: parent
+                        name: "forward"
+                        size: 16
+                        color: theme.foreground
+                    }
+                    HoverHandler { id: hoverForward }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: backend.canGoForward
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.goForward()
+                    }
                 }
             }
 
             ColumnLayout {
                 id: heading
                 spacing: 1
-                // The heading takes the room its own text needs, but gives way
-                // in a narrow window to the search and the buttons.
-                Layout.preferredWidth: Math.min(Math.max(heading.implicitWidth, 120), win.width * 0.34)
-                Layout.maximumWidth: 460
+                Layout.preferredWidth: Math.min(Math.max(heading.implicitWidth, 110), win.width * 0.34)
+                Layout.maximumWidth: 440
 
                 Text {
                     Layout.fillWidth: true
                     text: backend.title !== "" ? backend.title : qsTr("Home")
-                    font.pixelSize: 17
+                    font.pixelSize: 15
                     font.weight: Font.DemiBold
                     color: theme.foreground
                     elide: Text.ElideRight
@@ -300,8 +369,8 @@ ApplicationWindow {
                 RowLayout {
                     id: crumbs
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 16
-                    spacing: 4
+                    Layout.preferredHeight: 18
+                    spacing: 2
                     visible: backend.section === "folder"
 
                     readonly property var parts: backend.folder.split("/").filter(function (part) { return part !== ""; })
@@ -314,26 +383,36 @@ ApplicationWindow {
                             required property int index
                             required property string modelData
 
-                            Layout.preferredWidth: content.implicitWidth
-                            Layout.preferredHeight: 16
+                            Layout.preferredWidth: content.implicitWidth + 8
+                            Layout.preferredHeight: 18
                             readonly property string dropPath: {
                                 let target = "";
                                 for (let i = 0; i <= crumb.index; ++i)
                                     target += "/" + crumbs.parts[i];
                                 return target;
                             }
+                            readonly property bool isDropTarget: win.dropTargetPath === crumb.dropPath || crumbDrop.containsDrag
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 5
+                                color: crumb.isDropTarget ? Style.dropFill
+                                     : crumbHover.hovered ? Style.hover : "transparent"
+                                border.width: crumb.isDropTarget ? 1 : 0
+                                border.color: theme.accent
+                            }
 
                             Row {
                                 id: content
-                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.centerIn: parent
                                 spacing: 4
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: crumb.index === 0 ? "/" + crumb.modelData : crumb.modelData
                                     font.pixelSize: 11
-                                    color: win.dropTargetPath === crumb.dropPath || crumbHover.hovered ? theme.accent : win.muted
-                                    HoverHandler { id: crumbHover }
+                                    font.weight: crumb.isDropTarget ? Font.DemiBold : Font.Normal
+                                    color: crumb.isDropTarget || crumbHover.hovered ? theme.accent : win.muted
                                 }
 
                                 Text {
@@ -346,45 +425,29 @@ ApplicationWindow {
                                 }
                             }
 
-                            // A breadcrumb is a folder too: dropping on it moves
-                            // things up to there.
+                            HoverHandler { id: crumbHover }
+
                             DropArea {
                                 id: crumbDrop
                                 anchors.fill: parent
                                 anchors.margins: -3
                                 onEntered: drag => {
                                     drag.accept(Qt.MoveAction);
-                                    let target = "";
-                                    for (let i = 0; i <= crumb.index; ++i)
-                                        target += "/" + crumbs.parts[i];
-                                    win.dropTargetPath = target;
+                                    win.dropTargetPath = crumb.dropPath;
                                 }
-                                onExited: {
-                                    let target = "";
-                                    for (let i = 0; i <= crumb.index; ++i)
-                                        target += "/" + crumbs.parts[i];
-                                    if (win.dropTargetPath === target)
-                                        win.dropTargetPath = "";
-                                }
+                                onExited: if (win.dropTargetPath === crumb.dropPath)
+                                    win.dropTargetPath = "";
                                 onDropped: drop => {
-                                    if (!drop.hasUrls)
-                                        return;
-                                    let path = "";
-                                    for (let i = 0; i <= crumb.index; ++i)
-                                        path += "/" + crumbs.parts[i];
-                                    backend.movePaths(backend.localPaths(drop.urls), path);
+                                    const sources = backend.dropSources(drop.urls);
+                                    if (sources.length > 0)
+                                        backend.movePaths(sources, crumb.dropPath);
                                 }
                             }
 
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    let path = "";
-                                    for (let i = 0; i <= crumb.index; ++i)
-                                        path += "/" + crumbs.parts[i];
-                                    backend.navigate(path);
-                                }
+                                onClicked: backend.navigate(crumb.dropPath)
                             }
                         }
                     }
@@ -393,33 +456,34 @@ ApplicationWindow {
 
             Item { Layout.fillWidth: true }
 
-            // The search: one field, and what it understood underneath.
+            // Unified search pill.
             Rectangle {
                 id: searchBox
-                Layout.preferredWidth: Math.max(150, Math.min(380, win.width * 0.28))
-                Layout.preferredHeight: 34
-                radius: Math.min(8, theme.radius)
-                color: searchField.activeFocus ? theme.colors.selection
-                     : hoverSearch.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.09)
-                                           : (Style.panel)
-                border.width: searchField.activeFocus ? 1 : 0
-                border.color: theme.accent
+                Layout.preferredWidth: Math.max(150, Math.min(340, win.width * 0.27))
+                Layout.preferredHeight: 32
+                radius: Style.controlRadius
+                color: searchField.activeFocus ? Style.selection
+                     : hoverSearch.hovered ? Style.controlHover : Style.control
+                border.width: 1
+                border.color: searchField.activeFocus ? theme.accent : Style.border
+                Behavior on border.color { ColorAnimation { duration: 120 } }
+                Behavior on color { ColorAnimation { duration: 110 } }
 
                 Glyph {
                     id: searchGlyph
                     name: "search"
-                    size: 15
+                    size: 14
                     anchors.left: parent.left
-                    anchors.leftMargin: 11
+                    anchors.leftMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
-                    color: win.muted
+                    color: searchField.activeFocus ? theme.accent : win.muted
                 }
 
                 TextField {
                     id: searchField
                     objectName: "searchField"
                     anchors.left: searchGlyph.right
-                    anchors.leftMargin: 8
+                    anchors.leftMargin: 7
                     anchors.right: sparkleGlyph.left
                     anchors.rightMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
@@ -443,11 +507,9 @@ ApplicationWindow {
                     }
                 }
 
-                // Material floats a TextField's placeholder up as a label, so
-                // the hint is a text of its own that simply goes away.
                 Text {
                     anchors.left: searchGlyph.right
-                    anchors.leftMargin: 8
+                    anchors.leftMargin: 7
                     anchors.right: clearGlyph.left
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Search files and folders")
@@ -457,8 +519,6 @@ ApplicationWindow {
                     visible: searchField.text === "" && !searchField.activeFocus
                 }
 
-                // Optional, and honest about it: the sparkle is dim until a
-                // model is chosen, and a click then says what it reads.
                 Glyph {
                     id: sparkleGlyph
                     name: "sparkle"
@@ -486,7 +546,7 @@ ApplicationWindow {
                     name: "close"
                     size: 13
                     anchors.right: parent.right
-                    anchors.rightMargin: 10
+                    anchors.rightMargin: 9
                     anchors.verticalCenter: parent.verticalCenter
                     color: win.muted
                     visible: searchField.text !== ""
@@ -508,12 +568,14 @@ ApplicationWindow {
                 }
             }
 
-            // How the files are laid out.
+            // Segmented view control: Grid, List, Columns.
             Rectangle {
-                Layout.preferredHeight: 34
+                Layout.preferredHeight: 32
                 Layout.preferredWidth: 102
-                radius: Math.min(8, theme.radius)
-                color: Style.panel
+                radius: Style.controlRadius
+                color: Style.control
+                border.width: 1
+                border.color: Style.border
 
                 Row {
                     anchors.centerIn: parent
@@ -527,18 +589,22 @@ ApplicationWindow {
                         ]
 
                         delegate: Rectangle {
+                            id: seg
                             required property var modelData
-                            width: 32
-                            height: 28
-                            radius: Math.min(5, theme.radius)
-                            color: backend.layout === modelData.key ? theme.colors.selection : "transparent"
+                            width: 30
+                            height: 26
+                            radius: Style.smallRadius
+                            color: backend.layout === modelData.key ? Style.selection
+                                 : segHover.hovered ? Style.hover : "transparent"
+                            Behavior on color { ColorAnimation { duration: 100 } }
 
                             Glyph {
                                 anchors.centerIn: parent
                                 name: modelData.icon
-                                size: 15
-                                color: backend.layout === modelData.key ? theme.foreground : win.muted
+                                size: 14
+                                color: backend.layout === modelData.key ? theme.accent : win.muted
                             }
+                            HoverHandler { id: segHover }
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
@@ -549,30 +615,33 @@ ApplicationWindow {
                 }
             }
 
-            // Sorting, and the inspector, as two small buttons.
+            // Sort dropdown button.
             Rectangle {
                 id: sortButton
-                Layout.preferredHeight: 34
-                Layout.preferredWidth: win.width < 1100 ? 34 : sortLabel.implicitWidth + 44
-                radius: Math.min(8, theme.radius)
-                color: hoverSort.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.09)
-                                         : (Style.panel)
+                Layout.preferredHeight: 32
+                Layout.preferredWidth: win.width < 1060 ? 32 : sortLabel.implicitWidth + 40
+                radius: Style.controlRadius
+                color: hoverSort.hovered ? Style.controlHover : Style.control
+                border.width: 1
+                border.color: Style.border
+                Behavior on color { ColorAnimation { duration: 100 } }
 
                 Row {
                     anchors.centerIn: parent
                     spacing: 6
                     Glyph {
                         name: "sort"
-                        size: 15
+                        size: 14
                         anchors.verticalCenter: parent.verticalCenter
                         color: win.muted
                     }
                     Text {
                         id: sortLabel
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: win.width >= 1100
+                        visible: win.width >= 1060
                         text: backend.sortLabel
                         font.pixelSize: 11
+                        font.weight: Font.Medium
                         color: theme.foreground
                     }
                 }
@@ -584,17 +653,22 @@ ApplicationWindow {
                 }
             }
 
+            // Inspector toggle button.
             Rectangle {
-                Layout.preferredHeight: 34
-                Layout.preferredWidth: 34
-                radius: Math.min(8, theme.radius)
-                color: backend.inspector ? theme.colors.selection : hoverInspector.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.09) : (Style.panel)
+                Layout.preferredHeight: 32
+                Layout.preferredWidth: 32
+                radius: Style.controlRadius
+                color: backend.inspector ? Style.selection
+                     : hoverInspector.hovered ? Style.controlHover : Style.control
+                border.width: 1
+                border.color: backend.inspector ? Style.accentHairline : Style.border
+                Behavior on color { ColorAnimation { duration: 100 } }
 
                 Glyph {
                     anchors.centerIn: parent
                     name: "info"
-                    size: 16
-                    color: backend.inspector ? theme.foreground : win.muted
+                    size: 15
+                    color: backend.inspector ? theme.accent : win.muted
                 }
                 HoverHandler { id: hoverInspector }
                 MouseArea {
@@ -605,12 +679,22 @@ ApplicationWindow {
             }
         }
 
+        Rectangle {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 1
+            color: Style.hairline
+        }
+        }
+
         // With the field empty, a few ways to ask for something: real
         // sentences this search understands, so nobody has to guess.
         Flow {
             Layout.fillWidth: true
             Layout.leftMargin: 24
             Layout.rightMargin: 24
+            Layout.topMargin: win.searchOpen && searchField.text === "" && backend.query === "" ? 10 : 0
             Layout.preferredHeight: win.searchOpen && searchField.text === "" && backend.query === "" ? 32 : 0
             spacing: 6
             visible: Layout.preferredHeight > 0
@@ -651,6 +735,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.leftMargin: 24
             Layout.rightMargin: 24
+            Layout.topMargin: backend.section === "folder" ? 8 : 0
             Layout.preferredHeight: backend.section === "folder" ? 28 : 0
             spacing: 6
             visible: backend.section === "folder"
@@ -694,6 +779,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.leftMargin: 24
             Layout.rightMargin: 24
+            Layout.topMargin: backend.chips.length > 0 ? 8 : 0
             Layout.preferredHeight: backend.chips.length > 0 ? 34 : 0
             spacing: 6
             visible: backend.chips.length > 0
@@ -856,19 +942,18 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
 
-                            // Columns, when that is the layout and a folder is
-                            // being looked at; the grid and the list otherwise.
+                            // Columns view works in both folders and shelves/search.
                             MillerView {
                                 objectName: "millerView"
                                 anchors.fill: parent
-                                visible: backend.layout === "columns" && backend.section === "folder"
+                                visible: backend.layout === "columns"
                             }
 
                             FilesView {
                                 id: filesView
                                 objectName: "filesView"
                                 anchors.fill: parent
-                                visible: !(backend.layout === "columns" && backend.section === "folder")
+                                visible: backend.layout !== "columns"
                                 picked: win.picked
                                 onActivate: row => backend.open(row)
                                 onPick: (row, modifiers) => win.pickRow(row, modifiers)
@@ -933,9 +1018,9 @@ ApplicationWindow {
 
             Inspector {
                 objectName: "inspector"
-                Layout.preferredWidth: 300
+                Layout.preferredWidth: 296
                 Layout.fillHeight: true
-                visible: backend.inspector && backend.view === "library" && backend.fileCount > 0
+                visible: backend.inspector && backend.view === "library" && backend.fileCount > 0 && win.width >= 820
             }
         }
 
@@ -1027,8 +1112,8 @@ ApplicationWindow {
         background: Rectangle {
             color: theme.background
             border.width: 1
-            border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
-            radius: theme.radius
+            border.color: Style.border
+            radius: Style.radius
         }
 
         QuickLook {
@@ -1072,8 +1157,8 @@ ApplicationWindow {
         background: Rectangle {
             color: theme.background
             border.width: 1
-            border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
-            radius: theme.radius
+            border.color: Style.border
+            radius: Style.radius
         }
 
         ColumnLayout {
@@ -1182,8 +1267,8 @@ ApplicationWindow {
         background: Rectangle {
             color: theme.background
             border.width: 1
-            border.color: Style.hairline
-            radius: theme.radius
+            border.color: Style.border
+            radius: Style.radius
         }
 
         onOpened: {
@@ -1277,8 +1362,8 @@ ApplicationWindow {
         background: Rectangle {
             color: theme.background
             border.width: 1
-            border.color: Style.hairline
-            radius: theme.radius
+            border.color: Style.border
+            radius: Style.radius
         }
         standardButtons: Dialog.Ok | Dialog.Cancel
         onOpened: {
@@ -1512,8 +1597,8 @@ ApplicationWindow {
         background: Rectangle {
             color: theme.background
             border.width: 1
-            border.color: Style.hairline
-            radius: theme.radius
+            border.color: Style.border
+            radius: Style.radius
         }
 
         property string provider: assistant.provider

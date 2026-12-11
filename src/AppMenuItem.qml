@@ -32,7 +32,7 @@ MenuItem {
         y: 1
         width: control.width - 8
         height: control.height - 2
-        radius: Math.min(7, theme.radius)
+        radius: Style.smallRadius
         color: control.enabled && (control.highlighted || pointer.hovered || control.down)
                ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.11)
                : "transparent"

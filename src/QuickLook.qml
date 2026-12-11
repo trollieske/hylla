@@ -93,13 +93,17 @@ Item {
             }
         }
 
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: Style.hairline
+        }
+
         // The file itself.
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.leftMargin: 16
-            Layout.rightMargin: 16
-            Layout.bottomMargin: 8
+            Layout.margins: 16
 
             Image {
                 id: big
@@ -167,6 +171,12 @@ Item {
                 color: quick.muted
                 opacity: 0.7
             }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: Style.hairline
         }
 
         // Open it, or show where it lives.

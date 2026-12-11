@@ -1,14 +1,15 @@
 #include "thumbnails.h"
 
 #include <QCache>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QPainter>
+#include <QPointer>
 #include <QTimer>
 #include <QDir>
 #include <QFileInfo>
 #include <QIcon>
 #include <QImage>
-#include <QImageReader>
 #include <QImageReader>
 #include <QMutex>
 #include <QMutexLocker>
@@ -142,15 +143,29 @@ namespace {
 
 class AppIconResponse : public QQuickImageResponse {
 public:
-    AppIconResponse(const QString &iconName, const QSize &size) {
-        m_image = AppIconProvider::makeIcon(iconName, size);
-        QTimer::singleShot(0, this, [this] { emit finished(); });
+    AppIconResponse(QString iconName, const QSize &size) {
+        // requestImageResponse() runs on Qt Quick's pixmap-reader thread, while
+        // QIcon::fromTheme() and QPixmap belong to the GUI thread. Hop to the
+        // main thread cleanly so Qt never creates platform objects off-thread.
+        QPointer<AppIconResponse> guard(this);
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [guard, iconName = std::move(iconName), size] {
+                if (!guard)
+                    return;
+                if (!guard->m_cancelled.load())
+                    guard->m_image = AppIconProvider::makeIcon(iconName, size);
+                emit guard->finished();
+            },
+            Qt::QueuedConnection);
     }
 
     QQuickTextureFactory *textureFactory() const override { return QQuickTextureFactory::textureFactoryForImage(m_image); }
+    void cancel() override { m_cancelled.store(true); }
 
 private:
     QImage m_image;
+    std::atomic_bool m_cancelled{false};
 };
 
 class ThumbnailResponse : public QQuickImageResponse, public QRunnable {

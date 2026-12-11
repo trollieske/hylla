@@ -5,9 +5,9 @@ import QtQuick.Layouts
 
 import "style"
 
-// The library at a glance: what kind of file, where it came from, and the two
-// places that get space back. A row is one section; the one you are in is
-// tinted with the theme's selection color and marked with the accent.
+// The library at a glance: Finder-inspired source list with Omarchy's live
+// theme colors. Favorites, Downloads and Trash all accept drops directly and
+// light up with a crisp accent ring whenever a drag passes over them.
 Rectangle {
     id: sidebar
 
@@ -15,9 +15,9 @@ Rectangle {
     signal chosen(string section)
 
     color: Style.sunken
-    implicitWidth: 240
+    implicitWidth: 236
 
-    readonly property int rowHeight: 31
+    readonly property int rowHeight: 28
 
     component NavRow: Item {
         id: row
@@ -26,35 +26,42 @@ Rectangle {
         required property string icon
         property string trailing: ""
         property bool shown: true
+        property color iconTint: "transparent"
+        property string dropPath: ""
+        property bool dangerDrop: false
 
         width: sidebar.width
         height: sidebar.rowHeight
         visible: shown
 
         readonly property bool active: sidebar.current === sectionKey
+        readonly property bool isDropTarget: row.dropPath !== "" && (win.dropTargetPath === row.dropPath || navDrop.containsDrag)
 
         Item {
             anchors.fill: parent
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
 
             Rectangle {
                 anchors.fill: parent
-                radius: Math.min(7, theme.radius)
-                color: row.active ? theme.colors.selection
+                radius: Style.controlRadius
+                color: row.isDropTarget ? (row.dangerDrop ? Style.dangerSoft : Style.dropFill)
+                     : row.active ? Style.selection
                      : hover.hovered ? Style.hover : "transparent"
+                border.width: row.isDropTarget ? 1.5 : 0
+                border.color: row.dangerDrop ? Style.danger : theme.accent
                 Behavior on color { ColorAnimation { duration: 110 } }
             }
 
             Rectangle {
-                width: 2.5
-                height: parent.height - 12
-                radius: 1.25
+                width: 3
+                height: parent.height - 14
+                radius: 1.5
                 anchors.left: parent.left
-                anchors.leftMargin: 2
+                anchors.leftMargin: 3
                 anchors.verticalCenter: parent.verticalCenter
                 color: theme.accent
-                opacity: row.active ? 1 : 0
+                opacity: row.active && !row.isDropTarget ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 130 } }
             }
 
@@ -65,8 +72,10 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left
                 anchors.leftMargin: 11
-                color: row.active ? theme.foreground : Style.secondary
-                opacity: row.active ? 1 : 0.85
+                color: row.isDropTarget ? (row.dangerDrop ? Style.danger : theme.accent)
+                     : row.active ? theme.accent
+                     : row.iconTint !== Qt.rgba(0, 0, 0, 0) ? row.iconTint : Style.secondary
+                opacity: row.active || row.isDropTarget ? 1 : 0.88
                 Behavior on opacity { NumberAnimation { duration: 110 } }
             }
 
@@ -79,9 +88,8 @@ Rectangle {
                 text: row.label
                 elide: Text.ElideRight
                 font.pixelSize: 12
-                font.weight: row.active ? Font.DemiBold : Font.Medium
-                font.letterSpacing: 0.1
-                color: row.active ? theme.foreground : Style.secondary
+                font.weight: row.active || row.isDropTarget ? Font.DemiBold : Font.Medium
+                color: row.active || row.isDropTarget ? theme.foreground : Style.secondary
                 Behavior on color { ColorAnimation { duration: 110 } }
             }
 
@@ -98,6 +106,27 @@ Rectangle {
             }
         }
 
+        DropArea {
+            id: navDrop
+            anchors.fill: parent
+            enabled: row.dropPath !== ""
+            onEntered: drag => {
+                drag.accept(Qt.MoveAction);
+                win.dropTargetPath = row.dropPath;
+            }
+            onExited: if (win.dropTargetPath === row.dropPath)
+                win.dropTargetPath = "";
+            onDropped: drop => {
+                const sources = backend.dropSources(drop.urls);
+                if (sources.length === 0)
+                    return;
+                if (row.dropPath === ":trash")
+                    backend.trashPaths(sources);
+                else if (row.dropPath.indexOf("/") === 0)
+                    backend.movePaths(sources, row.dropPath);
+            }
+        }
+
         HoverHandler { id: hover }
 
         MouseArea {
@@ -111,16 +140,16 @@ Rectangle {
         required property string label
         property bool shown: true
         width: sidebar.width
-        height: shown ? 30 : 0
+        height: shown ? 26 : 0
         visible: shown
 
         Text {
             x: 20
-            y: 12
+            y: 10
             text: label
             font.pixelSize: 10
             font.weight: Font.DemiBold
-            font.letterSpacing: 1.15
+            font.letterSpacing: 1.0
             color: Style.muted
         }
     }
@@ -129,7 +158,7 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        // The name, small enough to stay out of the way.
+        // Aligned 56px header matching the main toolbar for one clean horizon.
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 56
@@ -138,22 +167,22 @@ Rectangle {
                 anchors.left: parent.left
                 anchors.leftMargin: 18
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
+                spacing: 9
 
                 Image {
                     source: "qrc:/hylla.svg"
-                    sourceSize.width: 36
-                    sourceSize.height: 36
-                    Layout.preferredWidth: 17
-                    Layout.preferredHeight: 17
+                    sourceSize.width: 40
+                    sourceSize.height: 40
+                    Layout.preferredWidth: 19
+                    Layout.preferredHeight: 19
                     fillMode: Image.PreserveAspectFit
                     smooth: true
                 }
                 Text {
                     text: qsTr("Hylla")
-                    font.pixelSize: 13
+                    font.pixelSize: 14
                     font.weight: Font.DemiBold
-                    font.letterSpacing: 0.7
+                    font.letterSpacing: 0.3
                     color: theme.foreground
                 }
             }
@@ -170,7 +199,7 @@ Rectangle {
             Column {
                 id: column
                 width: sidebar.width
-                spacing: 1
+                spacing: 2
 
                 NavRow {
                     sectionKey: "home"
@@ -194,6 +223,7 @@ Rectangle {
                         sectionKey: modelData.key
                         label: modelData.label
                         icon: modelData.key
+                        iconTint: Style.categoryColor(modelData.key)
                         trailing: modelData.count > 0 ? String(modelData.count) : ""
                     }
                 }
@@ -209,6 +239,7 @@ Rectangle {
                     sectionKey: "downloads"
                     label: qsTr("Downloads")
                     icon: "download"
+                    dropPath: backend.downloadsPath
                 }
                 NavRow {
                     sectionKey: "screenshots"
@@ -230,6 +261,8 @@ Rectangle {
                     sectionKey: "trash"
                     label: qsTr("Trash")
                     icon: "trash"
+                    dropPath: ":trash"
+                    dangerDrop: true
                     trailing: backend.trashCount > 0 ? String(backend.trashCount) : ""
                 }
 
@@ -266,14 +299,15 @@ Rectangle {
 
                         Item {
                             anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
 
                             Rectangle {
                                 anchors.fill: parent
-                                radius: Math.min(7, theme.radius)
-                                color: searchRow.active ? theme.colors.selection
+                                radius: Style.controlRadius
+                                color: searchRow.active ? Style.selection
                                      : searchHover.hovered ? Style.hover : "transparent"
+                                Behavior on color { ColorAnimation { duration: 110 } }
                             }
 
                             Glyph {
@@ -282,21 +316,21 @@ Rectangle {
                                 size: 14
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.left: parent.left
-                                anchors.leftMargin: 20
-                                color: searchRow.active ? theme.foreground : Style.secondary
-                                opacity: searchRow.active ? 1 : 0.8
+                                anchors.leftMargin: 11
+                                color: searchRow.active ? theme.accent : Style.secondary
+                                opacity: searchRow.active ? 1 : 0.85
                             }
 
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.left: searchGlyph.right
-                                anchors.leftMargin: 9
+                                anchors.leftMargin: 10
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: 10
                                 text: modelData.name
                                 elide: Text.ElideMiddle
                                 font.pixelSize: 12
-                                font.weight: searchRow.active ? Font.DemiBold : Font.Normal
+                                font.weight: searchRow.active ? Font.DemiBold : Font.Medium
                                 color: searchRow.active ? theme.foreground : Style.secondary
                             }
                         }
@@ -329,29 +363,49 @@ Rectangle {
                     }
                 }
 
-                // Favorites are always on show, because a place you can drop
-                // things on has to be visible before you have any.
+                // Favorites heading: also accepts folder drops to pin.
                 Item {
+                    id: favoritesHeading
                     width: sidebar.width
-                    height: 30
+                    height: 26
+                    readonly property string dropPath: ":favorites"
+                    readonly property bool isDropTarget: win.dropTargetPath === ":favorites" || favoritesHeaderDrop.containsDrag
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        anchors.topMargin: 2
+                        anchors.bottomMargin: 2
+                        radius: Style.smallRadius
+                        color: favoritesHeading.isDropTarget ? Style.dropFill : "transparent"
+                        border.width: favoritesHeading.isDropTarget ? 1.5 : 0
+                        border.color: theme.accent
+                        Behavior on color { ColorAnimation { duration: 100 } }
+                    }
 
                     Text {
                         x: 20
-                        y: 12
+                        y: 9
                         text: qsTr("FAVORITES")
                         font.pixelSize: 10
                         font.weight: Font.DemiBold
-                        font.letterSpacing: 1.15
-                        color: Style.muted
+                        font.letterSpacing: 1.0
+                        color: favoritesHeading.isDropTarget ? theme.accent : Style.muted
                     }
 
-                    // The heading is a place to drop a folder as well.
                     DropArea {
+                        id: favoritesHeaderDrop
                         anchors.fill: parent
-                        onEntered: drag => drag.accept(Qt.MoveAction)
+                        onEntered: drag => {
+                            drag.accept(Qt.MoveAction);
+                            win.dropTargetPath = ":favorites";
+                        }
+                        onExited: if (win.dropTargetPath === ":favorites")
+                            win.dropTargetPath = "";
                         onDropped: drop => {
                             const sources = backend.dropSources(drop.urls);
-                            if (!sources.isEmpty())
+                            if (sources.length > 0)
                                 backend.pinDropped(sources);
                         }
                     }
@@ -361,8 +415,9 @@ Rectangle {
                         name: "add"
                         size: 13
                         anchors.right: parent.right
-                        anchors.rightMargin: 16
+                        anchors.rightMargin: 18
                         anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: 2
                         color: addFavoriteHover.containsMouse ? theme.foreground : Style.secondary
 
                         MouseArea {
@@ -376,34 +431,42 @@ Rectangle {
                     }
                 }
 
-                // Nothing pinned yet: a place to drop a folder, and the words
-                // that say so.
+                // Drop zone when no favorites exist yet (or while dragging so
+                // you can always pin another folder cleanly).
                 Rectangle {
                     id: favoritesHint
-                    visible: backend.pins.length === 0
-                    width: sidebar.width - 24
-                    x: 12
-                    height: 38
-                    radius: Math.min(7, theme.radius)
-                    color: favoritesDrop.containsDrag
-                           ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14) : "transparent"
-                    border.width: 1
-                    border.color: favoritesDrop.containsDrag ? theme.accent : Style.hairline
+                    visible: backend.pins.length === 0 || win.dragActive
+                    width: sidebar.width - 20
+                    x: 10
+                    height: 36
+                    radius: Style.controlRadius
+                    readonly property string dropPath: ":favorites"
+                    readonly property bool isDropTarget: win.dropTargetPath === ":favorites" || favoritesDrop.containsDrag
+                    color: isDropTarget ? Style.dropFill : "transparent"
+                    border.width: isDropTarget ? 1.5 : 1
+                    border.color: isDropTarget ? theme.accent : Style.hairline
+                    Behavior on color { ColorAnimation { duration: 100 } }
 
                     Text {
                         anchors.centerIn: parent
                         text: qsTr("Drop a folder here")
-                        font.pixelSize: 10
-                        color: Style.muted
+                        font.pixelSize: 11
+                        font.weight: favoritesHint.isDropTarget ? Font.DemiBold : Font.Normal
+                        color: favoritesHint.isDropTarget ? theme.accent : Style.muted
                     }
 
                     DropArea {
                         id: favoritesDrop
                         anchors.fill: parent
-                        onEntered: drag => drag.accept(Qt.MoveAction)
+                        onEntered: drag => {
+                            drag.accept(Qt.MoveAction);
+                            win.dropTargetPath = ":favorites";
+                        }
+                        onExited: if (win.dropTargetPath === ":favorites")
+                            win.dropTargetPath = "";
                         onDropped: drop => {
                             const sources = backend.dropSources(drop.urls);
-                            if (!sources.isEmpty())
+                            if (sources.length > 0)
                                 backend.pinDropped(sources);
                         }
                     }
@@ -420,44 +483,58 @@ Rectangle {
 
                         readonly property bool active: backend.section === "folder" && backend.folder === modelData.path
                         readonly property string dropPath: modelData.path
+                        readonly property bool isDropTarget: win.dropTargetPath === pinRow.dropPath || pinDrop.containsDrag
 
                         Item {
                             anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
 
                             Rectangle {
                                 anchors.fill: parent
-                                radius: Math.min(7, theme.radius)
-                                color: pinRow.active ? theme.colors.selection
-                                     : pinDrop.containsDrag ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.18)
+                                radius: Style.controlRadius
+                                color: pinRow.isDropTarget ? Style.dropFill
+                                     : pinRow.active ? Style.selection
                                      : pinHover.hovered ? Style.hover : "transparent"
-                                border.width: pinDrop.containsDrag ? 1 : 0
+                                border.width: pinRow.isDropTarget ? 1.5 : 0
                                 border.color: theme.accent
+                                Behavior on color { ColorAnimation { duration: 110 } }
+                            }
+
+                            Rectangle {
+                                width: 3
+                                height: parent.height - 14
+                                radius: 1.5
+                                anchors.left: parent.left
+                                anchors.leftMargin: 3
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: theme.accent
+                                opacity: pinRow.active && !pinRow.isDropTarget ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 130 } }
                             }
 
                             Glyph {
                                 id: pinGlyph
                                 name: "folder"
-                                size: 14
+                                size: 15
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.left: parent.left
-                                anchors.leftMargin: 20
-                                color: pinRow.active ? theme.foreground : Style.secondary
-                                opacity: pinRow.active ? 1 : 0.8
+                                anchors.leftMargin: 11
+                                color: pinRow.isDropTarget || pinRow.active ? theme.accent : Style.secondary
+                                opacity: pinRow.active || pinRow.isDropTarget ? 1 : 0.85
                             }
 
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.left: pinGlyph.right
-                                anchors.leftMargin: 9
+                                anchors.leftMargin: 10
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: 10
                                 text: modelData.name
                                 elide: Text.ElideMiddle
                                 font.pixelSize: 12
-                                font.weight: pinRow.active ? Font.DemiBold : Font.Normal
-                                color: pinRow.active ? theme.foreground : Style.secondary
+                                font.weight: pinRow.active || pinRow.isDropTarget ? Font.DemiBold : Font.Medium
+                                color: pinRow.active || pinRow.isDropTarget ? theme.foreground : Style.secondary
                             }
                         }
 
@@ -472,8 +549,9 @@ Rectangle {
                             onExited: if (win.dropTargetPath === pinRow.modelData.path)
                                 win.dropTargetPath = "";
                             onDropped: drop => {
-                                if (drop.hasUrls)
-                                    backend.movePaths(backend.localPaths(drop.urls), pinRow.modelData.path);
+                                const sources = backend.dropSources(drop.urls);
+                                if (sources.length > 0)
+                                    backend.movePaths(sources, pinRow.modelData.path);
                             }
                         }
 
@@ -517,10 +595,10 @@ Rectangle {
             }
         }
 
-        // What the whole library comes to, always in sight.
+        // Compact status bar anchored cleanly at the bottom of the sidebar.
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: 38
+            Layout.preferredHeight: 36
 
             Rectangle {
                 anchors.top: parent.top
@@ -532,14 +610,15 @@ Rectangle {
 
             Text {
                 anchors.left: parent.left
-                anchors.leftMargin: 20
+                anchors.leftMargin: 18
+                anchors.right: parent.right
+                anchors.rightMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("%n files", "", backend.totalFiles - backend.appCount) + " · "
                       + backend.sizeText(backend.libraryBytes) + " · " + backend.sizeText(backend.diskFree) + " " + qsTr("free")
                 font.pixelSize: 10
                 color: Style.muted
                 elide: Text.ElideRight
-                width: parent.width - 40
             }
         }
     }

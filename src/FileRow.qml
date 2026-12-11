@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "style"
 
-// One file as a line: a small picture, the name, where it is, what kind it is,
-// how big it is and when it changed. The columns line up down the whole list.
+// One file as a crisp Finder-style row: rounded thumbnail tile, filename,
+// location, kind, size and date, aligned with the column headers above.
 Item {
     id: row
 
@@ -24,7 +24,7 @@ Item {
 
     property var dragUrls: [path]
     readonly property var dragFileUrls: dragUrls.map(function (one) { return backend.urlFor(one); })
-    property real edge: 36
+    property real edge: 34
     property bool current: false
     property bool picked: false
 
@@ -32,20 +32,18 @@ Item {
     signal clicked(int modifiers)
     signal contextAsked()
 
-    height: 50
+    height: 46
 
     readonly property color panel: Style.panel
     readonly property bool hasThumb: thumb !== ""
+    readonly property bool isDropTarget: row.isDir && (win.dropTargetPath === row.path || rowDrop.containsDrag)
 
     Drag.active: pointer.drag.active
-    // Internal, so the gesture stays ours: the card under the pointer keeps
-    // following it, and the folders in this window are the ones that take it.
     Drag.dragType: Drag.Internal
     Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
     Drag.mimeData: ({ "text/uri-list": row.dragFileUrls })
     Drag.hotSpot.x: 60
     Drag.hotSpot.y: height / 2
-
 
     Item {
         id: dragProxy
@@ -56,17 +54,23 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        anchors.leftMargin: 8
-        anchors.rightMargin: 8
-        radius: Math.min(6, theme.radius)
-        color: row.current || row.picked ? theme.colors.selection
-             : hover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05) : "transparent"
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        anchors.topMargin: 1
+        anchors.bottomMargin: 1
+        radius: Style.controlRadius
+        color: row.isDropTarget ? Style.dropFill
+             : row.current || row.picked ? Style.selection
+             : hover.hovered ? Style.hover : "transparent"
+        border.width: row.isDropTarget ? 1.5 : 0
+        border.color: theme.accent
+        Behavior on color { ColorAnimation { duration: 100 } }
     }
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 16
-        anchors.rightMargin: 20
+        anchors.leftMargin: 22
+        anchors.rightMargin: 24
         spacing: 12
 
         Item {
@@ -75,27 +79,32 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                radius: Math.min(4, theme.radius)
+                radius: Style.smallRadius
                 color: row.panel
-            }
+                border.width: 1
+                border.color: Style.border
+                clip: true
 
-            Image {
-                id: picture
-                anchors.fill: parent
-                source: row.hasThumb ? row.thumb : ""
-                sourceSize.width: 96
-                sourceSize.height: 96
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                visible: status === Image.Ready
-            }
+                Image {
+                    id: picture
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    source: row.hasThumb ? row.thumb : ""
+                    sourceSize.width: 96
+                    sourceSize.height: 96
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    smooth: true
+                    visible: status === Image.Ready
+                }
 
-            Glyph {
-                anchors.centerIn: parent
-                visible: !picture.visible
-                name: row.isDir ? "folder" : row.preview === "audio" ? "music" : row.preview === "video" ? "videos" : row.preview === "image" ? "images" : "documents"
-                size: 18
-                color: Style.secondary
+                Glyph {
+                    anchors.centerIn: parent
+                    visible: !picture.visible
+                    name: row.isDir ? "folder" : row.isApp ? "apps" : row.preview === "audio" ? "music" : row.preview === "video" ? "videos" : row.preview === "image" ? "images" : "documents"
+                    size: 17
+                    color: row.isDir ? theme.accent : Style.secondary
+                }
             }
         }
 
@@ -106,8 +115,8 @@ Item {
             text: row.name
             elide: Text.ElideMiddle
             font.pixelSize: 13
-            font.weight: row.current ? Font.DemiBold : Font.Normal
-            color: row.current ? theme.foreground : theme.foreground
+            font.weight: row.current || row.picked ? Font.DemiBold : Font.Normal
+            color: theme.foreground
         }
 
         TextField {
@@ -118,13 +127,13 @@ Item {
             text: row.name
             font.pixelSize: 12
             color: theme.foreground
-            padding: 2
+            padding: 3
             selectByMouse: true
             background: Rectangle {
-                color: theme.colors.selection
-                border.width: 1
+                color: Style.selection
+                border.width: 1.5
                 border.color: theme.accent
-                radius: Math.min(4, theme.radius)
+                radius: Style.smallRadius
             }
             onVisibleChanged: if (visible) {
                 forceActiveFocus();
@@ -188,20 +197,9 @@ Item {
             win.dropTargetPath = "";
         onDropped: drop => {
             const sources = backend.dropSources(drop.urls);
-            if (!sources.isEmpty())
+            if (sources.length > 0)
                 backend.movePaths(sources, row.path);
         }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: 2
-        radius: Math.min(6, theme.radius)
-        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.20)
-        border.width: 2
-        border.color: theme.accent
-        visible: row.isDir && win.dropTargetPath === row.path
-        z: 5
     }
 
     HoverHandler { id: hover }
@@ -209,16 +207,15 @@ Item {
     MouseArea {
         id: pointer
         anchors.fill: parent
-        // A tiny proxy is the drag's target — it only makes drag.active true.
-        // The ghost itself is placed by hand, so it follows the pointer no
-        // matter what the platform does with the gesture.
         drag.target: dragProxy
         drag.threshold: 8
         preventStealing: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
-        onPressed: win.beginDrag(row.picked ? qsTr("%n files", "", Object.keys(win.picked).length) : row.name,
-                                 row.isDir ? qsTr("Folder") : row.kind + " · " + row.sizeText,
+        onPressed: win.beginDrag(row.picked && Object.keys(win.picked).length > 1
+                                     ? qsTr("%n files", "", Object.keys(win.picked).length)
+                                     : row.name,
+                                 row.isDir ? qsTr("Folder") : row.kind + (row.sizeText ? " · " + row.sizeText : ""),
                                  row.isDir ? "folder"
                                      : row.preview === "image" ? "images"
                                      : row.preview === "video" ? "videos"
@@ -228,25 +225,22 @@ Item {
             if (!pointer.drag.active)
                 return;
             win.dragActive = true;
-            // Beside the pointer, never under it: a card under the pointer is
-            // what stopped the folder it was over from lighting up.
             const at = mapToItem(null, mouse.x, mouse.y);
             win.dragGhostItem.x = at.x + 16;
             win.dragGhostItem.y = at.y + 14;
             win.dropTargetPath = backend.dropTargetAt(win, at.x, at.y);
         }
-        onReleased: {
-            win.endDrag();
-            backend.setDragPaths([]);
+        onReleased: mouse => {
+            win.finishDrag(mouse.modifiers);
         }
         onCanceled: {
             win.endDrag();
             backend.setDragPaths([]);
         }
         onClicked: mouse => {
-            row.clicked(mouse.modifiers)
+            row.clicked(mouse.modifiers);
             if (mouse.button === Qt.RightButton)
-                row.contextAsked()
+                row.contextAsked();
         }
         onDoubleClicked: row.activated()
     }

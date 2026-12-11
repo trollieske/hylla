@@ -23,7 +23,7 @@ Flickable {
     Column {
         id: column
         x: 24
-        y: 4
+        y: 16
         width: view.width - 48
         spacing: 16
 
@@ -34,8 +34,9 @@ Flickable {
             height: 44
             radius: Style.radius
             color: Style.panel
-            border.width: pathField.activeFocus ? 1 : 0
-            border.color: theme.accent
+            border.width: 1
+            border.color: pathField.activeFocus ? theme.accent : Style.border
+            Behavior on border.color { ColorAnimation { duration: 120 } }
 
             Glyph {
                 id: pathGlyph
@@ -66,18 +67,35 @@ Flickable {
                 }
             }
 
-            Button {
+            Rectangle {
                 id: goButton
                 anchors.right: parent.right
-                anchors.rightMargin: 6
+                anchors.rightMargin: 7
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Go")
-                font.pixelSize: 11
-                Material.roundedScale: theme.radius
-                focusPolicy: Qt.NoFocus
-                onClicked: {
-                    backend.goToPath(pathField.text);
-                    pathField.text = "";
+                width: goLabel.implicitWidth + 24
+                height: 30
+                radius: Style.controlRadius
+                color: goHover.containsMouse ? Style.controlHover : Style.control
+                border.width: 1
+                border.color: Style.border
+
+                Text {
+                    id: goLabel
+                    anchors.centerIn: parent
+                    text: qsTr("Go")
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                    color: theme.foreground
+                }
+                MouseArea {
+                    id: goHover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        backend.goToPath(pathField.text);
+                        pathField.text = "";
+                    }
                 }
             }
         }
@@ -109,7 +127,8 @@ Flickable {
                     radius: Style.radius
                     color: Style.panel
                     border.width: 1
-                    border.color: placePointer.containsMouse ? Style.hairline : "transparent"
+                    border.color: placePointer.containsMouse ? Style.accentHairline : Style.border
+                    Behavior on border.color { ColorAnimation { duration: 140 } }
 
                     Rectangle {
                         anchors.fill: parent
@@ -215,19 +234,19 @@ Flickable {
                             win.dropTargetPath = "";
                         onDropped: drop => {
                             const sources = backend.dropSources(drop.urls);
-                        if (!sources.isEmpty())
-                            backend.movePaths(sources, place.modelData.path);
+                            if (sources.length > 0)
+                                backend.movePaths(sources, place.modelData.path);
                         }
                     }
 
                     Rectangle {
                         anchors.fill: parent
-                        anchors.margins: 2
+                        anchors.margins: 1
                         radius: place.radius
-                        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14)
+                        color: Style.dropFill
                         border.width: 2
                         border.color: theme.accent
-                        visible: win.dropTargetPath === place.modelData.path
+                        visible: win.dropTargetPath === place.modelData.path || placeDrop.containsDrag
                         z: 5
                     }
 

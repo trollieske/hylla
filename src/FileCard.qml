@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import "style"
 
-// One file on a shelf: a picture when there is one, and the kind of file on a
-// colored card when there isn't. The name goes over two lines, the way a real
-// file name needs it, and the second line says what it is and how big.
+// One file on a shelf: a rounded framed preview tile when there is a picture,
+// and a color-coded kind card when there isn't. Dragging follows the pointer
+// with a floating ghost and lights up every valid drop target in the window.
 Item {
     id: card
 
@@ -23,8 +23,6 @@ Item {
     // What a drag from this card carries: the whole pick when it is part of
     // one, and the card itself when it isn't.
     property var dragUrls: [path]
-    // A drag carries file URLs, which is what every other program expects to
-    // receive and what this app reads back out of a drop.
     readonly property var dragFileUrls: dragUrls.map(function (one) { return backend.urlFor(one); })
     property real edge: 200
     property bool current: false
@@ -36,41 +34,34 @@ Item {
     signal contextAsked()
 
     width: edge
-    height: edge + 52
+    height: edge + 54
 
     readonly property bool hasThumb: thumb !== ""
-    // A card without a picture says what kind of file it is in that kind's own
-    // color, so a shelf of spreadsheets and a shelf of PDFs don't look alike.
+    readonly property bool isDropTarget: card.isDir && (win.dropTargetPath === card.path || folderDrop.containsDrag)
+
     readonly property color kindColor: {
-        const name = kind.toLowerCase();
-        if (name === "pdf")
+        const lower = kind.toLowerCase();
+        if (lower === "pdf")
             return theme.colors.red || Style.secondary;
-        if (["xls", "xlsx", "csv", "tsv", "ods"].indexOf(name) >= 0)
+        if (["xls", "xlsx", "csv", "tsv", "ods"].indexOf(lower) >= 0)
             return theme.colors.green || Style.secondary;
-        if (["ppt", "pptx", "odp"].indexOf(name) >= 0)
+        if (["ppt", "pptx", "odp"].indexOf(lower) >= 0)
             return theme.colors.orange || Style.secondary;
-        if (["zip", "tar", "gz", "zst", "7z", "rar", "xz", "bz2", "iso"].indexOf(name) >= 0)
+        if (["zip", "tar", "gz", "zst", "7z", "rar", "xz", "bz2", "iso"].indexOf(lower) >= 0)
             return theme.colors.magenta || Style.secondary;
-        if (["doc", "docx", "odt", "rtf", "txt", "md", "org", "tex", "json", "yaml", "yml", "toml"].indexOf(name) >= 0)
+        if (["doc", "docx", "odt", "rtf", "txt", "md", "org", "tex", "json", "yaml", "yml", "toml"].indexOf(lower) >= 0)
             return theme.colors.blue || Style.secondary;
         if (isDir)
             return theme.accent;
         return Style.secondary;
     }
 
-    // Dragging a card takes the file with it, into a mail, a chat, another
-    // file manager or a folder in this window — and the picture under the
-    // pointer is the card itself, the way a file manager shows it. The card
-    // stays where it is: the drag rides on a tiny invisible proxy.
     Drag.active: pointer.drag.active
-    // Internal, so the gesture stays ours: the card under the pointer keeps
-    // following it, and the folders in this window are the ones that take it.
     Drag.dragType: Drag.Internal
     Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
     Drag.mimeData: ({ "text/uri-list": dragFileUrls })
     Drag.hotSpot.x: width / 2
     Drag.hotSpot.y: height / 2
-
 
     Item {
         id: dragProxy
@@ -83,25 +74,27 @@ Item {
         id: tile
         width: card.edge
         height: card.edge
-        radius: theme.radius
-        color: Style.panel
-        border.width: card.current || card.picked ? 2 : 0
-        border.color: theme.accent
+        radius: Style.radius
+        color: card.current || card.picked ? Style.selection : Style.panel
+        border.width: card.current || card.picked ? 2 : 1
+        border.color: card.current || card.picked ? theme.accent : Style.border
+        clip: true
         scale: hover.hovered && !card.current && !card.picked ? 1.015 : 1
         Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+        Behavior on border.color { ColorAnimation { duration: 110 } }
 
+        // Inset preview image so rounded tile corners always stay clean.
         Image {
             id: picture
             anchors.fill: parent
-            anchors.margins: tile.border.width
+            anchors.margins: 5
             source: card.hasThumb ? card.thumb : ""
             sourceSize.width: Math.min(640, Math.round(card.edge * 1.6))
             sourceSize.height: Math.min(640, Math.round(card.edge * 1.6))
-            fillMode: Image.PreserveAspectCrop
+            fillMode: Image.PreserveAspectFit
             asynchronous: true
             cache: true
-            // A picture that fails to load leaves the file's kind on the card,
-            // never an empty square.
+            smooth: true
             visible: status === Image.Ready
         }
 
@@ -109,70 +102,89 @@ Item {
             anchors.centerIn: parent
             spacing: 10
             visible: !picture.visible
-            opacity: 0.9
+            opacity: 0.92
 
-            Glyph {
+            Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
-                name: card.isDir ? "folder" : card.preview === "audio" ? "music" : card.preview === "video" ? "videos" : card.preview === "image" ? "images" : card.kind === "PDF" ? "documents" : "documents"
-                size: Math.min(44, Math.round(card.edge / 4))
-                color: card.kindColor
+                width: Math.min(68, Math.round(card.edge * 0.34))
+                height: width
+                radius: Math.round(width * 0.28)
+                color: Qt.rgba(card.kindColor.r, card.kindColor.g, card.kindColor.b, 0.14)
+
+                Glyph {
+                    anchors.centerIn: parent
+                    name: card.isDir ? "folder" : card.preview === "audio" ? "music" : card.preview === "video" ? "videos" : card.preview === "image" ? "images" : "documents"
+                    size: Math.min(36, Math.round(card.edge / 4.8))
+                    color: card.kindColor
+                }
             }
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: card.kind
-                font.pixelSize: Math.max(9, Math.round(card.edge / 18))
-                font.letterSpacing: 1
+                font.pixelSize: Math.max(10, Math.round(card.edge / 18))
+                font.letterSpacing: 0.8
                 font.weight: Font.DemiBold
                 color: card.kindColor
             }
         }
 
-        // Hovering lifts the card a little, the way a shelf's things stand out
-        // when you reach for one.
+        // Subtle hover sheen.
         Rectangle {
             anchors.fill: parent
             radius: tile.radius
-            color: "transparent"
-            border.width: 1
-            border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.22)
+            color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.04)
             opacity: hover.hovered && !card.current && !card.picked ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 90 } }
+            Behavior on opacity { NumberAnimation { duration: 110 } }
         }
     }
 
-    Text {
+    // macOS Finder-style label pill when selected.
+    Rectangle {
+        id: namePill
         anchors.top: tile.bottom
-        anchors.topMargin: 8
-        width: card.edge
+        anchors.topMargin: 7
+        anchors.horizontalCenter: tile.horizontalCenter
+        width: Math.min(card.edge, nameText.implicitWidth + (card.current || card.picked ? 14 : 4))
+        height: 20
+        radius: Style.smallRadius
         visible: win.renameRow !== card.entryRow
-        text: card.name
-        font.pixelSize: 13
-        font.weight: card.current ? Font.DemiBold : Font.Medium
-        color: card.current || card.picked ? theme.accent : theme.foreground
-        elide: Text.ElideMiddle
-        maximumLineCount: 1
-        wrapMode: Text.NoWrap
+        color: card.current || card.picked ? theme.accent : "transparent"
+        Behavior on color { ColorAnimation { duration: 110 } }
+
+        Text {
+            id: nameText
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, card.edge - (card.current || card.picked ? 14 : 4))
+            horizontalAlignment: Text.AlignHCenter
+            text: card.name
+            font.pixelSize: 12
+            font.weight: card.current || card.picked ? Font.DemiBold : Font.Medium
+            color: card.current || card.picked ? theme.accentForeground : theme.foreground
+            elide: Text.ElideMiddle
+            maximumLineCount: 1
+            wrapMode: Text.NoWrap
+        }
     }
 
-    // Renaming happens where the name is, the way a file manager does it.
+    // Inline rename right under the thumbnail.
     TextField {
         id: renameField
         anchors.top: tile.bottom
-        anchors.topMargin: 4
+        anchors.topMargin: 5
         width: card.edge
-        height: 22
+        height: 24
         visible: win.renameRow === card.entryRow
         text: card.name
         font.pixelSize: 12
         color: theme.foreground
-        padding: 2
+        padding: 3
         selectByMouse: true
         background: Rectangle {
-            color: theme.colors.selection
-            border.width: 1
+            color: Style.selection
+            border.width: 1.5
             border.color: theme.accent
-            radius: Math.min(4, theme.radius)
+            radius: Style.smallRadius
         }
         onVisibleChanged: if (visible) {
             forceActiveFocus();
@@ -188,16 +200,16 @@ Item {
 
     Text {
         anchors.top: tile.bottom
-        anchors.topMargin: 25
+        anchors.topMargin: 29
         width: card.edge
+        horizontalAlignment: Text.AlignHCenter
         text: card.sizeText === "" ? card.kind : card.kind + " · " + card.sizeText
-        font.pixelSize: 11
-        color: Style.secondary
+        font.pixelSize: 10
+        color: Style.muted
         elide: Text.ElideRight
     }
 
-    // A folder is somewhere to drop things, and says so while something is
-    // over it.
+    // External drops onto a folder card.
     DropArea {
         id: folderDrop
         anchors.fill: parent
@@ -211,21 +223,20 @@ Item {
             win.dropTargetPath = "";
         onDropped: drop => {
             const sources = backend.dropSources(drop.urls);
-            if (!sources.isEmpty())
+            if (sources.length > 0)
                 backend.movePaths(sources, card.path);
         }
     }
 
-    // The folder you are over: a ring around the picture, drawn outside the
-    // selection border so it reads even when the folder is already picked.
+    // Crisp drop ring drawn around the tile whenever a drag hovers over this folder.
     Rectangle {
         anchors.fill: tile
-        anchors.margins: -4
-        radius: theme.radius + 4
-        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.26)
-        border.width: 3
+        anchors.margins: -3
+        radius: Style.radius + 3
+        color: Style.dropFill
+        border.width: 2.5
         border.color: theme.accent
-        visible: card.isDir && win.dropTargetPath === card.path
+        visible: card.isDropTarget
         z: 6
     }
 
@@ -234,18 +245,15 @@ Item {
     MouseArea {
         id: pointer
         anchors.fill: parent
-        // A tiny proxy is the drag's target — it only makes drag.active true.
-        // The ghost itself is placed by hand, so it follows the pointer no
-        // matter what the platform does with the gesture.
         drag.target: dragProxy
         drag.threshold: 8
-        // Without this the grid takes the gesture back after a few pixels and
-        // the drag never gets going.
         preventStealing: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
-        onPressed: win.beginDrag(card.picked ? qsTr("%n files", "", Object.keys(win.picked).length) : card.name,
-                                 card.isDir ? qsTr("Folder") : card.kind + " · " + card.sizeText,
+        onPressed: win.beginDrag(card.picked && Object.keys(win.picked).length > 1
+                                     ? qsTr("%n files", "", Object.keys(win.picked).length)
+                                     : card.name,
+                                 card.isDir ? qsTr("Folder") : card.kind + (card.sizeText ? " · " + card.sizeText : ""),
                                  card.isDir ? "folder"
                                      : card.preview === "image" ? "images"
                                      : card.preview === "video" ? "videos"
@@ -255,25 +263,22 @@ Item {
             if (!pointer.drag.active)
                 return;
             win.dragActive = true;
-            // Beside the pointer, never under it: a card under the pointer is
-            // what stopped the folder it was over from lighting up.
             const at = mapToItem(null, mouse.x, mouse.y);
             win.dragGhostItem.x = at.x + 16;
             win.dragGhostItem.y = at.y + 14;
             win.dropTargetPath = backend.dropTargetAt(win, at.x, at.y);
         }
-        onReleased: {
-            win.endDrag();
-            backend.setDragPaths([]);
+        onReleased: mouse => {
+            win.finishDrag(mouse.modifiers);
         }
         onCanceled: {
             win.endDrag();
             backend.setDragPaths([]);
         }
         onClicked: mouse => {
-            card.clicked(mouse.modifiers)
+            card.clicked(mouse.modifiers);
             if (mouse.button === Qt.RightButton)
-                card.contextAsked()
+                card.contextAsked();
         }
         onDoubleClicked: card.activated()
     }

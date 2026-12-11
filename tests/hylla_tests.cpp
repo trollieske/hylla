@@ -1407,6 +1407,48 @@ private slots:
         QVERIFY2(rows >= backend.fileCount(), qPrintable(QString("rows %1").arg(rows)));
         backend.setLayout("grid");
 
+        // Columns in shelf mode: switching to columns on a shelf (Documents,
+        // Images, Recents, etc.) shows folder groups and all matching files,
+        // never a blank screen.
+        backend.setSection("documents");
+        QTRY_VERIFY(backend.fileCount() > 0);
+        backend.setLayout("columns");
+        QTRY_VERIFY(miller->isVisible());
+        QTRY_VERIFY(!miller->property("groups").toList().isEmpty());
+        QTRY_COMPARE(miller->property("shelfEntries").toList().size(), backend.fileCount());
+        backend.setLayout("grid");
+
+        // Drop targets: pinning a folder puts it in the sidebar, dropTargetAt
+        // finds it under its coordinates even with dragGhost on top, and skips
+        // it when the dragged path is that folder itself.
+        QVERIFY(QDir(dir.path()).mkpath("pinned-target"));
+        const QString pinnedTarget = dir.path() + "/pinned-target";
+        backend.pinPath(pinnedTarget);
+        QTRY_VERIFY(!backend.pins().isEmpty());
+        QQuickItem *pinItem = nullptr;
+        std::function<void(QQuickItem *)> findPin = [&](QQuickItem *parent) {
+            if (!parent || pinItem)
+                return;
+            if (parent->property("dropPath").toString() == pinnedTarget) {
+                pinItem = parent;
+                return;
+            }
+            for (QQuickItem *child : parent->childItems())
+                findPin(child);
+        };
+        QTRY_VERIFY(([&] {
+            pinItem = nullptr;
+            findPin(window->contentItem());
+            return pinItem != nullptr;
+        }()));
+        const QPointF pinCenter = pinItem->mapToScene(QPointF(pinItem->width() / 2.0, pinItem->height() / 2.0));
+        backend.setDragPaths({dir.path() + "/report.pdf"});
+        QCOMPARE(backend.dropTargetAt(window, pinCenter.x(), pinCenter.y()), pinnedTarget);
+        // Dragging the folder itself must never highlight itself as a drop target.
+        backend.setDragPaths({pinnedTarget});
+        QVERIFY(backend.dropTargetAt(window, pinCenter.x(), pinCenter.y()) != pinnedTarget);
+        backend.setDragPaths({});
+
         // A menu opens with only the rows that apply in it: an item that is
         // hidden must take no room, or the menu shows a hole.
         backend.setSection("images");

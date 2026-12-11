@@ -2,38 +2,41 @@ pragma Singleton
 
 import QtQuick
 
-// The few colors the app derives from the theme rather than takes from it:
-// text that is quieter than the foreground but still readable on a light
-// theme as well as a dark one, because it fades toward the background instead
-// of being a fixed gray.
+// Derived palette and geometry for Hylla: every surface, border and tint comes
+// from Omarchy's active theme so switching between dark and light themes works
+// live while keeping a calm, tactile macOS-inspired hierarchy.
 QtObject {
-    // Secondary text: a size, a date, a folder name.
-    readonly property color secondary: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.66)
-    // Hints, captions and the smaller of two details.
-    readonly property color muted: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.48)
-    // A filled surface: a shelf card, the sidebar, the search field. A theme
-    // that names no such color gets a surface lifted a little off the
-    // background, rather than the background itself, which would make the
-    // card invisible.
-    readonly property color panel: theme.colors.lighter_background || Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.07)
-    readonly property color sunken: theme.colors.dark_background || Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.035)
-    // One pixel of separation that is visible on either kind of theme.
-    readonly property color hairline: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.09)
-    // What a row or a card under the pointer becomes.
-    readonly property color hover: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.07)
-    // The accent, at the strength a badge or a hero card wants.
-    readonly property color accentSoft: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.16)
-    readonly property color accentHairline: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.38)
-    // The desktop's own rounding, but never less than a soft corner: the app
-    // reads as a set of cards rather than a spreadsheet, and a theme that
-    // rounds more rounds more.
+    // Text hierarchy: secondary for sizes/dates/paths, muted for captions.
+    readonly property color secondary: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.68 : 0.66)
+    readonly property color muted: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.50 : 0.48)
+
+    // Layered surfaces: sidebar, cards, toolbar controls and hover fills.
+    readonly property color panel: theme.colors.lighter_background || Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.045 : 0.065)
+    readonly property color sunken: theme.colors.dark_background || Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.032 : 0.035)
+    readonly property color control: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.055 : 0.07)
+    readonly property color controlHover: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.095 : 0.115)
+    readonly property color hover: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.055 : 0.065)
+    readonly property color selection: theme.colors.selection || Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.16 : 0.22)
+
+    // Crisp 1px hairlines and card borders that hold up on both light and dark.
+    readonly property color hairline: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.10 : 0.085)
+    readonly property color border: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.11 : 0.10)
+
+    // Accent tints for focus rings, badges and drop targets.
+    readonly property color accentSoft: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.14 : 0.18)
+    readonly property color accentHairline: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.42)
+    readonly property color dropFill: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.16 : 0.22)
+    readonly property color danger: theme.colors.red || theme.accent
+    readonly property color dangerSoft: Qt.rgba(danger.r, danger.g, danger.b, theme.light ? 0.13 : 0.18)
+
+    // Consistent corner scale: soft even when Hyprland's rounding is 0, and
+    // scales smoothly when a theme rounds windows further.
     readonly property int radius: Math.max(12, theme.radius)
-    readonly property int smallRadius: Math.max(8, theme.radius)
+    readonly property int controlRadius: Math.max(8, Math.min(12, theme.radius || 8))
+    readonly property int smallRadius: Math.max(6, Math.min(10, theme.radius || 6))
     readonly property int chipRadius: 999
 
-    // The color a kind of file wears, on a shelf card, in the storage mosaic
-    // and in the legend: the theme's own colors, so it follows a theme switch
-    // like everything else.
+    // Category accent colors pulled straight from the active Omarchy theme.
     function categoryColor(key) {
         if (key === "images")
             return theme.colors.blue || theme.accent;
@@ -52,8 +55,7 @@ QtObject {
         return theme.colors.brown || theme.accent;
     }
 
-    // Text that sits on one of those colors, dark on a light one and light on
-    // a dark one, so a tile label is readable whatever the theme does.
+    // Readable text color over any category swatch.
     function onColor(color) {
         return (0.299 * color.r + 0.587 * color.g + 0.114 * color.b) > 0.55 ? "#12121a" : "#f4f2ef";
     }

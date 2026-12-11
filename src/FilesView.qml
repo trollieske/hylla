@@ -31,7 +31,7 @@ Item {
         onEntered: drag => drag.accept(Qt.MoveAction)
         onDropped: drop => {
             const sources = backend.dropSources(drop.urls);
-            if (!sources.isEmpty())
+            if (sources.length > 0)
                 backend.movePaths(sources, backend.folder);
         }
 
@@ -65,7 +65,7 @@ Item {
         cellHeight: backend.cardSize + 60
         leftMargin: 24
         rightMargin: 24
-        topMargin: 4
+        topMargin: 12
         bottomMargin: 24
         model: backend.files
         boundsBehavior: Flickable.StopAtBounds
@@ -191,11 +191,11 @@ Item {
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 24
-            anchors.rightMargin: 20
+            anchors.leftMargin: 22
+            anchors.rightMargin: 24
             spacing: 12
 
-            Item { Layout.preferredWidth: 36 }
+            Item { Layout.preferredWidth: 34 }
 
             Repeater {
                 model: [
@@ -262,6 +262,14 @@ Item {
                     }
                 }
             }
+        }
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 1
+            color: Style.hairline
         }
 
         MouseArea {

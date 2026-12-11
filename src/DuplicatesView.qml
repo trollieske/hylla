@@ -70,8 +70,10 @@ Item {
 
             width: groups.width - 48
             height: groupColumn.implicitHeight + 32
-            radius: theme.radius
+            radius: Style.radius
             color: Style.panel
+            border.width: 1
+            border.color: Style.border
 
             ColumnLayout {
                 id: groupColumn
@@ -136,10 +138,11 @@ Item {
                             Rectangle {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 118
-                                radius: theme.radius
+                                radius: Style.controlRadius
                                 color: theme.background
-                                border.width: copy.modelData.keep ? 2 : 0
-                                border.color: theme.accent
+                                border.width: copy.modelData.keep ? 2 : 1
+                                border.color: copy.modelData.keep ? theme.accent : Style.border
+                                clip: true
 
                                 Image {
                                     anchors.fill: parent

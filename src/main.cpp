@@ -113,18 +113,8 @@ int main(int argc, char *argv[]) {
     if (engine.rootObjects().isEmpty())
         return 1;
 
-    // A window that opened should take the keyboard. Asking once, on the next
-    // turn of the event loop, gives the compositor the activation it needs
-    // instead of leaving the keys in whatever was in front before.
     if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
         window->installEventFilter(new PinchWatcher(&backend));
-        // Offscreen there is nothing to activate, and its plugin says so.
-        if (QGuiApplication::platformName() != QLatin1String("offscreen")) {
-            QTimer::singleShot(0, window, [window] {
-                window->raise();
-                window->requestActivate();
-            });
-        }
     }
 
     // `hylla ~/Downloads` opens that folder, the way a file manager called

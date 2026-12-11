@@ -78,9 +78,10 @@ QVariantMap fileMap(const Entry &entry, bool keep = false) {
         {QStringLiteral("path"), entry.path},
         {QStringLiteral("name"), entry.name},
         {QStringLiteral("folder"), entry.folder},
-        {QStringLiteral("kind"), entry.isApp ? Backend::tr("App")
+        {QStringLiteral("kind"), entry.isDir ? Backend::tr("Folder")
+                                : entry.isApp ? Backend::tr("App")
                                 : entry.suffix.isEmpty() ? QStringLiteral("FILE") : entry.suffix.toUpper()},
-        {QStringLiteral("sizeText"), entry.isApp ? QString() : humanSize(entry.size)},
+        {QStringLiteral("sizeText"), entry.isApp || (entry.isDir && !entry.sizeKnown) ? QString() : humanSize(entry.size)},
         {QStringLiteral("dateText"), humanDate(entry.modified)},
         {QStringLiteral("thumb"), thumbOf(entry)},
         {QStringLiteral("keep"), keep},
@@ -2665,23 +2666,60 @@ void Backend::pinDropped(const QStringList &paths) {
 
 namespace {
 
-QQuickItem *itemAt(QQuickItem *parent, const QPointF &point) {
-    const QList<QQuickItem *> children = parent->childItems();
+bool isInvalidDropTarget(const QString &target, const QStringList &dragPaths) {
+    if (target.isEmpty() || target.startsWith(QLatin1Char(':')))
+        return false;
+    const QString cleanTarget = QDir::cleanPath(target);
+    for (const QString &source : dragPaths) {
+        const QString cleanSource = QDir::cleanPath(source);
+        if (cleanSource == cleanTarget)
+            return true;
+        if (cleanTarget.startsWith(cleanSource + QLatin1Char('/')))
+            return true;
+    }
+    return false;
+}
+
+QString findDropTarget(QQuickItem *parent, const QPointF &point, const QStringList &dragPaths) {
+    if (!parent || !parent->isVisible() || parent->opacity() <= 0)
+        return {};
+    if (parent->objectName() == QLatin1String("dragGhost"))
+        return {};
+
+    const bool inside = parent->contains(point);
+    if (!inside && parent->clip())
+        return {};
+
+    QList<QQuickItem *> children = parent->childItems();
+    std::stable_sort(children.begin(), children.end(), [](const QQuickItem *a, const QQuickItem *b) {
+        return a->z() < b->z();
+    });
     for (int i = children.size() - 1; i >= 0; --i) {
         QQuickItem *child = children.at(i);
-        if (!child->isVisible() || child->opacity() <= 0)
-            continue;
         const QPointF local = child->mapFromItem(parent, point);
-        if (!child->contains(local))
+        if (!child->contains(local) && child->clip())
             continue;
-        if (QQuickItem *deeper = itemAt(child, local))
-            return deeper;
-        return child;
+        const QString found = findDropTarget(child, local, dragPaths);
+        if (!found.isEmpty())
+            return found;
     }
-    return nullptr;
+
+    if (inside) {
+        const QVariant path = parent->property("dropPath");
+        if (path.isValid()) {
+            const QString target = path.toString();
+            if (!target.isEmpty() && !isInvalidDropTarget(target, dragPaths))
+                return target;
+        }
+    }
+    return {};
 }
 
 } // namespace
+
+QString Backend::downloadsPath() const {
+    return QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+}
 
 QVariantList Backend::listing(const QString &path) const {
     QVariantList rows;
@@ -2708,6 +2746,7 @@ QVariantList Backend::listing(const QString &path) const {
             {QStringLiteral("path"), entry.path},
             {QStringLiteral("name"), entry.name},
             {QStringLiteral("isDir"), entry.isDir},
+            {QStringLiteral("isApp"), false},
             {QStringLiteral("kind"), entry.isDir ? tr("Folder") : entry.suffix.toUpper()},
             {QStringLiteral("sizeText"), entry.isDir ? QString() : humanSize(entry.size)},
             {QStringLiteral("dateText"), humanDate(entry.modified)},
@@ -2733,14 +2772,100 @@ QVariantList Backend::folderChain() const {
         parts.append(path);
     }
     // The root is a column of its own when the path is shallow.
-    if (!parts.isEmpty() && parts.first() != QLatin1String("/"))
+    if (parts.isEmpty() || parts.first() != QLatin1String("/"))
         parts.prepend(QStringLiteral("/"));
     // The last two folders above the one being looked at, then that one: three
     // columns is what a Finder window shows without scrolling sideways.
-    for (int i = qMax(0, parts.size() - 3); i < parts.size(); ++i)
-        chain.append(QVariantMap{{QStringLiteral("name"), parts.at(i).section(QLatin1Char('/'), -1)},
-                                 {QStringLiteral("path"), parts.at(i)}});
+    for (int i = qMax(0, parts.size() - 3); i < parts.size(); ++i) {
+        const QString &segment = parts.at(i);
+        const QString label = segment == QLatin1String("/") ? QStringLiteral("/") : segment.section(QLatin1Char('/'), -1);
+        chain.append(QVariantMap{{QStringLiteral("name"), label},
+                                 {QStringLiteral("path"), segment}});
+    }
     return chain;
+}
+
+QVariantList Backend::columnGroups() const {
+    QVariantList groups;
+    const int total = m_model->count();
+    if (total == 0)
+        return groups;
+
+    groups.append(QVariantMap{
+        {QStringLiteral("key"), QString()},
+        {QStringLiteral("name"), tr("All")},
+        {QStringLiteral("path"), QString()},
+        {QStringLiteral("count"), total},
+    });
+
+    QHash<QString, int> counts;
+    QHash<QString, QString> labels;
+    const QString home = QDir::homePath();
+    for (int i = 0; i < total; ++i) {
+        const Entry *entry = m_model->entryAt(i);
+        if (!entry)
+            continue;
+        const QString folder = entry->isApp ? tr("Applications") : entry->folder;
+        counts[folder] += 1;
+        if (!labels.contains(folder)) {
+            if (entry->isApp)
+                labels[folder] = tr("Applications");
+            else if (folder == home)
+                labels[folder] = tr("Home");
+            else {
+                const QString base = QFileInfo(folder).fileName();
+                labels[folder] = base.isEmpty() ? folder : base;
+            }
+        }
+    }
+
+    QStringList keys = counts.keys();
+    std::sort(keys.begin(), keys.end(), [&](const QString &a, const QString &b) {
+        if (counts.value(a) != counts.value(b))
+            return counts.value(a) > counts.value(b);
+        return labels.value(a).compare(labels.value(b), Qt::CaseInsensitive) < 0;
+    });
+
+    for (const QString &key : keys) {
+        groups.append(QVariantMap{
+            {QStringLiteral("key"), key},
+            {QStringLiteral("name"), labels.value(key)},
+            {QStringLiteral("path"), key.startsWith(QLatin1Char('/')) ? key : QString()},
+            {QStringLiteral("count"), counts.value(key)},
+        });
+    }
+    return groups;
+}
+
+QVariantList Backend::columnEntries(const QString &folderFilter) const {
+    QVariantList rows;
+    const int total = qMin(m_model->count(), 600);
+    for (int i = 0; i < total; ++i) {
+        const Entry *entry = m_model->entryAt(i);
+        if (!entry)
+            continue;
+        const QString groupKey = entry->isApp ? tr("Applications") : entry->folder;
+        if (!folderFilter.isEmpty() && groupKey != folderFilter)
+            continue;
+        rows.append(QVariantMap{
+            {QStringLiteral("row"), i},
+            {QStringLiteral("path"), entry->path},
+            {QStringLiteral("name"), entry->name},
+            {QStringLiteral("isDir"), entry->isDir},
+            {QStringLiteral("isApp"), entry->isApp},
+            {QStringLiteral("kind"), entry->isDir ? tr("Folder") : entry->isApp ? tr("App") : entry->suffix.toUpper()},
+            {QStringLiteral("sizeText"), entry->isDir && !entry->sizeKnown ? QString() : humanSize(entry->size)},
+            {QStringLiteral("dateText"), humanDate(entry->modified)},
+            {QStringLiteral("preview"), entry->isDir ? QStringLiteral("folder")
+                : entry->isApp ? QStringLiteral("app")
+                : entry->category == Category::Images ? QStringLiteral("image")
+                : entry->category == Category::Videos ? QStringLiteral("video")
+                : entry->category == Category::Music ? QStringLiteral("audio")
+                : QStringLiteral("none")},
+            {QStringLiteral("thumb"), thumbOf(*entry)},
+        });
+    }
+    return rows;
 }
 
 void Backend::setDragPaths(const QStringList &paths) {
@@ -2756,13 +2881,7 @@ QString Backend::dropTargetAt(QObject *window, qreal x, qreal y) const {
     auto *quickWindow = qobject_cast<QQuickWindow *>(window);
     if (!quickWindow)
         return {};
-    QQuickItem *found = itemAt(quickWindow->contentItem(), QPointF(x, y));
-    for (QQuickItem *item = found; item; item = item->parentItem()) {
-        const QVariant path = item->property("dropPath");
-        if (path.isValid() && !path.toString().isEmpty())
-            return path.toString();
-    }
-    return {};
+    return findDropTarget(quickWindow->contentItem(), QPointF(x, y), m_dragPaths);
 }
 
 QStringList Backend::localPaths(const QVariantList &urls) const {

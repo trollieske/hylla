@@ -39,7 +39,7 @@ Flickable {
     Column {
         id: column
         x: 24
-        y: 4
+        y: 16
         width: home.width - 48
         spacing: 22
 
@@ -141,9 +141,11 @@ Flickable {
         // disk is actually full of.
         Rectangle {
             width: parent.width
-            height: 116
+            height: 118
             radius: Style.radius
             color: Style.panel
+            border.width: 1
+            border.color: Style.border
 
             ColumnLayout {
                 anchors.fill: parent
@@ -290,7 +292,8 @@ Flickable {
                     // turning into a see-through one is what used to blink.
                     color: Style.panel
                     border.width: 1
-                    border.color: shelfPointer.containsMouse ? Style.hairline : "transparent"
+                    border.color: shelfPointer.containsMouse ? Style.accentHairline : Style.border
+                    Behavior on border.color { ColorAnimation { duration: 150 } }
 
                     Rectangle {
                         anchors.fill: parent
@@ -410,16 +413,32 @@ Flickable {
                         radius: Style.radius
                         color: Style.panel
                         border.width: 1
-                        border.color: recentPointer.containsMouse ? Style.accentHairline : "transparent"
+                        border.color: recentPointer.containsMouse ? Style.accentHairline : Style.border
+                        clip: true
                         Behavior on border.color { ColorAnimation { duration: 160 } }
 
                         Image {
+                            id: recentImg
                             anchors.fill: parent
+                            anchors.margins: 4
                             source: recent.modelData.thumb
                             sourceSize.width: 260
                             sourceSize.height: 260
-                            fillMode: Image.PreserveAspectCrop
+                            fillMode: Image.PreserveAspectFit
                             asynchronous: true
+                            smooth: true
+                            visible: status === Image.Ready
+                        }
+
+                        Glyph {
+                            anchors.centerIn: parent
+                            visible: !recentImg.visible
+                            name: recent.modelData.kind === "MP3" || recent.modelData.kind === "FLAC" || recent.modelData.kind === "WAV" || recent.modelData.kind === "M4A" ? "music"
+                                : recent.modelData.kind === "MP4" || recent.modelData.kind === "MKV" || recent.modelData.kind === "MOV" ? "videos"
+                                : "documents"
+                            size: 28
+                            color: Style.secondary
+                            opacity: 0.75
                         }
                     }
                     Text {
@@ -498,7 +517,8 @@ Flickable {
                         radius: Style.radius
                         color: Style.panel
                         border.width: 1
-                        border.color: cardPointer.containsMouse ? Style.hairline : "transparent"
+                        border.color: cardPointer.containsMouse ? Style.accentHairline : Style.border
+                        Behavior on border.color { ColorAnimation { duration: 150 } }
 
                         Rectangle {
                             anchors.fill: parent

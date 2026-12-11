@@ -41,6 +41,8 @@ class Backend : public QObject {
     Q_PROPERTY(QString title READ title NOTIFY viewChanged)
     Q_PROPERTY(QString subtitle READ subtitle NOTIFY viewChanged)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY viewChanged)
+    Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY viewChanged)
+    Q_PROPERTY(QString downloadsPath READ downloadsPath CONSTANT)
     Q_PROPERTY(QString query READ query NOTIFY queryChanged)
     Q_PROPERTY(QVariantList chips READ chips NOTIFY queryChanged)
     Q_PROPERTY(QString layout READ layout NOTIFY layoutChanged)
@@ -107,6 +109,8 @@ public:
     QString title() const { return m_title; }
     QString subtitle() const { return m_subtitle; }
     bool canGoBack() const { return !m_history.isEmpty(); }
+    bool canGoForward() const { return m_section == QLatin1String("folder") && !m_forward.isEmpty(); }
+    QString downloadsPath() const;
     QString query() const { return m_query; }
     QVariantList chips() const { return m_chips; }
     QString layout() const { return m_layout; }
@@ -249,6 +253,10 @@ public:
     // per folder in the chain.
     Q_INVOKABLE QVariantList listing(const QString &path) const;
     Q_INVOKABLE QVariantList folderChain() const;
+    // Groups and entries for the columns view when looking at a shelf or
+    // search rather than a single folder on disk.
+    Q_INVOKABLE QVariantList columnGroups() const;
+    Q_INVOKABLE QVariantList columnEntries(const QString &folderFilter) const;
     // A terminal in a folder, packed archives, unpacked archives, and the
     // trash: the things a file manager is expected to do with a right click.
     Q_INVOKABLE void openTerminal(const QString &folder);

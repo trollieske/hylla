@@ -24,7 +24,7 @@ Item {
         Column {
             id: column
             x: 24
-            y: 4
+            y: 16
             width: view.width - 48
             spacing: 14
 
@@ -37,8 +37,10 @@ Item {
 
                     width: column.width
                     height: 84
-                    radius: theme.radius
+                    radius: Style.radius
                     color: Style.panel
+                    border.width: 1
+                    border.color: Style.border
 
                     Glyph {
                         id: cardGlyph
@@ -114,8 +116,10 @@ Item {
             Rectangle {
                 width: column.width
                 height: 84
-                radius: theme.radius
+                radius: Style.radius
                 color: Style.panel
+                border.width: 1
+                border.color: Style.border
 
                 Glyph {
                     id: dupGlyph
