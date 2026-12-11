@@ -1,7 +1,7 @@
 # Maintainer: Tom-Erik Larsen <tomeriklarsen1@gmail.com>
 
 pkgname=hylla
-pkgver=1.8.3
+pkgver=1.9.0
 pkgrel=1
 pkgdesc="A file manager for Omarchy and Arch: shelves for every kind of file, plain-English search, a disk mosaic, and clean up that only ever uses the trash"
 arch=('x86_64' 'aarch64')
@@ -25,13 +25,16 @@ depends=(
 optdepends=(
   'ffmpeg: duration and dimensions in the inspector'
   'ffmpegthumbnailer: video thumbnails'
+  'gvfs: SMB, SFTP, WebDAV and FTP network shares'
   'p7zip: unpacking 7z and rar archives'
+  'rclone: mount remote cloud storage drives'
+  'tailscale: browse Tailnet peers over SFTP'
   'xdg-terminal-exec: open a terminal in a folder'
 )
 makedepends=('cmake' 'gcc' 'make')
 checkdepends=('libarchive' 'unzip' 'zip')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('07053ad73d945ef25814213a24f4dd092dce536868849be810e5768e519fe9bb')
+sha256sums=('dca19ac3bf6b286f9a73f69689ddd7ea8180e2e3454cb9aaf38d397c9b7a6cab')
 
 build() {
   cd "$srcdir/$pkgname-$pkgver"
