@@ -219,9 +219,11 @@ Item {
             if (!pointer.drag.active)
                 return;
             win.dragActive = true;
+            // Beside the pointer, never under it: a card under the pointer is
+            // what stopped the folder it was over from lighting up.
             const at = mapToItem(null, mouse.x, mouse.y);
-            win.dragGhostItem.x = at.x - win.dragGhostItem.width / 2;
-            win.dragGhostItem.y = at.y - win.dragGhostItem.height / 2;
+            win.dragGhostItem.x = at.x + 16;
+            win.dragGhostItem.y = at.y + 14;
         }
         onReleased: win.endDrag()
         onCanceled: win.endDrag()

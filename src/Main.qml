@@ -108,8 +108,8 @@ ApplicationWindow {
         dragDetail = detail;
         dragIcon = icon;
         const at = item.mapToItem(null, 0, 0);
-        dragGhostItem.x = at.x + item.width / 2 - dragGhostItem.width / 2;
-        dragGhostItem.y = at.y + item.height / 2 - dragGhostItem.height / 2;
+        dragGhostItem.x = at.x + 16;
+        dragGhostItem.y = at.y + 14;
     }
 
     function endDrag() {
