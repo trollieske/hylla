@@ -2,9 +2,11 @@
   "%1 B": "%1 B",
   "%1 back": "%1 tilbake",
   "%1 free of %2": "%1 ledig av %2",
+  "%1 holds %2": "%1 inneholder %2",
   "%1 in copies": "%1 i kopier",
   "%1 in your library": "%1 i biblioteket ditt",
   "%1 is already there": "%1 ligger der allerede",
+  "%1 is not a folder": "%1 er ikke en mappe",
   "%1 of %2": "%1 av %2",
   "%1 to get back": "%1 å hente tilbake",
   "%n applications": {
@@ -48,6 +50,7 @@
   "Bigger or smaller cards": "Større eller mindre kort",
   "Biggest files": "Største filer",
   "CLEAN UP": "RYDDING",
+  "Calculate size": "Beregn størrelse",
   "Cancel": "Avbryt",
   "Change what it is sorted by": "Endre sorteringen",
   "Changed": "Endret",
@@ -75,17 +78,14 @@
   "Copy path": "Kopier sti",
   "Copy the file, ready to paste": "Kopier filen, klar til å limes inn",
   "Copy the full path": "Kopier hele stien",
-  "Couldn't copy %n files": {
-    "one": "Kunne ikke kopiere %n fil",
-    "other": "Kunne ikke kopiere %n filer"
+  "Copying %n files": {
+    "one": "Kopierer %n fil",
+    "other": "Kopierer %n filer"
   },
   "Couldn't empty the trash": "Kunne ikke tømme papirkurven",
+  "Couldn't finish that": "Kunne ikke fullføre det",
   "Couldn't make a folder in %1": "Kunne ikke lage mappe i %1",
   "Couldn't make room for the archive": "Kunne ikke lage plass til arkivet",
-  "Couldn't move %n files": {
-    "one": "Kunne ikke flytte %n fil",
-    "other": "Kunne ikke flytte %n filer"
-  },
   "Couldn't move %n files to the trash": {
     "one": "Kunne ikke flytte %n fil til papirkurven",
     "other": "Kunne ikke flytte %n filer til papirkurven"
@@ -105,6 +105,7 @@
   "Couldn't rename it": "Kunne ikke gi nytt navn",
   "Couldn't start %1": "Kunne ikke starte %1",
   "Couldn't unpack it": "Kunne ikke pakke den ut",
+  "Counting what is in %1…": "Teller det som ligger i %1…",
   "Ctrl+H": "Ctrl+H",
   "Cut %1": "Klippet ut %1",
   "Cut %n files": {
@@ -126,6 +127,7 @@
   "Every volume and folder on this machine": "Hver disk og mappe på denne maskinen",
   "Everything here was moved to the trash. Nothing is gone for good yet.": "Alt her er flyttet til papirkurven. Ingenting er borte for godt ennå.",
   "Everything is tidy": "Alt er ryddig",
+  "Everywhere": "Overalt",
   "Extract here": "Pakk ut her",
   "FAVORITES": "FAVORITTER",
   "File": "Fil",
@@ -184,6 +186,10 @@
     "other": "Flyttet %n filer · Ctrl+Z for å angre"
   },
   "Moved to the trash": "Flyttet til papirkurven",
+  "Moving %n files": {
+    "one": "Flytter %n fil",
+    "other": "Flytter %n filer"
+  },
   "Music": "Musikk",
   "Name": "Navn",
   "Name, A to Z": "Navn, A til Å",
@@ -213,8 +219,11 @@
   "Oldest first": "Eldste først",
   "Open": "Åpne",
   "Open a terminal here": "Åpne terminal her",
+  "Open in Files": "Åpne i Filer",
   "Open in terminal": "Åpne i terminal",
   "Open it": "Åpne den",
+  "Open with": "Åpne med",
+  "Open with…": "Åpne med …",
   "Other": "Annet",
   "Over %1": "Over %1",
   "PDFs, Office documents and screenshots are read on this machine, and searched": "PDF-er, Office-dokumenter og skjermbilder leses på denne maskinen, og søkes i",
@@ -258,7 +267,6 @@
   "Renamed to %1": "Nytt navn: %1",
   "Rename…": "Gi nytt navn …",
   "Results": "Resultater",
-  "Reveal": "Vis i mappe",
   "Review": "Se gjennom",
   "Review →": "Se gjennom →",
   "SEARCHES": "SØK",
@@ -268,13 +276,14 @@
   "Saved “%1”": "Lagret «%1»",
   "Screenshots": "Skjermbilder",
   "Search files and folders": "Søk i filer og mapper",
+  "Search for a program": "Søk etter et program",
   "Search in plain words": "Søk med vanlige ord",
   "Search, as you would say it": "Søk slik du ville sagt det",
   "Search: pdfs from last week": "Søk: pdf-er fra forrige uke",
   "Shelves and apps": "Hyller og apper",
   "Shortcuts": "Hurtigtaster",
   "Show hidden files": "Vis skjulte filer",
-  "Show in folder": "Vis i mappe",
+  "Show in folder": "Vis i mappa",
   "Show it in its folder": "Vis den i mappen sin",
   "Show or hide the inspector": "Vis eller skjul detaljene",
   "Show or hide the shortcuts": "Vis eller skjul hurtigtastene",
@@ -288,6 +297,8 @@
   "Smart search settings": "Innstillinger for smart søk",
   "Sort by name": "Sorter etter navn",
   "Start looking": "Begynn å se",
+  "Stop": "Stopp",
+  "Stopped": "Stoppet",
   "Storage": "Lagring",
   "Storage map": "Lagringskart",
   "Storage map →": "Lagringskart →",
@@ -304,6 +315,7 @@
   "There is already something called %1": "Det finnes allerede noe som heter %1",
   "There is no folder called %1": "Det finnes ingen mappe som heter %1",
   "This app's grammar only": "Bare appens egen grammatikk",
+  "This folder": "Denne mappa",
   "This month": "Denne måneden",
   "This shelf is empty": "Denne hyllen er tom",
   "This week": "Denne uken",

@@ -66,8 +66,11 @@ uses, and the same trash.
   / `Ctrl+V` for moving and copying (cut files show dimmed until pasted),
   `Ctrl+Z` to undo the last move, copy, rename, folder or trash, rename, new
   folder, compress and extract, a terminal here, quick look, an inspector and a
-  music player. A folder has no size of its own: it says *Folder* and, in the
-  inspector, how many things are in it.
+  music player. Renaming happens in the row (`F2`), columns can be dragged
+  wider and hidden from the header's menu, and a folder has no size of its own
+  until you ask for one (*Calculate size*); the inspector says how many things
+  are in it meanwhile. Big copies and moves show a progress bar with a stop
+  button.
 - **A small window over everything else.** `hylla --quick` is one field, the
   matches, and gone.
 
@@ -111,6 +114,7 @@ machine: no account, no uploads, no network at all.
 | `Ctrl+V` | Paste into this folder |
 | `Ctrl+Z` | Undo the last thing done to a file |
 | `F5` | Read the folder and the library again |
+| `F2` | Rename in place |
 | `Ctrl+Right` / `Alt+Right` | Forward again |
 | `Ctrl+Shift+N` | New folder |
 | `Ctrl+Alt+T` | Open a terminal here |

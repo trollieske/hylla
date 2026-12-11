@@ -2,9 +2,11 @@
   "%1 B": "%1 B",
   "%1 back": "%1 back",
   "%1 free of %2": "%1 free of %2",
+  "%1 holds %2": "%1 holds %2",
   "%1 in copies": "%1 in copies",
   "%1 in your library": "%1 in your library",
   "%1 is already there": "%1 is already there",
+  "%1 is not a folder": "%1 is not a folder",
   "%1 of %2": "%1 of %2",
   "%1 to get back": "%1 to get back",
   "%n applications": {
@@ -48,6 +50,7 @@
   "Bigger or smaller cards": "Bigger or smaller cards",
   "Biggest files": "Biggest files",
   "CLEAN UP": "CLEAN UP",
+  "Calculate size": "Calculate size",
   "Cancel": "Cancel",
   "Change what it is sorted by": "Change what it is sorted by",
   "Changed": "Changed",
@@ -75,17 +78,14 @@
   "Copy path": "Copy path",
   "Copy the file, ready to paste": "Copy the file, ready to paste",
   "Copy the full path": "Copy the full path",
-  "Couldn't copy %n files": {
-    "one": "Couldn't copy %n file",
-    "other": "Couldn't copy %n files"
+  "Copying %n files": {
+    "one": "Copying %n file",
+    "other": "Copying %n files"
   },
   "Couldn't empty the trash": "Couldn't empty the trash",
+  "Couldn't finish that": "Couldn't finish that",
   "Couldn't make a folder in %1": "Couldn't make a folder in %1",
   "Couldn't make room for the archive": "Couldn't make room for the archive",
-  "Couldn't move %n files": {
-    "one": "Couldn't move %n file",
-    "other": "Couldn't move %n files"
-  },
   "Couldn't move %n files to the trash": {
     "one": "Couldn't move %n file to the trash",
     "other": "Couldn't move %n files to the trash"
@@ -105,6 +105,7 @@
   "Couldn't rename it": "Couldn't rename it",
   "Couldn't start %1": "Couldn't start %1",
   "Couldn't unpack it": "Couldn't unpack it",
+  "Counting what is in %1…": "Counting what is in %1…",
   "Ctrl+H": "Ctrl+H",
   "Cut %1": "Cut %1",
   "Cut %n files": {
@@ -126,6 +127,7 @@
   "Every volume and folder on this machine": "Every volume and folder on this machine",
   "Everything here was moved to the trash. Nothing is gone for good yet.": "Everything here was moved to the trash. Nothing is gone for good yet.",
   "Everything is tidy": "Everything is tidy",
+  "Everywhere": "Everywhere",
   "Extract here": "Extract here",
   "FAVORITES": "FAVORITES",
   "File": "File",
@@ -184,6 +186,10 @@
     "other": "Moved %n files · Ctrl+Z to undo"
   },
   "Moved to the trash": "Moved to the trash",
+  "Moving %n files": {
+    "one": "Moving %n file",
+    "other": "Moving %n files"
+  },
   "Music": "Music",
   "Name": "Name",
   "Name, A to Z": "Name, A to Z",
@@ -213,8 +219,11 @@
   "Oldest first": "Oldest first",
   "Open": "Open",
   "Open a terminal here": "Open a terminal here",
+  "Open in Files": "Open in Files",
   "Open in terminal": "Open in terminal",
   "Open it": "Open it",
+  "Open with": "Open with",
+  "Open with…": "Open with…",
   "Other": "Other",
   "Over %1": "Over %1",
   "PDFs, Office documents and screenshots are read on this machine, and searched": "PDFs, Office documents and screenshots are read on this machine, and searched",
@@ -258,7 +267,6 @@
   "Renamed to %1": "Renamed to %1",
   "Rename…": "Rename…",
   "Results": "Results",
-  "Reveal": "Reveal",
   "Review": "Review",
   "Review →": "Review →",
   "SEARCHES": "SEARCHES",
@@ -268,6 +276,7 @@
   "Saved “%1”": "Saved “%1”",
   "Screenshots": "Screenshots",
   "Search files and folders": "Search files and folders",
+  "Search for a program": "Search for a program",
   "Search in plain words": "Search in plain words",
   "Search, as you would say it": "Search, as you would say it",
   "Search: pdfs from last week": "Search: pdfs from last week",
@@ -288,6 +297,8 @@
   "Smart search settings": "Smart search settings",
   "Sort by name": "Sort by name",
   "Start looking": "Start looking",
+  "Stop": "Stop",
+  "Stopped": "Stopped",
   "Storage": "Storage",
   "Storage map": "Storage map",
   "Storage map →": "Storage map →",
@@ -304,6 +315,7 @@
   "There is already something called %1": "There is already something called %1",
   "There is no folder called %1": "There is no folder called %1",
   "This app's grammar only": "This app's grammar only",
+  "This folder": "This folder",
   "This month": "This month",
   "This shelf is empty": "This shelf is empty",
   "This week": "This week",

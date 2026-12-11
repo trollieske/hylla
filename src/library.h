@@ -30,6 +30,8 @@ struct Entry {
     qint64 modified = 0;
     qint64 added = 0;
     bool isDir = false;
+    // A folder's size is only known once someone asked for it.
+    bool sizeKnown = false;
     // An installed application from a .desktop entry, rather than a file the
     // user has: it is opened, never moved, and it has an icon instead of a
     // picture.

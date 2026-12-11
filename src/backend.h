@@ -7,6 +7,8 @@
 #include <QSettings>
 #include <QTimer>
 #include <QSharedPointer>
+
+#include <atomic>
 #include <QStringList>
 #include <QVariantList>
 #include <QUrl>
@@ -82,6 +84,12 @@ class Backend : public QObject {
     Q_PROPERTY(QStringList clipboardPaths READ clipboardPaths NOTIFY clipboardChanged)
     Q_PROPERTY(bool clipboardCut READ clipboardCut NOTIFY clipboardChanged)
     Q_PROPERTY(QString undoLabel READ undoLabel NOTIFY undoChanged)
+    Q_PROPERTY(bool searchEverywhere READ searchEverywhere NOTIFY searchScopeChanged)
+    Q_PROPERTY(bool taskRunning READ taskRunning NOTIFY taskChanged)
+    Q_PROPERTY(int taskProgress READ taskProgress NOTIFY taskChanged)
+    Q_PROPERTY(QString taskLabel READ taskLabel NOTIFY taskChanged)
+    Q_PROPERTY(QVariantMap columnWidths READ columnWidths NOTIFY columnsChanged)
+    Q_PROPERTY(QStringList hiddenColumns READ hiddenColumns NOTIFY columnsChanged)
     Q_PROPERTY(bool inTrash READ inTrash NOTIFY viewChanged)
     Q_PROPERTY(qint64 diskTotal READ diskTotal NOTIFY indexChanged)
     Q_PROPERTY(qint64 diskFree READ diskFree NOTIFY indexChanged)
@@ -136,6 +144,12 @@ public:
     QStringList clipboardPaths() const { return m_clipboard; }
     bool clipboardCut() const { return m_clipboardCut; }
     QString undoLabel() const { return m_undoLabel; }
+    bool searchEverywhere() const { return m_searchEverywhere; }
+    bool taskRunning() const { return m_taskRunning; }
+    int taskProgress() const { return m_taskProgress; }
+    QString taskLabel() const { return m_taskLabel; }
+    QVariantMap columnWidths() const { return m_columnWidths; }
+    QStringList hiddenColumns() const { return m_hiddenColumns; }
     bool inTrash() const { return m_section == QLatin1String("trash"); }
     qint64 diskTotal() const { return m_diskTotal; }
     qint64 diskFree() const { return m_diskFree; }
@@ -184,6 +198,16 @@ public:
     Q_INVOKABLE void cutToClipboard(const QStringList &paths);
     Q_INVOKABLE void clearClipboard();
     Q_INVOKABLE void undo();
+    Q_INVOKABLE void setSearchEverywhere(bool everywhere);
+    Q_INVOKABLE void cancelTask();
+    Q_INVOKABLE void setColumnWidth(const QString &key, int width);
+    Q_INVOKABLE void toggleColumn(const QString &key);
+    // A folder's size on request, counted in the background.
+    Q_INVOKABLE void calculateSize(const QString &path);
+    // "Open with": the programs that can take a file, and starting one with it.
+    Q_INVOKABLE QVariantList appsForOpening() const;
+    Q_INVOKABLE void openWith(const QString &desktopPath, const QString &filePath);
+    Q_INVOKABLE void revealInFileManager(int row);
     Q_INVOKABLE void copyPath(const QString &path);
     Q_INVOKABLE void trashPaths(const QStringList &paths);
     Q_INVOKABLE void trashCurrent();
@@ -278,6 +302,9 @@ signals:
     void showHiddenChanged();
     void clipboardChanged();
     void undoChanged();
+    void searchScopeChanged();
+    void taskChanged();
+    void columnsChanged();
 
 private:
     // One step back for the last thing done to the files, the way every file
@@ -349,6 +376,19 @@ private:
 
     QVector<UndoOp> m_undo;
     QString m_undoLabel;
+    bool m_searchEverywhere = true;
+
+    // A copy or a move that reports how far along it is, and can be stopped.
+    struct TaskState {
+        std::atomic_bool cancel{false};
+    };
+    void startTransfer(const QStringList &sources, const QString &destination, bool moveThem);
+    bool m_taskRunning = false;
+    int m_taskProgress = 0;
+    QString m_taskLabel;
+    QVariantMap m_columnWidths;
+    QStringList m_hiddenColumns;
+    QSharedPointer<TaskState> m_task;
     QVariantList m_cleanup;
     qint64 m_reclaimable = 0;
     struct CleanupList {

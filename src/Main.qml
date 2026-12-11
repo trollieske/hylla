@@ -26,8 +26,15 @@ ApplicationWindow {
     readonly property color muted: Style.secondary
     // Files picked out one at a time with Ctrl, or a run of them with Shift.
     property var picked: ({})
-    readonly property bool typing: searchField.activeFocus
+    readonly property bool typing: searchField.activeFocus || win.renameRow >= 0
     readonly property int selectedCount: Object.keys(picked).length
+    // Inline rename, and the picture that follows the pointer while dragging.
+    property int renameRow: -1
+    property bool dragActive: false
+    property string dragLabel: ""
+    property string dragDetail: ""
+    property string dragIcon: "documents"
+    property Item dragGhostItem: dragGhost
     // The suggestions stay while the search is being written, whether or not
     // the field has the keyboard at that instant.
     property bool searchOpen: false
@@ -95,10 +102,9 @@ ApplicationWindow {
     }
 
     function askRename() {
-        if (backend.current.isApp === true)
+        if (backend.current.isApp === true || backend.fileCount === 0)
             return;
-        renameField.text = backend.current.name || "";
-        renameDialog.open();
+        renameRow = backend.selectedIndex;
     }
 
     function focusSearch() {
@@ -122,6 +128,64 @@ ApplicationWindow {
         function onViewChanged() {
             win.picked = ({});
             win.searchOpen = false;
+            win.renameRow = -1;
+        }
+    }
+
+    // The card can't follow the pointer — the grid owns where it is — so this
+    // is what the pointer carries, in the window's own coordinates.
+    Rectangle {
+        id: dragGhost
+        visible: win.dragActive
+        z: 1000
+        width: Math.min(260, dragText.implicitWidth + 66)
+        height: 46
+        radius: Style.smallRadius
+        color: theme.background
+        border.width: 1
+        border.color: theme.accent
+        opacity: 0.97
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 8
+            spacing: 10
+
+            Rectangle {
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 30
+                radius: Math.min(6, Style.radius)
+                color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.18)
+
+                Glyph {
+                    anchors.centerIn: parent
+                    name: win.dragIcon
+                    size: 16
+                    color: theme.accent
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+
+                Text {
+                    id: dragText
+                    Layout.fillWidth: true
+                    text: win.dragLabel
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    color: theme.foreground
+                    elide: Text.ElideMiddle
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: win.dragDetail
+                    font.pixelSize: 9
+                    color: Style.muted
+                    elide: Text.ElideRight
+                }
+            }
         }
     }
 
@@ -548,6 +612,50 @@ ApplicationWindow {
             }
         }
 
+        // In a folder, the search either stays in it or goes through
+        // everything; the switch says which and is always in sight.
+        Flow {
+            Layout.fillWidth: true
+            Layout.leftMargin: 24
+            Layout.rightMargin: 24
+            Layout.preferredHeight: backend.section === "folder" ? 28 : 0
+            spacing: 6
+            visible: backend.section === "folder"
+
+            Repeater {
+                model: [
+                    { everywhere: false, label: qsTr("This folder") },
+                    { everywhere: true, label: qsTr("Everywhere") }
+                ]
+
+                delegate: Rectangle {
+                    required property var modelData
+                    height: 24
+                    width: scopeText.implicitWidth + 20
+                    radius: Style.chipRadius
+                    color: backend.searchEverywhere === modelData.everywhere
+                           ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.20) : "transparent"
+                    border.width: 1
+                    border.color: backend.searchEverywhere === modelData.everywhere
+                                  ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.45) : Style.hairline
+
+                    Text {
+                        id: scopeText
+                        anchors.centerIn: parent
+                        text: modelData.label
+                        font.pixelSize: 10
+                        color: backend.searchEverywhere === modelData.everywhere ? theme.foreground : Style.secondary
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.setSearchEverywhere(modelData.everywhere)
+                    }
+                }
+            }
+        }
+
         // What the search understood, as chips you can take back out.
         Flow {
             Layout.fillWidth: true
@@ -789,6 +897,68 @@ ApplicationWindow {
             }
         }
 
+            // A copy or a move of any size says how far it has come, and can
+            // be stopped.
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: backend.taskRunning ? 40 : 0
+                visible: backend.taskRunning
+                color: Style.panel
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 16
+                    spacing: 12
+
+                    Text {
+                        text: backend.taskLabel
+                        font.pixelSize: 11
+                        color: theme.foreground
+                        Layout.preferredWidth: 180
+                        elide: Text.ElideRight
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 6
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 3
+                            color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+                        }
+                        Rectangle {
+                            height: parent.height
+                            radius: 3
+                            width: Math.max(2, parent.width * backend.taskProgress / 100)
+                            color: theme.accent
+                            Behavior on width { NumberAnimation { duration: 140 } }
+                        }
+                    }
+
+                    Text {
+                        text: backend.taskProgress + "%"
+                        font.pixelSize: 11
+                        color: Style.secondary
+                        Layout.preferredWidth: 40
+                        horizontalAlignment: Text.AlignRight
+                    }
+
+                    Text {
+                        text: qsTr("Stop")
+                        font.pixelSize: 11
+                        color: theme.accent
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -6
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.cancelTask()
+                        }
+                    }
+                }
+            }
+
             // A song plays in the window, not in a program of its own.
             Player {
                 Layout.fillWidth: true
@@ -954,6 +1124,136 @@ ApplicationWindow {
         }
     }
 
+    // Which program should open this, when the default one is the wrong one.
+    Dialog {
+        id: openWithDialog
+        objectName: "openWithDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(480, win.width - 80)
+        height: Math.min(460, win.height - 80)
+        modal: true
+        title: qsTr("Open with")
+        Material.roundedScale: theme.radius
+        padding: 0
+        background: Rectangle {
+            color: theme.background
+            border.width: 1
+            border.color: Style.hairline
+            radius: theme.radius
+        }
+
+        onOpened: {
+            openWithField.text = "";
+            openWithList.filter = "";
+            openWithField.forceActiveFocus();
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 8
+
+            TextField {
+                id: openWithField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Search for a program")
+                onTextEdited: openWithList.filter = text.toLowerCase()
+            }
+
+            ListView {
+                id: openWithList
+                property string filter: ""
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 2
+                model: filter === ""
+                       ? backend.appsForOpening()
+                       : backend.appsForOpening().filter(function (app) {
+                             return app.name.toLowerCase().indexOf(filter) >= 0;
+                         })
+
+                delegate: Rectangle {
+                    id: appRow
+                    required property var modelData
+                    width: openWithList.width
+                    height: 40
+                    radius: Math.min(6, theme.radius)
+                    color: appPointer.containsMouse ? Style.hover : "transparent"
+
+                    Image {
+                        id: appIcon
+                        source: appRow.modelData.icon
+                        sourceSize.width: 40
+                        sourceSize.height: 40
+                        width: 22
+                        height: 22
+                        anchors.left: parent.left
+                        anchors.leftMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                    }
+                    Text {
+                        anchors.left: appIcon.right
+                        anchors.leftMargin: 10
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: appRow.modelData.name
+                        font.pixelSize: 12
+                        color: theme.foreground
+                        elide: Text.ElideRight
+                    }
+
+                    MouseArea {
+                        id: appPointer
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            backend.openWith(appRow.modelData.path, backend.current.path || "");
+                            openWithDialog.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // A search worth keeping gets a name, and a place in the sidebar.
+    Dialog {
+        id: saveSearchDialog
+        objectName: "saveSearchDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Save this search")
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.width: 1
+            border.color: Style.hairline
+            radius: theme.radius
+        }
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onOpened: {
+            searchNameField.text = backend.query;
+            searchNameField.forceActiveFocus();
+            searchNameField.selectAll();
+        }
+        onAccepted: backend.saveSearch(searchNameField.text)
+
+        TextField {
+            id: searchNameField
+            objectName: "searchNameField"
+            implicitWidth: 320
+            placeholderText: qsTr("Name")
+            onAccepted: saveSearchDialog.accept()
+        }
+    }
+
     AppMenu {
         id: sortMenu
         objectName: "sortMenu"
@@ -1005,7 +1305,9 @@ ApplicationWindow {
 
         AppMenuItem { text: qsTr("Open"); onTriggered: backend.open(fileMenu.row) }
         AppMenuItem { text: qsTr("Quick look"); onTriggered: quickLook.open() }
+        AppMenuItem { text: qsTr("Open with…"); onTriggered: openWithDialog.open() }
         AppMenuItem { text: qsTr("Show in folder"); onTriggered: backend.reveal(fileMenu.row) }
+        AppMenuItem { text: qsTr("Open in Files"); onTriggered: backend.revealInFileManager(fileMenu.row) }
         AppMenuItem { text: qsTr("Open in terminal"); onTriggered: backend.openTerminal(backend.current.folder || backend.folder) }
         AppMenuSeparator {}
         AppMenuItem {
@@ -1015,6 +1317,12 @@ ApplicationWindow {
             onTriggered: backend.extractArchive(backend.current.path || "")
         }
         AppMenuItem { text: qsTr("Compress to a .zip"); onTriggered: backend.compressPaths(win.pickedPaths()) }
+        AppMenuItem {
+            text: qsTr("Calculate size")
+            visible: backend.current.isDir === true
+            height: visible ? implicitHeight : 0
+            onTriggered: backend.calculateSize(backend.current.path || "")
+        }
         AppMenuSeparator {}
         AppMenuItem { text: qsTr("Rename…"); onTriggered: win.askRename() }
         AppMenuItem { text: qsTr("Copy"); onTriggered: backend.copyPaths(win.pickedPaths()) }

@@ -101,7 +101,7 @@ Rectangle {
                     onClicked: backend.open(backend.selectedIndex)
                 }
                 Button {
-                    text: qsTr("Reveal")
+                    text: qsTr("Show in folder")
                     font.pixelSize: 11
                     Material.roundedScale: theme.radius
                     focusPolicy: Qt.NoFocus

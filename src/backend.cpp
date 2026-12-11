@@ -8,6 +8,7 @@
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDirIterator>
 #include <QEventLoopLocker>
 #include <QFile>
 #include <QFileInfo>
@@ -266,6 +267,12 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
     m_descending = m_settings.value(QStringLiteral("descending"), true).toBool();
     m_inspector = m_settings.value(QStringLiteral("inspector"), true).toBool();
     m_showHidden = m_settings.value(QStringLiteral("showHidden"), false).toBool();
+    m_searchEverywhere = m_settings.value(QStringLiteral("searchEverywhere"), true).toBool();
+    m_columnWidths = m_settings.value(QStringLiteral("columnWidths")).toMap();
+    if (m_columnWidths.isEmpty())
+        m_columnWidths = QVariantMap{{QStringLiteral("folder"), 140}, {QStringLiteral("kind"), 64},
+                                     {QStringLiteral("size"), 76}, {QStringLiteral("date"), 96}};
+    m_hiddenColumns = m_settings.value(QStringLiteral("hiddenColumns")).toStringList();
     if (m_layout != QLatin1String("list"))
         m_layout = QStringLiteral("grid");
     m_cardSize = qBound(140, m_cardSize, 360);
@@ -469,7 +476,10 @@ void Backend::applyView() {
     FileModel *list = m_model;
     Filter filter = baseFilter();
 
-    if (m_section == QLatin1String("folder")) {
+    // A search in a folder can stay in the folder or go through the whole
+    // library; the switch says which, and the title says what you are seeing.
+    const bool searchingAll = !m_query.trimmed().isEmpty() && m_searchEverywhere;
+    if (m_section == QLatin1String("folder") && !searchingAll) {
         list->setEntries(m_folderEntries);
     } else if (m_section == QLatin1String("trash")) {
         list->setEntries(m_trashEntries);
@@ -585,8 +595,8 @@ void Backend::applyView() {
     else
         list->setSort(m_sortKey, m_descending);
 
-    m_title = sectionTitle(m_section);
-    if (m_view == QLatin1String("library") && m_section == QLatin1String("folder"))
+    m_title = searchingAll ? tr("Results") : sectionTitle(m_section);
+    if (m_view == QLatin1String("library") && m_section == QLatin1String("folder") && !searchingAll)
         m_subtitle = m_folder;
     else if (m_section == QLatin1String("apps"))
         m_subtitle = tr("%n applications", "", list->count());
@@ -1168,7 +1178,7 @@ QVariantMap Backend::detailsFor(int row) const {
     map.insert(QStringLiteral("modifiedText"), humanDate(entry->modified));
     map.insert(QStringLiteral("addedText"), humanDate(entry->added));
     if (entry->isDir) {
-        map.insert(QStringLiteral("sizeText"), QString());
+        map.insert(QStringLiteral("sizeText"), entry->sizeKnown ? humanSize(entry->size) : QString());
         map.insert(QStringLiteral("children"), childCount(entry->path));
     } else if (!entry->isApp) {
         map.insert(QStringLiteral("sizeText"), humanSize(entry->size));
@@ -1317,8 +1327,13 @@ void Backend::revealPath(const QString &path) {
     if (path.isEmpty())
         return;
     const QString folder = QFileInfo(path).absolutePath();
-    if (!QProcess::startDetached(QStringLiteral("omarchy-launch-files"), {folder}))
-        QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+    // Show it here first: the folder opens in this window with the file
+    // picked, which is what "Show in folder" means in a file manager.
+    if (m_section != QLatin1String("folder") || m_folder != folder)
+        openFolder(folder, true);
+    const int row = rowForPath(path);
+    if (row >= 0)
+        select(row);
 }
 
 void Backend::copyToClipboard(const QStringList &paths) {
@@ -1803,6 +1818,98 @@ void Backend::applyAssistantFilter(const QVariantMap &filter, const QString &exp
     applyView();
 }
 
+void Backend::setSearchEverywhere(bool everywhere) {
+    if (m_searchEverywhere == everywhere)
+        return;
+    m_searchEverywhere = everywhere;
+    m_settings.setValue(QStringLiteral("searchEverywhere"), everywhere);
+    emit searchScopeChanged();
+    if (!m_query.isEmpty())
+        applyView();
+}
+
+QVariantList Backend::appsForOpening() const {
+    QVariantList apps;
+    for (const Entry &entry : std::as_const(m_all)) {
+        if (!entry.isApp || entry.suffix == QLatin1String("terminal"))
+            continue;
+        apps.append(QVariantMap{
+            {QStringLiteral("name"), entry.name},
+            {QStringLiteral("path"), entry.path},
+            {QStringLiteral("icon"), QStringLiteral("image://app/") + QString::fromLatin1(QUrl::toPercentEncoding(entry.iconName))},
+            {QStringLiteral("comment"), entry.comment},
+        });
+    }
+    std::sort(apps.begin(), apps.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(QStringLiteral("name")).toString().compare(b.toMap().value(QStringLiteral("name")).toString(),
+                                                                        Qt::CaseInsensitive) < 0;
+    });
+    return apps;
+}
+
+void Backend::openWith(const QString &desktopPath, const QString &filePath) {
+    QFile file(desktopPath);
+    if (!file.open(QIODevice::ReadOnly) || !QFileInfo::exists(filePath)) {
+        setMessage(tr("Couldn't start %1").arg(QFileInfo(desktopPath).completeBaseName()));
+        return;
+    }
+    QString exec;
+    bool terminal = false;
+    bool inside = false;
+    while (!file.atEnd()) {
+        const QString line = QString::fromUtf8(file.readLine()).trimmed();
+        if (line.startsWith(QLatin1Char('['))) {
+            inside = line == QLatin1String("[Desktop Entry]");
+            continue;
+        }
+        if (!inside)
+            continue;
+        if (line.startsWith(QLatin1String("Exec=")))
+            exec = line.mid(5).trimmed();
+        else if (line == QLatin1String("Terminal=true"))
+            terminal = true;
+    }
+    if (exec.isEmpty()) {
+        setMessage(tr("Couldn't start %1").arg(QFileInfo(desktopPath).completeBaseName()));
+        return;
+    }
+
+    // %f and %u are this file; the rest of the field codes are not ours to fill.
+    bool tookTheFile = false;
+    QStringList tokens = QProcess::splitCommand(exec);
+    QStringList arguments;
+    for (const QString &token : std::as_const(tokens)) {
+        if (token == QLatin1String("%f") || token == QLatin1String("%u") || token == QLatin1String("%F")
+            || token == QLatin1String("%U")) {
+            arguments.append(filePath);
+            tookTheFile = true;
+        } else if (token.startsWith(QLatin1Char('%'))) {
+            continue;
+        } else {
+            arguments.append(token);
+        }
+    }
+    if (!tookTheFile)
+        arguments.append(filePath);
+    if (arguments.isEmpty())
+        return;
+
+    const QString program = arguments.takeFirst();
+    const QStringList full = terminal ? QStringList{QStringLiteral("xdg-terminal-exec"), program} + arguments
+                                      : QStringList{program} + arguments;
+    if (!QProcess::startDetached(full.first(), full.mid(1)))
+        setMessage(tr("Couldn't start %1").arg(QFileInfo(desktopPath).completeBaseName()));
+}
+
+void Backend::revealInFileManager(int row) {
+    const QString path = m_model->pathAt(row);
+    if (path.isEmpty())
+        return;
+    const QString folder = QFileInfo(path).absolutePath();
+    if (!QProcess::startDetached(QStringLiteral("omarchy-launch-files"), {folder}))
+        QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+}
+
 void Backend::clearAssistant() {
     m_assistant.clear();
     m_assistantExplanation.clear();
@@ -2275,82 +2382,257 @@ void Backend::undo() {
     }
 }
 
-void Backend::movePaths(const QStringList &sources, const QString &destination) {
+namespace {
+
+qint64 sizeOfTree(const QString &path) {
+    const QFileInfo info(path);
+    if (!info.isDir())
+        return info.size();
+    qint64 total = 0;
+    QDirIterator walk(path, QDir::Files | QDir::NoSymLinks | QDir::Hidden, QDirIterator::Subdirectories);
+    while (walk.hasNext()) {
+        walk.next();
+        total += walk.fileInfo().size();
+    }
+    return total;
+}
+
+bool copyTree(const QString &source, const QString &target, qint64 *done, const std::atomic_bool *cancel,
+              const std::function<void()> &tick) {
+    if (cancel->load())
+        return false;
+    const QFileInfo info(source);
+    if (info.isDir()) {
+        if (!QDir().mkpath(target))
+            return false;
+        const QFileInfoList items =
+            QDir(source).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::NoSymLinks);
+        for (const QFileInfo &item : items)
+            if (!copyTree(item.filePath(), target + QLatin1Char('/') + item.fileName(), done, cancel, tick))
+                return false;
+        return true;
+    }
+    if (!QFileInfo::exists(source))
+        return false;
+    QFile in(source);
+    QFile out(target);
+    if (!in.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly))
+        return false;
+    QByteArray buffer(1 << 20, 0);
+    while (!in.atEnd()) {
+        if (cancel->load()) {
+            out.close();
+            QFile::remove(target);
+            return false;
+        }
+        const qint64 read = in.read(buffer.data(), buffer.size());
+        if (read <= 0)
+            break;
+        if (out.write(buffer.constData(), read) != read)
+            return false;
+        *done += read;
+        tick();
+    }
+    out.close();
+    QFile::setPermissions(target, in.permissions());
+    return true;
+}
+
+} // namespace
+
+void Backend::setColumnWidth(const QString &key, int width) {
+    if (width < 40)
+        width = 40;
+    if (m_columnWidths.value(key).toInt() == width)
+        return;
+    m_columnWidths.insert(key, width);
+    m_settings.setValue(QStringLiteral("columnWidths"), m_columnWidths);
+    emit columnsChanged();
+}
+
+void Backend::toggleColumn(const QString &key) {
+    if (m_hiddenColumns.contains(key))
+        m_hiddenColumns.removeAll(key);
+    else
+        m_hiddenColumns.append(key);
+    m_settings.setValue(QStringLiteral("hiddenColumns"), m_hiddenColumns);
+    emit columnsChanged();
+}
+
+void Backend::calculateSize(const QString &path) {
+    const QFileInfo info(path);
+    if (!info.isDir()) {
+        setMessage(tr("%1 is not a folder").arg(info.fileName()));
+        return;
+    }
+    setMessage(tr("Counting what is in %1…").arg(info.fileName()));
+    QPointer<Backend> self(this);
+    QtConcurrent::run([self, path] {
+        qint64 total = 0;
+        QDirIterator walk(path, QDir::Files | QDir::NoSymLinks | QDir::Hidden, QDirIterator::Subdirectories);
+        while (walk.hasNext()) {
+            walk.next();
+            total += walk.fileInfo().size();
+        }
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, path, total] {
+                if (!self)
+                    return;
+                // The folder is in the library and, when it is the one being
+                // looked at, in the folder's own listing as well.
+                for (QVector<Entry> *entries : {&self->m_all, &self->m_folderEntries}) {
+                    for (Entry &entry : *entries) {
+                        if (entry.path != path)
+                            continue;
+                        entry.size = total;
+                        entry.sizeKnown = true;
+                    }
+                }
+                self->setMessage(tr("%1 holds %2").arg(QFileInfo(path).fileName()).arg(humanSize(total)));
+                self->m_model->setEntries(self->m_all);
+                self->applyView();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Backend::cancelTask() {
+    if (m_task)
+        m_task->cancel.store(true);
+}
+
+void Backend::startTransfer(const QStringList &sources, const QString &destination, bool moveThem) {
     const QFileInfo target(destination);
     if (!target.isDir()) {
         setMessage(tr("There is no folder called %1").arg(destination));
         return;
     }
-    QStringList moving;
+    QStringList work;
     for (const QString &source : sources) {
         const QFileInfo info(source);
         if (!info.exists() || info.absolutePath() == target.absoluteFilePath()
             || info.absoluteFilePath() == target.absoluteFilePath())
             continue;
-        moving.append(source);
+        work.append(source);
     }
-    if (moving.isEmpty())
+    if (work.isEmpty())
         return;
-    if (const QStringList clashes = clashesIn(moving, target.absoluteFilePath()); !clashes.isEmpty()) {
+    if (const QStringList clashes = clashesIn(work, target.absoluteFilePath()); !clashes.isEmpty()) {
         setMessage(tr("%1 is already there").arg(clashes.first()));
         return;
     }
 
-    auto *process = new QProcess(this);
-    connect(process, &QProcess::finished, this, [this, process, moving, destination](int code, QProcess::ExitStatus status) {
-        process->deleteLater();
-        if (status != QProcess::NormalExit || code != 0) {
-            setMessage(tr("Couldn't move %n files", "", int(moving.size())));
+    // A move within one filesystem is a rename: instant, no bar needed.
+    if (moveThem) {
+        QStringList left;
+        for (const QString &source : std::as_const(work)) {
+            const QString to = target.absoluteFilePath() + QLatin1Char('/') + QFileInfo(source).fileName();
+            if (!QFile::rename(source, to))
+                left.append(source);
+        }
+        if (left.isEmpty()) {
+            rememberUndo({QStringLiteral("move"), work, target.absoluteFilePath(), {}},
+                         work.size() == 1 ? tr("Moved %1").arg(QFileInfo(work.first()).fileName())
+                                          : tr("Moved %n files", "", int(work.size())));
+            setMessage(work.size() == 1 ? tr("Moved %1 · Ctrl+Z to undo").arg(QFileInfo(work.first()).fileName())
+                                        : tr("Moved %n files · Ctrl+Z to undo", "", int(work.size())));
+            if (m_section == QLatin1String("folder"))
+                openFolder(m_folder, false);
+            startScan();
             return;
         }
-        rememberUndo({QStringLiteral("move"), moving, destination, {}},
-                     moving.size() == 1 ? tr("Moved %1").arg(QFileInfo(moving.first()).fileName())
-                                        : tr("Moved %n files", "", int(moving.size())));
-        setMessage(moving.size() == 1 ? tr("Moved %1 · Ctrl+Z to undo").arg(QFileInfo(moving.first()).fileName())
-                                      : tr("Moved %n files · Ctrl+Z to undo", "", int(moving.size())));
-        if (m_section == QLatin1String("folder"))
-            openFolder(m_folder, false);
-        startScan();
+        work = left; // the rest crosses filesystems and is copied instead
+    }
+
+    qint64 total = 0;
+    for (const QString &source : std::as_const(work))
+        total += sizeOfTree(source);
+
+    m_task = QSharedPointer<TaskState>::create();
+    const QSharedPointer<TaskState> state = m_task;
+    m_taskRunning = true;
+    m_taskProgress = 0;
+    m_taskLabel = moveThem ? tr("Moving %n files", "", int(work.size())) : tr("Copying %n files", "", int(work.size()));
+    emit taskChanged();
+
+    QPointer<Backend> self(this);
+    const QString dest = target.absoluteFilePath();
+    QtConcurrent::run([self, work, dest, total, moveThem, state] {
+        QEventLoopLocker locker;
+        qint64 done = 0;
+        qint64 lastReport = 0;
+        auto report = [&] {
+            if (!self)
+                return;
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            if (now - lastReport < 60 && done < total)
+                return;
+            lastReport = now;
+            const int percent = total > 0 ? int((done * 100) / total) : 0;
+            QMetaObject::invokeMethod(
+                self,
+                [self, percent] {
+                    if (!self)
+                        return;
+                    self->m_taskProgress = percent;
+                    emit self->taskChanged();
+                },
+                Qt::QueuedConnection);
+        };
+
+        bool ok = true;
+        for (const QString &source : work) {
+            if (state->cancel.load()) {
+                ok = false;
+                break;
+            }
+            const QString to = dest + QLatin1Char('/') + QFileInfo(source).fileName();
+            if (!copyTree(source, to, &done, &state->cancel, report)) {
+                ok = false;
+                break;
+            }
+            if (moveThem) {
+                QFileInfo(source).isDir() ? QDir(source).removeRecursively() : QFile::remove(source);
+            }
+            report();
+        }
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, ok, moveThem, work, dest, state] {
+                if (!self)
+                    return;
+                self->m_taskRunning = false;
+                self->m_taskProgress = ok ? 100 : self->m_taskProgress;
+                self->m_task.clear();
+                emit self->taskChanged();
+                if (!ok) {
+                    self->setMessage(state->cancel.load() ? tr("Stopped") : tr("Couldn't finish that"));
+                    return;
+                }
+                self->rememberUndo({moveThem ? QStringLiteral("move") : QStringLiteral("copy"), work, dest, {}},
+                                   moveThem ? tr("Moved %n files", "", int(work.size()))
+                                            : tr("Copied %n files", "", int(work.size())));
+                self->setMessage(moveThem ? tr("Moved %n files · Ctrl+Z to undo", "", int(work.size()))
+                                          : tr("Copied %n files", "", int(work.size())));
+                if (self->m_section == QLatin1String("folder"))
+                    self->openFolder(self->m_folder, false);
+                self->startScan();
+            },
+            Qt::QueuedConnection);
     });
-    process->start(QStringLiteral("gio"), QStringList{QStringLiteral("move"), QStringLiteral("--")} + moving
-                                                 + QStringList{target.absoluteFilePath()});
+}
+
+void Backend::movePaths(const QStringList &sources, const QString &destination) {
+    startTransfer(sources, destination, true);
 }
 
 void Backend::copyPathsTo(const QStringList &sources, const QString &destination) {
-    const QFileInfo target(destination);
-    if (!target.isDir()) {
-        setMessage(tr("There is no folder called %1").arg(destination));
-        return;
-    }
-    QStringList copying;
-    for (const QString &source : sources)
-        if (QFileInfo::exists(source))
-            copying.append(source);
-    if (copying.isEmpty())
-        return;
-    if (const QStringList clashes = clashesIn(copying, target.absoluteFilePath()); !clashes.isEmpty()) {
-        setMessage(tr("%1 is already there").arg(clashes.first()));
-        return;
-    }
-
-    auto *process = new QProcess(this);
-    connect(process, &QProcess::finished, this, [this, process, copying, destination](int code, QProcess::ExitStatus status) {
-        process->deleteLater();
-        if (status != QProcess::NormalExit || code != 0) {
-            setMessage(tr("Couldn't copy %n files", "", int(copying.size())));
-            return;
-        }
-        rememberUndo({QStringLiteral("copy"), copying, destination, {}},
-                     copying.size() == 1 ? tr("Copied %1").arg(QFileInfo(copying.first()).fileName())
-                                         : tr("Copied %n files", "", int(copying.size())));
-        setMessage(copying.size() == 1 ? tr("Copied %1").arg(QFileInfo(copying.first()).fileName())
-                                       : tr("Copied %n files", "", int(copying.size())));
-        if (m_section == QLatin1String("folder"))
-            openFolder(m_folder, false);
-        startScan();
-    });
-    process->start(QStringLiteral("gio"), QStringList{QStringLiteral("copy"), QStringLiteral("--")} + copying
-                                                 + QStringList{target.absoluteFilePath()});
+    startTransfer(sources, destination, false);
 }
 
 bool Backend::isFolder(const QString &path) const {

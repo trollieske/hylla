@@ -41,6 +41,22 @@ Item {
     Drag.mimeData: ({ "text/uri-list": row.dragFileUrls })
     Drag.hotSpot.x: 60
     Drag.hotSpot.y: height / 2
+    Drag.onActiveChanged: {
+        if (!Drag.active) {
+            win.dragActive = false;
+            return;
+        }
+        win.dragLabel = row.picked ? qsTr("%n files", "", Object.keys(win.picked).length) : row.name;
+        win.dragDetail = row.isDir ? qsTr("Folder") : row.kind + " · " + row.sizeText;
+        win.dragIcon = row.isDir ? "folder"
+            : row.preview === "image" ? "images"
+            : row.preview === "video" ? "videos"
+            : row.preview === "audio" ? "music" : "documents";
+        const at = row.mapToItem(null, 0, 0);
+        win.dragGhostItem.x = at.x + 80;
+        win.dragGhostItem.y = at.y + row.height / 2 - win.dragGhostItem.height / 2;
+        win.dragActive = true;
+    }
 
     Item {
         id: dragProxy
@@ -97,6 +113,7 @@ Item {
         Text {
             Layout.fillWidth: true
             Layout.preferredWidth: 100
+            visible: win.renameRow !== row.entryRow
             text: row.name
             elide: Text.ElideMiddle
             font.pixelSize: 13
@@ -104,17 +121,46 @@ Item {
             color: row.current ? theme.foreground : theme.foreground
         }
 
+        TextField {
+            id: renameField
+            Layout.fillWidth: true
+            Layout.preferredWidth: 100
+            visible: win.renameRow === row.entryRow
+            text: row.name
+            font.pixelSize: 12
+            color: theme.foreground
+            padding: 2
+            selectByMouse: true
+            background: Rectangle {
+                color: theme.colors.selection
+                border.width: 1
+                border.color: theme.accent
+                radius: Math.min(4, theme.radius)
+            }
+            onVisibleChanged: if (visible) {
+                forceActiveFocus();
+                selectAll();
+            }
+            onAccepted: {
+                backend.renamePath(row.path, text);
+                win.renameRow = -1;
+            }
+            Keys.onEscapePressed: win.renameRow = -1
+            Keys.onTabPressed: win.renameRow = -1
+        }
+
         Text {
-            Layout.preferredWidth: 140
+            Layout.preferredWidth: backend.columnWidths.folder
             text: row.folderName
             elide: Text.ElideMiddle
             font.pixelSize: 11
             color: Style.secondary
-            visible: row.width > 560 && !row.isApp
+            visible: row.width > 560 && !row.isApp && backend.hiddenColumns.indexOf("folder") < 0
         }
 
         Text {
-            Layout.preferredWidth: 64
+            Layout.preferredWidth: backend.columnWidths.kind
+            visible: backend.hiddenColumns.indexOf("kind") < 0
             text: row.kind
             elide: Text.ElideRight
             font.pixelSize: 11
@@ -122,21 +168,21 @@ Item {
         }
 
         Text {
-            Layout.preferredWidth: 76
+            Layout.preferredWidth: backend.columnWidths.size
             horizontalAlignment: Text.AlignRight
             text: row.sizeText
-            visible: row.sizeText !== ""
+            visible: row.sizeText !== "" && backend.hiddenColumns.indexOf("size") < 0
             font.pixelSize: 11
             color: Style.secondary
         }
 
         Text {
-            Layout.preferredWidth: 96
+            Layout.preferredWidth: backend.columnWidths.date
             horizontalAlignment: Text.AlignRight
             text: row.dateText
+            visible: row.width > 640 && !row.isApp && backend.hiddenColumns.indexOf("date") < 0
             font.pixelSize: 11
             color: Style.secondary
-            visible: row.width > 640 && !row.isApp
         }
     }
 
@@ -167,8 +213,9 @@ Item {
     MouseArea {
         id: pointer
         anchors.fill: parent
-        drag.target: dragProxy
-        drag.threshold: 12
+        drag.target: win.dragGhostItem
+        drag.threshold: 10
+        preventStealing: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
         onClicked: mouse => {

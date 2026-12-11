@@ -307,7 +307,12 @@ QVariant FileModel::data(const QModelIndex &index, int role) const {
     case SizeRole: return entry.size;
     // A folder has no size of its own: it is a place, not a file. Saying "0 B"
     // about one is what makes a file manager look like it doesn't know.
-    case SizeTextRole: return entry.isApp || entry.isDir ? QString() : humanSize(entry.size);
+    case SizeTextRole:
+        if (entry.isApp)
+            return QString();
+        if (entry.isDir)
+            return entry.sizeKnown ? humanSize(entry.size) : QString();
+        return humanSize(entry.size);
     case DateRole: return entry.modified;
     case DateTextRole: return humanDate(entry.modified);
     case CategoryRole: return int(entry.category);

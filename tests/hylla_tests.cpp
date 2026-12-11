@@ -797,6 +797,33 @@ private slots:
         QVERIFY(QFileInfo::exists(b));
     }
 
+    void aFoldersSizeCanBeAskedFor() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        QVERIFY(QDir(dir.path()).mkpath("big"));
+        makeFile(dir.path() + "/big", "one.bin", 4000);
+        makeFile(dir.path() + "/big", "two.bin", 2000);
+
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        backend.navigate(dir.path());
+        QTRY_VERIFY_WITH_TIMEOUT(backend.fileCount() >= 1, 5000);
+        backend.select(0);
+        QCOMPARE(backend.current().value("sizeText").toString(), QString());
+
+        backend.calculateSize(dir.path() + "/big");
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.current().value("sizeText").toString().isEmpty(), 15000);
+        QCOMPARE(backend.current().value("sizeText").toString(), backend.sizeText(6000));
+
+        // Columns keep the width and the visibility they were given.
+        backend.setColumnWidth("folder", 210);
+        QCOMPARE(backend.columnWidths().value("folder").toInt(), 210);
+        backend.toggleColumn("date");
+        QVERIFY(backend.hiddenColumns().contains("date"));
+        backend.toggleColumn("date");
+        QVERIFY(!backend.hiddenColumns().contains("date"));
+    }
+
     void forwardGoesBackToWhereYouCameFrom() {
         QTemporaryDir dir;
         QTemporaryDir settings;

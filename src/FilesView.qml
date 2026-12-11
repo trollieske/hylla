@@ -185,7 +185,7 @@ Item {
         }
     }
 
-    // The list's columns, named, and each one a way to sort by it. The widths
+    // The list's columns, named, sortable, resizable, and hideable. The widths
     // are the ones the rows use, so the words sit over the values.
     Rectangle {
         id: headers
@@ -206,23 +206,29 @@ Item {
 
             Repeater {
                 model: [
-                    { key: "name", label: qsTr("Name"), width: 0 },
-                    { key: "folder", label: qsTr("Folder"), width: 140 },
-                    { key: "kind", label: qsTr("Kind"), width: 64 },
-                    { key: "size", label: qsTr("Size"), width: 76 },
-                    { key: "date", label: qsTr("Date"), width: 96 }
+                    { key: "name", label: qsTr("Name") },
+                    { key: "folder", label: qsTr("Folder") },
+                    { key: "kind", label: qsTr("Kind") },
+                    { key: "size", label: qsTr("Size") },
+                    { key: "date", label: qsTr("Date") }
                 ]
 
                 delegate: Item {
                     id: header
                     required property var modelData
-                    Layout.fillWidth: header.modelData.width === 0
-                    Layout.preferredWidth: header.modelData.width === 0 ? 100 : header.modelData.width
+
+                    readonly property bool isName: header.modelData.key === "name"
+                    readonly property bool hidden: backend.hiddenColumns.indexOf(header.modelData.key) >= 0
+                    readonly property int columnWidth: isName ? 100 : backend.columnWidths[header.modelData.key]
+
+                    Layout.fillWidth: header.isName
+                    Layout.preferredWidth: header.isName ? 100 : header.columnWidth
                     Layout.fillHeight: true
-                    visible: header.modelData.key !== "folder" || list.width > 560
-                               && (header.modelData.key !== "date" || list.width > 640)
+                    visible: !header.hidden && (header.modelData.key !== "folder" || list.width > 560)
+                             && (header.modelData.key !== "date" || list.width > 640)
 
                     Text {
+                        id: headerLabel
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.right: header.modelData.key === "size" || header.modelData.key === "date" ? parent.right : undefined
                         anchors.left: header.modelData.key === "size" || header.modelData.key === "date" ? undefined : parent.left
@@ -234,11 +240,61 @@ Item {
 
                     MouseArea {
                         anchors.fill: parent
+                        anchors.rightMargin: header.isName ? 0 : 8
                         cursorShape: Qt.PointingHandCursor
                         enabled: header.modelData.key !== "folder"
                         onClicked: backend.setSort(header.modelData.key)
                     }
+
+                    // The edge of a column, dragged: the width of this column
+                    // and of the values under it, both at once.
+                    MouseArea {
+                        visible: !header.isName
+                        width: 10
+                        height: parent.height
+                        anchors.right: parent.right
+                        cursorShape: Qt.SplitHCursor
+                        property real pressX: 0
+                        property int pressWidth: 0
+                        onPressed: mouse => {
+                            pressX = mapToItem(null, mouse.x, 0).x;
+                            pressWidth = header.columnWidth;
+                        }
+                        onPositionChanged: mouse => {
+                            if (!pressed)
+                                return;
+                            backend.setColumnWidth(header.modelData.key,
+                                                   pressWidth + Math.round(mapToItem(null, mouse.x, 0).x - pressX));
+                        }
+                    }
                 }
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.RightButton
+            onClicked: columnsMenu.popup()
+        }
+    }
+
+    AppMenu {
+        id: columnsMenu
+
+        Repeater {
+            model: [
+                { key: "folder", label: qsTr("Folder") },
+                { key: "kind", label: qsTr("Kind") },
+                { key: "size", label: qsTr("Size") },
+                { key: "date", label: qsTr("Date") }
+            ]
+
+            AppMenuItem {
+                required property var modelData
+                text: modelData.label
+                checkable: true
+                checked: backend.hiddenColumns.indexOf(modelData.key) < 0
+                onTriggered: backend.toggleColumn(modelData.key)
             }
         }
     }
