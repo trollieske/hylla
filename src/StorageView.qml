@@ -194,44 +194,46 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 14
-                height: 40
+                height: 38
                 width: pickRow.implicitWidth + 24
                 radius: Style.chipRadius
-                color: theme.colors.darker_background || Qt.darker(theme.background, 1.35)
+                color: theme.background
                 border.width: 1
-                border.color: Style.hairline
+                border.color: Style.accentHairline
 
                 readonly property int pickedCount: Object.keys(view.picked).length
 
                 Row {
                     id: pickRow
                     anchors.centerIn: parent
-                    spacing: 10
+                    spacing: 8
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: qsTr("%n files", "", pickBar.pickedCount) + " · " + backend.sizeForPaths(Object.keys(view.picked))
                         font.pixelSize: 11
-                        color: theme.foreground
+                        font.weight: Font.DemiBold
+                        color: theme.accent
                     }
-                    Button {
-                        text: qsTr("Compress")
-                        font.pixelSize: 10
-                        Material.roundedScale: theme.radius
-                        focusPolicy: Qt.NoFocus
-                        onClicked: backend.compressPaths(Object.keys(view.picked))
+                    Rectangle { width: 1; height: 14; color: Style.hairline; anchors.verticalCenter: parent.verticalCenter }
+                    Rectangle {
+                        height: 24; width: scTxt.implicitWidth + 14; radius: Style.chipRadius
+                        color: scHover.containsMouse ? Style.controlHover : Style.control
+                        anchors.verticalCenter: parent.verticalCenter
+                        Text { id: scTxt; anchors.centerIn: parent; text: qsTr("Compress"); font.pixelSize: 11; color: theme.foreground }
+                        MouseArea { id: scHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.compressPaths(Object.keys(view.picked)) }
                     }
-                    Button {
-                        text: qsTr("Trash")
-                        font.pixelSize: 10
-                        Material.roundedScale: theme.radius
-                        focusPolicy: Qt.NoFocus
-                        onClicked: backend.trashPaths(Object.keys(view.picked))
+                    Rectangle {
+                        height: 24; width: stTxt.implicitWidth + 14; radius: Style.chipRadius
+                        color: stHover.containsMouse ? Style.dangerSoft : Style.control
+                        anchors.verticalCenter: parent.verticalCenter
+                        Text { id: stTxt; anchors.centerIn: parent; text: qsTr("Trash"); font.pixelSize: 11; color: stHover.containsMouse ? Style.danger : theme.foreground }
+                        MouseArea { id: stHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.trashPaths(Object.keys(view.picked)) }
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: qsTr("Clear")
-                        font.pixelSize: 10
+                        font.pixelSize: 11
                         color: Style.secondary
                         MouseArea {
                             anchors.fill: parent

@@ -40,10 +40,13 @@ QString runAndTake(const QString &program, const QStringList &arguments, int tim
 // The text of an XML part: the tags are not words, so they go, and the
 // entities that matter are put back.
 QString textFromXml(const QString &xml) {
+    static const QRegularExpression paraOpen(QStringLiteral("<w:p[ >]"));
+    static const QRegularExpression paraClose(QStringLiteral("</w:p>"));
+    static const QRegularExpression tags(QStringLiteral("<[^>]*>"));
     QString text = xml;
-    text.replace(QRegularExpression(QStringLiteral("<w:p[ >]")), QStringLiteral("\n<w:p "));
-    text.replace(QRegularExpression(QStringLiteral("</w:p>")), QStringLiteral("\n"));
-    text.replace(QRegularExpression(QStringLiteral("<[^>]*>")), QStringLiteral(" "));
+    text.replace(paraOpen, QStringLiteral("\n<w:p "));
+    text.replace(paraClose, QStringLiteral("\n"));
+    text.replace(tags, QStringLiteral(" "));
     text.replace(QLatin1String("&amp;"), QLatin1String("&"));
     text.replace(QLatin1String("&lt;"), QLatin1String("<"));
     text.replace(QLatin1String("&gt;"), QLatin1String(">"));
@@ -71,8 +74,11 @@ QString readOfficePart(const QString &path, const QString &part) {
 } // namespace
 
 QString textCacheDirectory() {
-    const QString directory = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/text");
-    QDir().mkpath(directory);
+    static const QString directory = [] {
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/text");
+        QDir().mkpath(dir);
+        return dir;
+    }();
     return directory;
 }
 
@@ -86,28 +92,10 @@ bool canReadPdfText() {
     return available;
 }
 
-QString cachedFileText(const QString &path) {
-    QFile file(cachePath(path));
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    // A file that had no words in it is cached as a single newline, so it is
-    // not read again on every start.
-    const QString text = QString::fromUtf8(file.readAll()).trimmed();
-    return text == QLatin1String(".") ? QString() : text;
-}
+namespace {
 
-QString readTextInFile(const QString &path) {
-    const QFileInfo info(path);
-    if (!info.isFile() || info.size() == 0 || info.size() > 40LL * 1000 * 1000)
-        return {};
-    const QString suffix = info.suffix().toLower();
-
-    QString text;
-    if (QStringList{"png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif"}.contains(suffix)) {
-        if (!canReadImageText())
-            return {};
-        // Every language tesseract has installed, so a Norwegian screenshot is
-        // read as Norwegian.
+const QString &tesseractLanguages() {
+    static const QString joined = [] {
         QStringList languages;
         const QString trained = QLatin1String("/usr/share/tesseract-ocr/5/tessdata/");
         for (const QString &candidate : QDir(trained).entryList({QStringLiteral("*.traineddata")}, QDir::Files)) {
@@ -115,15 +103,52 @@ QString readTextInFile(const QString &path) {
             if (code != QLatin1String("osd") && code != QLatin1String("equ"))
                 languages.append(code);
         }
+        return languages.join(QLatin1Char('+'));
+    }();
+    return joined;
+}
+
+bool readCachedEntry(const QString &path, QString *out) {
+    const QString file = cachePath(path);
+    QFile cached(file);
+    if (!cached.open(QIODevice::ReadOnly))
+        return false;
+    const QString text = QString::fromUtf8(cached.readAll()).trimmed();
+    if (out)
+        *out = text == QLatin1String(".") ? QString() : text;
+    return true;
+}
+
+} // namespace
+
+QString cachedFileText(const QString &path) {
+    QString text;
+    return readCachedEntry(path, &text) ? text : QString();
+}
+
+QString readTextInFile(const QString &path) {
+    const QFileInfo info(path);
+    if (!info.isFile() || info.size() == 0 || info.size() > 40LL * 1000 * 1000)
+        return {};
+    const QString suffix = info.suffix().toLower();
+    static const QSet<QString> imageExts{"png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif"};
+    static const QSet<QString> plainExts{
+        "txt", "md", "markdown", "org", "rst", "tex", "csv", "tsv", "json", "yaml", "yml", "toml",
+        "ini", "conf", "log", "srt", "vtt", "html", "htm", "xml", "svg", "js", "ts", "py", "c",
+        "cc", "cpp", "h", "hpp", "rs", "go", "lua", "sh", "bash", "zsh", "fish", "css", "scss",
+        "sql", "desktop", "service"};
+
+    QString text;
+    if (imageExts.contains(suffix)) {
+        if (!canReadImageText())
+            return {};
         QStringList arguments{path, QStringLiteral("stdout"), QStringLiteral("--psm"), QStringLiteral("3")};
-        if (!languages.isEmpty())
-            arguments << QStringLiteral("-l") << languages.join(QLatin1Char('+'));
+        if (!tesseractLanguages().isEmpty())
+            arguments << QStringLiteral("-l") << tesseractLanguages();
         text = runAndTake(QStringLiteral("tesseract"), arguments, 45000).simplified();
     } else if (suffix == QLatin1String("pdf")) {
         if (!canReadPdfText())
             return {};
-        // The first forty pages are what a search needs; a 400-page manual
-        // would take a minute and answer nothing more.
         text = runAndTake(QStringLiteral("pdftotext"),
                           {QStringLiteral("-q"), QStringLiteral("-f"), QStringLiteral("1"), QStringLiteral("-l"),
                            QStringLiteral("40"), QStringLiteral("-layout"), path, QStringLiteral("-")},
@@ -137,11 +162,7 @@ QString readTextInFile(const QString &path) {
         text = textFromXml(runAndTake(QStringLiteral("bsdtar"), {QStringLiteral("-xOf"), path, QStringLiteral("ppt/slides/*.xml")}));
     } else if (suffix == QLatin1String("xlsx")) {
         text = readOfficePart(path, QStringLiteral("xl/sharedStrings.xml"));
-    } else if (QStringList{"txt", "md", "markdown", "org", "rst", "tex", "csv", "tsv", "json", "yaml", "yml", "toml",
-                           "ini", "conf", "log", "srt", "vtt", "html", "htm", "xml", "svg", "js", "ts", "py", "c",
-                           "cc", "cpp", "h", "hpp", "rs", "go", "lua", "sh", "bash", "zsh", "fish", "css", "scss",
-                           "sql", "desktop", "service", "conf"}
-                              .contains(suffix)) {
+    } else if (plainExts.contains(suffix)) {
         text = readPlainText(path);
         if (suffix == QLatin1String("html") || suffix == QLatin1String("htm") || suffix == QLatin1String("xml")
             || suffix == QLatin1String("svg"))
@@ -162,9 +183,12 @@ void indexFileTexts(const QStringList &paths, const std::function<void(const QSt
     for (const QString &path : paths) {
         if (cancelled && cancelled())
             return;
-        const QString cached = cachedFileText(path);
-        if (!cached.isEmpty()) {
-            done(path, cached);
+        QString cached;
+        // A cache hit — even when empty — means this unchanged file was
+        // already read once, so never re-run tesseract or pdftotext on it.
+        if (readCachedEntry(path, &cached)) {
+            if (!cached.isEmpty())
+                done(path, cached);
             continue;
         }
         const QString text = readTextInFile(path);

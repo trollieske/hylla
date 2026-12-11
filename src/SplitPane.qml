@@ -31,6 +31,8 @@ Rectangle {
     }
 
     function refresh() {
+        if (!pane.visible)
+            return;
         rows = backend.listing(folderPath);
     }
 

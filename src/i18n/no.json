@@ -18,6 +18,10 @@
     "one": "%n app",
     "other": "%n apps"
   },
+  "%n days ago": {
+    "one": "%n dag siden",
+    "other": "%n dager siden"
+  },
   "%n files": {
     "one": "%n fil",
     "other": "%n filer"
@@ -367,6 +371,7 @@
   "Size in pixels": "Størrelse i piksler",
   "Size, biggest first": "Størrelse, største først",
   "Size, smallest first": "Størrelse, minste først",
+  "Smallest first": "Minste først",
   "Smart search": "Smart søk",
   "Smart search needs an OpenRouter key": "Smart søk trenger en OpenRouter-nøkkel",
   "Smart search settings": "Innstillinger for smart søk",

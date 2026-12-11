@@ -53,7 +53,7 @@ SearchAssistant::SearchAssistant(QSettings *settings, QObject *parent) : QObject
     m_endpoint = m_settings->value(QStringLiteral("searchAssistant/endpoint")).toString();
     m_apiKey = m_settings->value(QStringLiteral("searchAssistant/apiKey")).toString();
     if (m_model.isEmpty())
-        m_model = m_provider == QLatin1String("jopenrouter") ? QString() : QStringLiteral("openai/gpt-4o-mini");
+        m_model = m_provider == QLatin1String("local") ? QStringLiteral("llama3.1") : QStringLiteral("openai/gpt-4o-mini");
     if (m_provider == QLatin1String("local") && m_model == QLatin1String("openai/gpt-4o-mini"))
         m_model = QStringLiteral("llama3.1");
     m_timeout = new QTimer(this);

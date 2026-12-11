@@ -476,6 +476,8 @@ void Backend::startScan() {
     disconnect(&m_scanWatcher, nullptr, this, nullptr);
     connect(&m_scanWatcher, &QFutureWatcher<void>::finished, this, [this] {
         m_all = *m_scanResult;
+        rebuildPathIndex();
+        invalidateModelSource();
         m_scanning = false;
         m_duplicates.clear();
         m_dupGroups.clear();
@@ -570,15 +572,13 @@ void Backend::applyView() {
     // A search in a folder can stay in the folder or go through the whole
     // library; the switch says which, and the title says what you are seeing.
     const bool searchingAll = !m_query.trimmed().isEmpty() && m_searchEverywhere;
-    if (m_section == QLatin1String("folder") && !searchingAll) {
-        list->setEntries(m_folderEntries);
-    } else if (m_section == QLatin1String("trash")) {
-        list->setEntries(m_trashEntries);
-    } else if (m_section.startsWith(QStringLiteral("cleanup:"))) {
-        // The card's own review list is already in the model.
-    } else {
-        list->setEntries(m_all);
-    }
+    ModelSource targetSource = ModelSource::Library;
+    if (m_section == QLatin1String("folder") && !searchingAll)
+        targetSource = ModelSource::Folder;
+    else if (m_section == QLatin1String("trash"))
+        targetSource = ModelSource::Trash;
+    else if (m_section.startsWith(QStringLiteral("cleanup:")))
+        targetSource = ModelSource::Cleanup;
 
     if (!m_query.trimmed().isEmpty()) {
         const ParsedQuery parsed = parseSearchQuery(m_query);
@@ -678,13 +678,26 @@ void Backend::applyView() {
                                    {QStringLiteral("words"), QString()}});
     }
 
-    list->setFilter(filter);
     // Applications read best by name; everything else by when it changed,
     // unless the user has picked a sort of their own.
-    if (m_section == QLatin1String("apps") && m_sortKey == QLatin1String("date"))
-        list->setSort(QStringLiteral("name"), false);
-    else
-        list->setSort(m_sortKey, m_descending);
+    const QString effectiveSort = (m_section == QLatin1String("apps") && m_sortKey == QLatin1String("date"))
+        ? QStringLiteral("name") : m_sortKey;
+    const bool effectiveDesc = (m_section == QLatin1String("apps") && m_sortKey == QLatin1String("date"))
+        ? false : m_descending;
+
+    // Reload entries into the model only when the backing dataset changed;
+    // typing in the search field reuses the cached folded search index in place.
+    const bool sourceChanged = (targetSource != ModelSource::Cleanup)
+        && (targetSource != m_modelSource || m_loadedRevision != m_sourceRevision);
+    if (sourceChanged) {
+        const QVector<Entry> &backing = targetSource == ModelSource::Folder ? m_folderEntries
+            : targetSource == ModelSource::Trash ? m_trashEntries : m_all;
+        list->setEntriesAndFilter(backing, filter, effectiveSort, effectiveDesc ? 1 : 0);
+        m_modelSource = targetSource;
+        m_loadedRevision = m_sourceRevision;
+    } else {
+        list->setFilterAndSort(filter, effectiveSort, effectiveDesc);
+    }
 
     m_title = searchingAll ? tr("Results") : sectionTitle(m_section);
     if (m_view == QLatin1String("library") && m_section == QLatin1String("folder") && !searchingAll)
@@ -715,19 +728,48 @@ void Backend::refreshIndex() {
     // so cleaning up one copy doesn't throw away the rest of what was found.
     pruneDuplicates();
 
+    // Single pass over m_all for category counts/sizes, library totals, recent
+    // previews, and largest files — avoids 15+ repeated scans and Entry copies.
+    constexpr int kCatCount = int(Category::Count);
+    int catCounts[kCatCount] = {};
+    qint64 catBytes[kCatCount] = {};
+    int storageCounts[kCatCount] = {};
+    qint64 storageBytes[kCatCount] = {};
+    m_libraryBytes = 0;
+    m_appCount = 0;
+
+    QVector<const Entry *> recentPtrs;
+    QVector<const Entry *> bigPtrs;
+    recentPtrs.reserve(m_all.size());
+    bigPtrs.reserve(m_all.size());
+
+    for (const Entry &entry : std::as_const(m_all)) {
+        const int ci = int(entry.category);
+        if (ci >= 0 && ci < kCatCount) {
+            ++catCounts[ci];
+            catBytes[ci] += entry.size;
+        }
+        if (entry.isApp) {
+            ++m_appCount;
+            continue;
+        }
+        m_libraryBytes += entry.size;
+        if (ci >= 0 && ci < kCatCount) {
+            ++storageCounts[ci];
+            storageBytes[ci] += entry.size;
+        }
+        if (entry.size > 0)
+            bigPtrs.append(&entry);
+        if (!thumbOf(entry).isEmpty())
+            recentPtrs.append(&entry);
+    }
+
     const Category categories[] = {Category::Images, Category::Videos, Category::Music,
                                    Category::Documents, Category::Archives, Category::Apps};
     for (Category category : categories) {
-        int count = 0;
-        qint64 bytes = 0;
-        for (const Entry &entry : std::as_const(m_all)) {
-            if (entry.category != category)
-                continue;
-            ++count;
-            bytes += entry.size;
-        }
-        // Applications are counted, not weighed: a launcher entry has no size
-        // of its own to add up.
+        const int ci = int(category);
+        const int count = catCounts[ci];
+        const qint64 bytes = catBytes[ci];
         m_shelves.append(QVariantMap{
             {QStringLiteral("key"), categoryKey(category)},
             {QStringLiteral("label"), categoryLabel(category)},
@@ -735,20 +777,15 @@ void Backend::refreshIndex() {
             {QStringLiteral("countText"), category == Category::Apps ? tr("%n apps", "", count) : tr("%n files", "", count)},
             {QStringLiteral("sizeText"), category == Category::Apps ? QString() : humanSize(bytes)},
             {QStringLiteral("bytes"), bytes},
-            {QStringLiteral("category"), int(category)},
+            {QStringLiteral("category"), ci},
         });
     }
 
-    QVector<Entry> recent;
-    recent.reserve(m_all.size());
-    for (const Entry &entry : std::as_const(m_all))
-        if (!entry.isApp && !thumbOf(entry).isEmpty())
-            recent.append(entry);
-    std::sort(recent.begin(), recent.end(), [](const Entry &a, const Entry &b) { return a.added > b.added; });
-    if (recent.size() > 14)
-        recent.resize(14);
-    for (const Entry &entry : std::as_const(recent))
-        m_recent.append(fileMap(entry));
+    const int recentLimit = qMin(14, int(recentPtrs.size()));
+    std::partial_sort(recentPtrs.begin(), recentPtrs.begin() + recentLimit, recentPtrs.end(),
+                      [](const Entry *a, const Entry *b) { return a->added > b->added; });
+    for (int i = 0; i < recentLimit; ++i)
+        m_recent.append(fileMap(*recentPtrs[i]));
 
     struct Card {
         const char *id;
@@ -800,47 +837,26 @@ void Backend::refreshIndex() {
         });
     }
 
-    // What the library weighs, shelf by shelf, and the biggest files in it.
-    m_libraryBytes = 0;
-    m_appCount = 0;
-    for (const Entry &entry : std::as_const(m_all)) {
-        if (entry.isApp) {
-            ++m_appCount;
-            continue;
-        }
-        m_libraryBytes += entry.size;
-    }
     for (Category category : {Category::Images, Category::Videos, Category::Music, Category::Documents,
                               Category::Archives, Category::Apps, Category::Other}) {
-        qint64 bytes = 0;
-        int count = 0;
-        for (const Entry &entry : std::as_const(m_all)) {
-            if (entry.category != category || entry.isApp)
-                continue;
-            bytes += entry.size;
-            ++count;
-        }
-        if (count == 0)
+        const int ci = int(category);
+        if (storageCounts[ci] == 0)
             continue;
         m_storageShelves.append(QVariantMap{
             {QStringLiteral("key"), categoryKey(category)},
             {QStringLiteral("label"), categoryLabel(category)},
-            {QStringLiteral("bytes"), bytes},
-            {QStringLiteral("sizeText"), humanSize(bytes)},
-            {QStringLiteral("count"), count},
-            {QStringLiteral("share"), m_libraryBytes > 0 ? double(bytes) / double(m_libraryBytes) : 0.0},
+            {QStringLiteral("bytes"), storageBytes[ci]},
+            {QStringLiteral("sizeText"), humanSize(storageBytes[ci])},
+            {QStringLiteral("count"), storageCounts[ci]},
+            {QStringLiteral("share"), m_libraryBytes > 0 ? double(storageBytes[ci]) / double(m_libraryBytes) : 0.0},
         });
     }
 
-    QVector<Entry> big;
-    big.reserve(m_all.size());
-    for (const Entry &entry : std::as_const(m_all))
-        if (!entry.isApp && entry.size > 0)
-            big.append(entry);
-    std::sort(big.begin(), big.end(), [](const Entry &a, const Entry &b) { return a.size > b.size; });
-    if (big.size() > 40)
-        big.resize(40);
-    for (const Entry &entry : std::as_const(big)) {
+    const int bigLimit = qMin(40, int(bigPtrs.size()));
+    std::partial_sort(bigPtrs.begin(), bigPtrs.begin() + bigLimit, bigPtrs.end(),
+                      [](const Entry *a, const Entry *b) { return a->size > b->size; });
+    for (int i = 0; i < bigLimit; ++i) {
+        const Entry &entry = *bigPtrs[i];
         m_largest.append(QVariantMap{
             {QStringLiteral("path"), entry.path},
             {QStringLiteral("name"), entry.name},
@@ -1005,6 +1021,7 @@ void Backend::setSection(const QString &section) {
         m_folder.clear();
         m_query.clear();
         m_trashEntries = scanTrash();
+        invalidateModelSource();
         m_title = tr("Trash");
         qint64 bytes = 0;
         for (const Entry &entry : std::as_const(m_trashEntries))
@@ -1012,8 +1029,9 @@ void Backend::setSection(const QString &section) {
         m_subtitle = tr("%n files", "", int(m_trashEntries.size())) + QStringLiteral(" · ") + humanSize(bytes)
             + QStringLiteral(" · ") + tr("put back what you still want");
         m_selected = 0;
-        m_model->setEntries(m_trashEntries);
-        m_model->setFilter(Filter{});
+        m_model->setEntriesAndFilter(m_trashEntries, Filter{});
+        m_modelSource = ModelSource::Trash;
+        m_loadedRevision = m_sourceRevision;
         emit viewChanged();
         select(0);
         return;
@@ -1127,6 +1145,7 @@ void Backend::navigate(const QString &path) {
 
 void Backend::openFolder(const QString &clean, bool remember) {
     m_folderEntries = readFolder(clean, m_showHidden);
+    invalidateModelSource();
     if (remember && !m_folder.isEmpty() && m_folder != clean) {
         m_history.append(m_folder);
         if (m_history.size() > 64)
@@ -1138,7 +1157,6 @@ void Backend::openFolder(const QString &clean, bool remember) {
     m_cleanupTitle.clear();
     m_query.clear();
     m_selected = 0;
-    m_model->setEntries(m_folderEntries);
     applyView();
 }
 
@@ -1605,6 +1623,7 @@ void Backend::removeFromLibrary(const QStringList &paths) {
         if (!gone.contains(entry.path))
             kept.append(entry);
     m_all = std::move(kept);
+    rebuildPathIndex();
 
     // The folder being browsed is a live listing, and a clean up review list is
     // a copy, so both drop the trashed files themselves.
@@ -1613,6 +1632,7 @@ void Backend::removeFromLibrary(const QStringList &paths) {
         if (!gone.contains(entry.path))
             folderKept.append(entry);
     m_folderEntries = std::move(folderKept);
+    invalidateModelSource();
     for (CleanupList &list : m_cleanupLists) {
         QVector<Entry> listKept;
         for (const Entry &entry : std::as_const(list.entries))
@@ -1733,24 +1753,38 @@ void Backend::pinSelected() {
 // The words inside files — screenshots, PDFs, office documents, text — read
 // once each, in the background, so a search for a word you saw in a document
 // finds the document.
+void Backend::rebuildPathIndex() {
+    m_pathIndex.clear();
+    m_pathIndex.reserve(m_all.size());
+    for (int i = 0; i < m_all.size(); ++i)
+        m_pathIndex.insert(m_all[i].path, i);
+}
+
 void Backend::indexImageTexts() {
     if (m_readingText)
         return;
-    QStringList readable;
-    static const QSet<QString> textSuffixes{
-        "png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif", "pdf", "docx", "odt", "pptx", "xlsx",
-        "txt", "md", "markdown", "org", "rst", "tex", "csv", "tsv", "json", "yaml", "yml", "toml", "ini",
-        "conf", "log", "srt", "vtt", "html", "htm", "xml", "svg", "js", "ts", "py", "c", "cc", "cpp", "h",
-        "hpp", "rs", "go", "lua", "sh", "bash", "zsh", "fish", "css", "scss", "sql", "desktop", "service"};
+    // Prioritize documents, text files and screenshots before regular photos
+    // so the most searchable content is ready first.
+    QStringList priority;
+    QStringList photos;
+    static const QSet<QString> imageSuffixes{"png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif"};
+    static const QSet<QString> docSuffixes{
+        "pdf", "docx", "odt", "pptx", "xlsx", "txt", "md", "markdown", "org", "rst", "tex", "csv", "tsv", "json",
+        "yaml", "yml", "toml", "ini", "conf", "log", "srt", "vtt", "html", "htm", "xml", "svg", "js", "ts", "py",
+        "c", "cc", "cpp", "h", "hpp", "rs", "go", "lua", "sh", "bash", "zsh", "fish", "css", "scss", "sql",
+        "desktop", "service"};
     for (const Entry &entry : std::as_const(m_all)) {
         if (entry.isApp || entry.size == 0 || entry.size > 40LL * 1000 * 1000)
             continue;
-        if (!textSuffixes.contains(entry.suffix))
-            continue;
-        readable.append(entry.path);
-        if (readable.size() >= 4000)
-            break;
+        if (docSuffixes.contains(entry.suffix) || isScreenshot(entry))
+            priority.append(entry.path);
+        else if (imageSuffixes.contains(entry.suffix))
+            photos.append(entry.path);
     }
+    QStringList readable = std::move(priority);
+    readable.append(photos);
+    if (readable.size() > 4000)
+        readable.resize(4000);
     if (readable.isEmpty())
         return;
 
@@ -1759,20 +1793,33 @@ void Backend::indexImageTexts() {
     QPointer<Backend> self(this);
     m_textWatcher.setFuture(QtConcurrent::run([self, readable] {
         QEventLoopLocker locker;
+        QVector<QPair<QString, QString>> batch;
+        batch.reserve(48);
+        auto flush = [&] {
+            if (batch.isEmpty() || !self)
+                return;
+            auto chunk = std::move(batch);
+            batch.clear();
+            batch.reserve(48);
+            QMetaObject::invokeMethod(
+                self,
+                [self, chunk = std::move(chunk)] {
+                    if (!self)
+                        return;
+                    for (const auto &pair : chunk)
+                        self->setEntryText(pair.first, pair.second);
+                },
+                Qt::QueuedConnection);
+        };
         indexFileTexts(
             readable,
-            [self](const QString &path, const QString &text) {
-                if (!self)
-                    return;
-                QMetaObject::invokeMethod(
-                    self,
-                    [self, path, text] {
-                        if (self)
-                            self->setEntryText(path, text);
-                    },
-                    Qt::QueuedConnection);
+            [&](const QString &path, const QString &text) {
+                batch.append({path, text});
+                if (batch.size() >= 48)
+                    flush();
             },
             [self] { return self.isNull(); });
+        flush();
     }));
     disconnect(&m_textWatcher, nullptr, this, nullptr);
     connect(&m_textWatcher, &QFutureWatcher<void>::finished, this, [this] {
@@ -1784,18 +1831,17 @@ void Backend::indexImageTexts() {
 }
 
 void Backend::setEntryText(const QString &path, const QString &text) {
-    bool found = false;
-    for (Entry &entry : m_all) {
-        if (entry.path != path)
-            continue;
-        entry.text = text.left(40000);
-        found = true;
-        break;
-    }
-    if (!found)
+    const auto it = m_pathIndex.constFind(path);
+    if (it == m_pathIndex.constEnd())
         return;
-    // A picture that now has words in it may belong in the results on screen,
-    // but redrawing once per picture would be worse than a moment's wait.
+    const int idx = it.value();
+    if (idx < 0 || idx >= m_all.size() || m_all[idx].path != path)
+        return;
+    const QString clipped = text.left(40000);
+    if (m_all[idx].text == clipped)
+        return;
+    m_all[idx].text = clipped;
+    invalidateModelSource();
     if (!m_query.isEmpty() && !m_refilter->isActive())
         m_refilter->start();
 }
@@ -1986,6 +2032,7 @@ void Backend::openCleanup(const QString &id) {
                 m_cleanupTitle = map.value(QStringLiteral("title")).toString();
         }
         m_model->setEntries(list.entries);
+        m_modelSource = ModelSource::Cleanup;
         m_selected = 0;
         applyView();
         return;
@@ -2303,7 +2350,8 @@ bool Backend::renamePath(const QString &path, const QString &newName) {
         break;
     }
     setMessage(tr("Renamed to %1").arg(name));
-    m_model->setEntries(m_all);
+    rebuildPathIndex();
+    invalidateModelSource();
     applyView();
     refreshIndex();
     return true;
@@ -2422,6 +2470,7 @@ void Backend::restorePaths(const QStringList &paths) {
         }
         setMessage(tr("Put back %n files", "", int(paths.size())));
         m_trashEntries = scanTrash();
+        invalidateModelSource();
         applyView();
         startScan();
         if (m_section == QLatin1String("trash"))
@@ -2688,7 +2737,7 @@ void Backend::calculateSize(const QString &path) {
                     }
                 }
                 self->setMessage(tr("%1 holds %2").arg(QFileInfo(path).fileName()).arg(humanSize(total)));
-                self->m_model->setEntries(self->m_all);
+                self->invalidateModelSource();
                 self->applyView();
             },
             Qt::QueuedConnection);

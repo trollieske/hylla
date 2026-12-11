@@ -54,7 +54,17 @@ const char *suffixesFor(Category category) {
 
 // Case, accents and the kind of space don't count: "cafe" finds "Café",
 // "pa" finds "på", so a search written without the right keys still works.
+// Pure ASCII strings take a zero-normalization fast path.
 QString fold(const QString &text) {
+    bool asciiOnly = true;
+    for (const QChar ch : text) {
+        if (ch.unicode() >= 128) {
+            asciiOnly = false;
+            break;
+        }
+    }
+    if (asciiOnly)
+        return text.toLower();
     QString out = text.normalized(QString::NormalizationForm_D);
     QString stripped;
     stripped.reserve(out.size());
@@ -324,13 +334,15 @@ QVariant FileModel::data(const QModelIndex &index, int role) const {
         case Category::Images: return QStringLiteral("image");
         case Category::Videos: return QStringLiteral("video");
         case Category::Music: return QStringLiteral("audio");
-        case Category::Documents:
+        case Category::Documents: {
             if (entry.suffix == "pdf")
                 return QStringLiteral("pdf");
-            if (QStringList{"txt", "md", "markdown", "json", "yaml", "yml", "toml", "ini", "conf", "log", "csv", "html", "xml", "org", "rst", "tex"}
-                    .contains(entry.suffix))
+            static const QSet<QString> textExts{"txt", "md", "markdown", "json", "yaml", "yml", "toml", "ini",
+                                                "conf", "log", "csv", "html", "xml", "org", "rst", "tex"};
+            if (textExts.contains(entry.suffix))
                 return QStringLiteral("text");
             return QStringLiteral("none");
+        }
         default: return QStringLiteral("none");
         }
     }
@@ -375,11 +387,28 @@ QHash<int, QByteArray> FileModel::roleNames() const {
 }
 
 void FileModel::setEntries(QVector<Entry> entries) {
-    beginResetModel();
     m_entries = std::move(entries);
-    m_visible.clear();
-    m_bytes = 0;
-    endResetModel();
+    m_folded.clear();
+    rebuild();
+}
+
+void FileModel::setEntriesAndFilter(QVector<Entry> entries, const Filter &filter, const QString &sortKey, int descending) {
+    m_entries = std::move(entries);
+    m_folded.clear();
+    m_filter = filter;
+    if (!sortKey.isEmpty())
+        m_sortKey = sortKey;
+    if (descending >= 0)
+        m_descending = descending > 0;
+    rebuild();
+}
+
+void FileModel::setFilterAndSort(const Filter &filter, const QString &sortKey, bool descending) {
+    if (m_filter == filter && m_sortKey == sortKey && m_descending == descending)
+        return;
+    m_filter = filter;
+    m_sortKey = sortKey;
+    m_descending = descending;
     rebuild();
 }
 
@@ -391,6 +420,8 @@ void FileModel::setFilter(const Filter &filter) {
 }
 
 void FileModel::setSort(const QString &key, bool descending) {
+    if (m_sortKey == key && m_descending == descending)
+        return;
     m_sortKey = key;
     m_descending = descending;
     rebuild();
@@ -400,25 +431,96 @@ void FileModel::rebuild() {
     QVector<int> visible;
     visible.reserve(m_entries.size());
     qint64 bytes = 0;
-    auto collect = [&](const Filter &filter) {
+
+    // Pre-compute text query pieces once instead of splitting/folding per file.
+    const bool needsHaystack = !m_filter.text.isEmpty() || !m_filter.hints.isEmpty()
+        || !m_filter.phrases.isEmpty() || !m_filter.textNot.isEmpty();
+    if (needsHaystack && m_folded.size() != m_entries.size())
+        m_folded.resize(m_entries.size());
+
+    const QStringList queryWords = m_filter.text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    QStringList foldedPhrases;
+    foldedPhrases.reserve(m_filter.phrases.size());
+    for (const QString &phrase : m_filter.phrases)
+        foldedPhrases.append(fold(phrase));
+    QStringList foldedNot;
+    foldedNot.reserve(m_filter.textNot.size());
+    for (const QString &word : m_filter.textNot)
+        foldedNot.append(fold(word));
+
+    static const QSet<QString> installerExts{"appimage", "deb", "rpm", "exe", "msi", "dmg", "pkg", "run", "snap", "flatpakref"};
+
+    auto matchesFast = [&](int index, bool fuzzy) -> bool {
+        const Entry &entry = m_entries[index];
+        if (!m_filter.categories.isEmpty() && !m_filter.categories.contains(int(entry.category)))
+            return false;
+        if (!m_filter.folder.isEmpty() && entry.folder != m_filter.folder)
+            return false;
+        if (!m_filter.folderContains.isEmpty() && !entry.folder.contains(m_filter.folderContains, Qt::CaseInsensitive))
+            return false;
+        if (!m_filter.suffixes.isEmpty() && !m_filter.suffixes.contains(entry.suffix))
+            return false;
+        if (m_filter.minSize >= 0 && entry.size < m_filter.minSize)
+            return false;
+        if (m_filter.maxSize >= 0 && entry.size > m_filter.maxSize)
+            return false;
+        if (m_filter.after && entry.modified < m_filter.after && entry.added < m_filter.after)
+            return false;
+        if (m_filter.before && entry.modified >= m_filter.before && entry.added >= m_filter.before)
+            return false;
+        if (m_filter.screenshotsOnly && !isScreenshot(entry))
+            return false;
+        if (m_filter.installersOnly && !installerExts.contains(entry.suffix))
+            return false;
+        if (!m_filter.categoriesNot.isEmpty() && m_filter.categoriesNot.contains(int(entry.category)))
+            return false;
+        if (!m_filter.sources.isEmpty()) {
+            bool found = false;
+            for (const QString &source : m_filter.sources) {
+                if (entry.source.contains(source, Qt::CaseInsensitive)) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                return false;
+        }
+        if (needsHaystack) {
+            QString &haystack = m_folded[index];
+            if (haystack.isEmpty())
+                haystack = searchable(entry);
+            for (const QString &word : queryWords)
+                if (!containsWord(haystack, word, fuzzy))
+                    return false;
+            for (const QRegularExpression &hint : m_filter.hints)
+                if (!hint.match(haystack).hasMatch())
+                    return false;
+            for (const QString &phrase : foldedPhrases)
+                if (!haystack.contains(phrase))
+                    return false;
+            for (const QString &word : foldedNot)
+                if (containsWord(haystack, word))
+                    return false;
+        }
+        return true;
+    };
+
+    auto collect = [&](bool fuzzy) {
         visible.clear();
         bytes = 0;
         for (int i = 0; i < m_entries.size(); ++i) {
-            if (filter.matches(m_entries[i])) {
+            if (matchesFast(i, fuzzy)) {
                 visible.append(i);
                 bytes += m_entries[i].size;
             }
         }
     };
-    collect(m_filter);
+    collect(m_filter.fuzzy);
 
     // As spelled, nothing matched. Try once more allowing one letter to be
     // wrong, added or missing, which is how a hurried search usually is.
-    if (visible.isEmpty() && !m_filter.fuzzy && (!m_filter.text.isEmpty() || !m_filter.hints.isEmpty())) {
-        Filter forgiving = m_filter;
-        forgiving.fuzzy = true;
-        collect(forgiving);
-    }
+    if (visible.isEmpty() && !m_filter.fuzzy && (!m_filter.text.isEmpty() || !m_filter.hints.isEmpty()))
+        collect(true);
 
     // With a search on, what matches the name itself comes before what only
     // matches a description: searching "writing" should put Write at the top,
@@ -427,17 +529,16 @@ void FileModel::rebuild() {
     QVector<int> scores;
     if (ranked) {
         scores.resize(m_entries.size());
-        const QStringList words = m_filter.text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        for (int i = 0; i < m_entries.size(); ++i) {
-            const QString name = m_entries[i].name.toLower();
+        for (int idx : visible) {
+            const QString name = m_entries[idx].name.toLower();
             int score = 0;
             for (const QRegularExpression &hint : m_filter.hints)
                 if (hint.match(name).hasMatch())
                     score += 4;
-            for (const QString &word : words)
+            for (const QString &word : queryWords)
                 if (containsWord(name, word))
                     score += 2;
-            scores[i] = score;
+            scores[idx] = score;
         }
     }
 

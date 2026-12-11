@@ -127,6 +127,8 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     void setEntries(QVector<Entry> entries);
+    void setEntriesAndFilter(QVector<Entry> entries, const Filter &filter, const QString &sortKey = {}, int descending = -1);
+    void setFilterAndSort(const Filter &filter, const QString &sortKey, bool descending);
     void setFilter(const Filter &filter);
     const Filter &filter() const { return m_filter; }
 
@@ -151,6 +153,7 @@ private:
     void rebuild();
 
     QVector<Entry> m_entries;
+    mutable QVector<QString> m_folded;
     QVector<int> m_visible;
     Filter m_filter;
     QString m_sortKey = QStringLiteral("date");

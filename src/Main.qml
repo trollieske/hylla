@@ -526,7 +526,7 @@ ApplicationWindow {
                     objectName: "searchField"
                     anchors.left: searchGlyph.right
                     anchors.leftMargin: 7
-                    anchors.right: sparkleGlyph.left
+                    anchors.right: sparkleGlyph.visible ? sparkleGlyph.left : (clearGlyph.visible ? clearGlyph.left : keyHint.left)
                     anchors.rightMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
                     color: theme.foreground
@@ -552,7 +552,8 @@ ApplicationWindow {
                 Text {
                     anchors.left: searchGlyph.right
                     anchors.leftMargin: 7
-                    anchors.right: clearGlyph.left
+                    anchors.right: keyHint.left
+                    anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Search files and folders")
                     font.pixelSize: 12
@@ -563,8 +564,9 @@ ApplicationWindow {
 
                 // Subtle keycap hint when empty and unfocused.
                 Rectangle {
-                    anchors.right: sparkleGlyph.left
-                    anchors.rightMargin: 6
+                    id: keyHint
+                    anchors.right: sparkleGlyph.visible ? sparkleGlyph.left : parent.right
+                    anchors.rightMargin: sparkleGlyph.visible ? 6 : 9
                     anchors.verticalCenter: parent.verticalCenter
                     width: 18
                     height: 18
@@ -583,21 +585,22 @@ ApplicationWindow {
                     }
                 }
 
+                // Only shown when the user explicitly opts into Smart Search AI in Settings.
                 Glyph {
                     id: sparkleGlyph
                     name: "sparkle"
                     size: 13
-                    anchors.right: clearGlyph.left
-                    anchors.rightMargin: 6
+                    visible: assistant.enabled
+                    anchors.right: clearGlyph.visible ? clearGlyph.left : parent.right
+                    anchors.rightMargin: clearGlyph.visible ? 6 : 9
                     anchors.verticalCenter: parent.verticalCenter
-                    color: assistant.enabled ? theme.accent : win.muted
-                    opacity: assistant.enabled ? 1 : 0.55
+                    color: theme.accent
                     MouseArea {
                         anchors.fill: parent
                         anchors.margins: -6
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            if (assistant.enabled && backend.query !== "")
+                            if (backend.query !== "")
                                 assistant.interpret(backend.query);
                             else
                                 win.openSettings(2);

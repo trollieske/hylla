@@ -390,6 +390,8 @@ private:
     void indexImageTexts();
     void pruneDuplicates();
     void setEntryText(const QString &path, const QString &text);
+    void rebuildPathIndex();
+    void invalidateModelSource() { ++m_sourceRevision; }
     void refreshIndex();
     void recomputeDuplicates();
     void setMessage(const QString &message);
@@ -401,7 +403,12 @@ private:
     FileModel *model() const { return m_model; }
 
     FileModel *m_model = nullptr;
+    enum class ModelSource { None, Library, Folder, Trash, Cleanup };
+    ModelSource m_modelSource = ModelSource::None;
+    quint64 m_sourceRevision = 1;
+    quint64 m_loadedRevision = 0;
     QVector<Entry> m_all;
+    QHash<QString, int> m_pathIndex;
     QVector<Entry> m_folderEntries;
     QVector<Entry> m_trashEntries;
     qint64 m_diskTotal = 0;

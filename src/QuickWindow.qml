@@ -125,7 +125,7 @@ ApplicationWindow {
 
                 onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex !== backend.selectedIndex) backend.select(currentIndex)
 
-                delegate: Rectangle {
+                delegate: Item {
                     id: row
                     required property int entryRow
                     required property string name
@@ -136,73 +136,91 @@ ApplicationWindow {
                     required property string folderName
                     required property string preview
 
+                    readonly property bool selected: row.entryRow === backend.selectedIndex
+
                     width: results.width
                     height: 52
-                    color: row.entryRow === backend.selectedIndex ? theme.colors.selection
-                         : rowHover.hovered ? Style.hover : "transparent"
 
                     Rectangle {
-                        id: tile
-                        width: 36
-                        height: 36
-                        radius: Math.min(4, theme.radius)
-                        anchors.left: parent.left
-                        anchors.leftMargin: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: Style.panel
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        anchors.topMargin: 2
+                        anchors.bottomMargin: 2
+                        radius: Style.controlRadius
+                        color: row.selected ? theme.accent
+                             : rowHover.hovered ? Style.hover : "transparent"
+                        Behavior on color { ColorAnimation { duration: 90 } }
 
-                        Image {
-                            id: picture
-                            anchors.fill: parent
-                            source: row.thumb
-                            sourceSize.width: 96
-                            sourceSize.height: 96
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            visible: status === Image.Ready
+                        Rectangle {
+                            id: tile
+                            width: 34
+                            height: 34
+                            radius: Style.smallRadius
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: row.selected
+                                   ? Qt.rgba(theme.accentForeground.r, theme.accentForeground.g, theme.accentForeground.b, 0.16)
+                                   : Style.panel
+                            clip: true
+
+                            Image {
+                                id: picture
+                                anchors.fill: parent
+                                source: row.thumb
+                                sourceSize.width: 96
+                                sourceSize.height: 96
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                visible: status === Image.Ready
+                            }
+
+                            Glyph {
+                                anchors.centerIn: parent
+                                visible: !picture.visible
+                                name: row.preview === "audio" ? "music" : row.preview === "video" ? "videos" : row.preview === "image" ? "images" : "documents"
+                                size: 16
+                                color: row.selected ? theme.accentForeground : Style.secondary
+                            }
                         }
 
-                        Glyph {
-                            anchors.centerIn: parent
-                            visible: !picture.visible
-                            name: row.preview === "audio" ? "music" : row.preview === "video" ? "videos" : row.preview === "image" ? "images" : "documents"
-                            size: 16
-                            color: Style.secondary
-                        }
-                    }
+                        Column {
+                            anchors.left: tile.right
+                            anchors.leftMargin: 12
+                            anchors.right: detail.left
+                            anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
 
-                    Column {
-                        anchors.left: tile.right
-                        anchors.leftMargin: 12
-                        anchors.right: detail.left
-                        anchors.rightMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 2
+                            Text {
+                                width: parent.width
+                                text: row.name
+                                font.pixelSize: 13
+                                font.weight: row.selected ? Font.DemiBold : Font.Normal
+                                color: row.selected ? theme.accentForeground : theme.foreground
+                                elide: Text.ElideMiddle
+                            }
+                            Text {
+                                width: parent.width
+                                text: row.folderName
+                                font.pixelSize: 10
+                                color: row.selected ? theme.accentForeground : Style.muted
+                                opacity: row.selected ? 0.8 : 1
+                                elide: Text.ElideMiddle
+                            }
+                        }
 
                         Text {
-                            width: parent.width
-                            text: row.name
-                            font.pixelSize: 13
-                            color: theme.foreground
-                            elide: Text.ElideMiddle
-                        }
-                        Text {
-                            width: parent.width
-                            text: row.folderName
+                            id: detail
+                            anchors.right: parent.right
+                            anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: row.sizeText === "" ? row.kind : row.kind + " · " + row.sizeText
                             font.pixelSize: 10
-                            color: Style.muted
-                            elide: Text.ElideMiddle
+                            color: row.selected ? theme.accentForeground : Style.muted
+                            opacity: row.selected ? 0.85 : 1
                         }
-                    }
-
-                    Text {
-                        id: detail
-                        anchors.right: parent.right
-                        anchors.rightMargin: 18
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: row.sizeText === "" ? row.kind : row.kind + " · " + row.sizeText
-                        font.pixelSize: 10
-                        color: Style.muted
                     }
 
                     HoverHandler { id: rowHover }

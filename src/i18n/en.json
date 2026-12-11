@@ -18,6 +18,10 @@
     "one": "%n app",
     "other": "%n apps"
   },
+  "%n days ago": {
+    "one": "%n day ago",
+    "other": "%n days ago"
+  },
   "%n files": {
     "one": "%n file",
     "other": "%n files"
@@ -367,6 +371,7 @@
   "Size in pixels": "Size in pixels",
   "Size, biggest first": "Size, biggest first",
   "Size, smallest first": "Size, smallest first",
+  "Smallest first": "Smallest first",
   "Smart search": "Smart search",
   "Smart search needs an OpenRouter key": "Smart search needs an OpenRouter key",
   "Smart search settings": "Smart search settings",

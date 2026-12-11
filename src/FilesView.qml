@@ -170,6 +170,7 @@ Item {
         topMargin: 12
         bottomMargin: 24
         model: backend.files
+        cacheBuffer: 640
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
@@ -246,6 +247,7 @@ Item {
         maximumFlickVelocity: 2800
         clip: true
         model: backend.files
+        cacheBuffer: 420
         topMargin: 4
         bottomMargin: 24
         boundsBehavior: Flickable.StopAtBounds

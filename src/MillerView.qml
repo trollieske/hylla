@@ -50,6 +50,8 @@ Item {
     }
 
     function rebuild() {
+        if (!view.visible)
+            return;
         if (folderMode) {
             const chain = backend.folderChain();
             const made = [];
@@ -113,6 +115,8 @@ Item {
     }
 
     function updatePreview() {
+        if (!view.visible)
+            return;
         const current = backend.current || ({});
         const picked = current.path || "";
         if (current.isDir === true && picked !== "") {
@@ -321,7 +325,7 @@ Item {
                     model: column.modelData.rows
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                    cacheBuffer: 1200
+                    cacheBuffer: 600
 
                     // Keep the selected row scrolled into view on keyboard movement.
                     Connections {

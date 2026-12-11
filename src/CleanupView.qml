@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
-import QtQuick.Layouts
 import "style"
 
 // The review behind each card: what the card would take, listed and weighed,

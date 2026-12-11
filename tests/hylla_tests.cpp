@@ -263,6 +263,19 @@ private slots:
         QVERIFY(words.filter.screenshotsOnly);
         QCOMPARE(words.filter.text, QString("cabin"));
 
+        // Local bilingual concepts expand everyday Norwegian/English searches
+        // without needing any AI call, and sort chips label their direction.
+        const ParsedQuery invoiceQ = parseSearchQuery("faktura", now);
+        QVERIFY(!invoiceQ.filter.hints.isEmpty());
+        const ParsedQuery oldestQ = parseSearchQuery("oldest pdfs", now);
+        QCOMPARE(oldestQ.sortKey, QString("date"));
+        QCOMPARE(oldestQ.sortDescending, 0);
+        bool hasOldestChip = false;
+        for (const QVariant &c : oldestQ.chips)
+            if (c.toMap().value("label").toString() == QString("Oldest first"))
+                hasOldestChip = true;
+        QVERIFY(hasOldestChip);
+
         const ParsedQuery norwegian = parseSearchQuery("bilder fra i fjor", now);
         QCOMPARE(norwegian.filter.categories, QSet<int>{int(Category::Images)});
         QVERIFY(norwegian.filter.after > 0);
