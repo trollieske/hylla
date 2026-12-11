@@ -36,7 +36,9 @@ Item {
     readonly property bool hasThumb: thumb !== ""
 
     Drag.active: pointer.drag.active
-    Drag.dragType: Drag.Automatic
+    // Internal, so the gesture stays ours: the card under the pointer keeps
+    // following it, and the folders in this window are the ones that take it.
+    Drag.dragType: Drag.Internal
     Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
     Drag.mimeData: ({ "text/uri-list": row.dragFileUrls })
     Drag.hotSpot.x: 60
@@ -198,9 +200,11 @@ Item {
     MouseArea {
         id: pointer
         anchors.fill: parent
-        drag.target: win.dragGhostItem
-        drag.threshold: 10
-        drag.smoothed: false
+        // A tiny proxy is the drag's target — it only makes drag.active true.
+        // The ghost itself is placed by hand, so it follows the pointer no
+        // matter what the platform does with the gesture.
+        drag.target: dragProxy
+        drag.threshold: 8
         preventStealing: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
@@ -211,7 +215,14 @@ Item {
                                      : row.preview === "video" ? "videos"
                                      : row.preview === "audio" ? "music" : "documents",
                                  row)
-        onPositionChanged: if (pointer.drag.active && !win.dragActive) win.dragActive = true
+        onPositionChanged: mouse => {
+            if (!pointer.drag.active)
+                return;
+            win.dragActive = true;
+            const at = mapToItem(null, mouse.x, mouse.y);
+            win.dragGhostItem.x = at.x - win.dragGhostItem.width / 2;
+            win.dragGhostItem.y = at.y - win.dragGhostItem.height / 2;
+        }
         onReleased: win.endDrag()
         onCanceled: win.endDrag()
         onClicked: mouse => {

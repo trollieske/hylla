@@ -1356,8 +1356,9 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(6, 6));
         QTRY_VERIFY(!search->hasActiveFocus());
 
-        // What is carried while dragging is a card of its own, shown only
-        // while a drag is on.
+        // The thing carried while dragging is a card of its own, shown only
+        // while a drag is on. (The gesture itself needs a real pointer; what
+        // is checked here is that the card appears and goes away.)
         auto *ghost = window->findChild<QObject *>("dragGhost");
         QVERIFY(ghost);
         QVERIFY(!ghost->property("visible").toBool());
@@ -1367,6 +1368,8 @@ private slots:
         root->setProperty("dragActive", true);
         QTRY_VERIFY(ghost->property("visible").toBool());
         QVERIFY(ghost->property("width").toReal() > 100);
+        ghost->setProperty("x", 120.0);
+        QCOMPARE(ghost->property("x").toReal(), 120.0);
         root->setProperty("dragActive", false);
         QTRY_VERIFY(!ghost->property("visible").toBool());
 
