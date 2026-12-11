@@ -1,6 +1,6 @@
 pkgbase = hylla
 	pkgdesc = A file manager for Omarchy and Arch: shelves for every kind of file, plain-English search, a disk mosaic, and clean up that only ever uses the trash
-	pkgver = 1.8.0
+	pkgver = 1.8.1
 	pkgrel = 1
 	url = https://github.com/trollieske/hylla
 	arch = x86_64
@@ -29,7 +29,7 @@ pkgbase = hylla
 	optdepends = p7zip: unpacking 7z and rar archives
 	optdepends = xdg-terminal-exec: open a terminal in a folder
 	options = !debug
-	source = hylla-1.8.0.tar.gz::https://github.com/trollieske/hylla/archive/refs/tags/v1.8.0.tar.gz
-	sha256sums = 53418e80996720259384aa5029535220186e55ce34740a5fa08835210f4928bf
+	source = hylla-1.8.1.tar.gz::https://github.com/trollieske/hylla/archive/refs/tags/v1.8.1.tar.gz
+	sha256sums = 13ffb7d0e268e67bde57e9f2db99625283091f62d0c8c8a1f4e10676f9598e26
 
 pkgname = hylla
