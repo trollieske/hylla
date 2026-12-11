@@ -225,6 +225,12 @@ On Omarchy, once the package is in `omarchy-pkgs`:
 omarchy-pkg-add hylla
 ```
 
+On Arch (or Omarchy, meanwhile), from the AUR recipe in this repository:
+
+```bash
+yay -S hylla
+```
+
 Or from source, which needs nothing that a stock Omarchy install doesn't
 already have:
 
@@ -274,6 +280,11 @@ followed live. After changing a string in the sources:
 scripts/i18n-sync.py        # updates en.json and fills new keys in every catalog
 scripts/i18n-sync.py --check
 ```
+
+## Working on it
+
+`docs/HANDOVER.md` is the map: the architecture, the traps this app already paid
+for, how a release is cut and packaged, and what is next.
 
 ## Licence
 
