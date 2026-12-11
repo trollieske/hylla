@@ -101,6 +101,21 @@ ApplicationWindow {
         }
     }
 
+    // The drag picture: set up where the card is, then follow the pointer
+    // because the drag's target is the ghost itself.
+    function beginDrag(label, detail, icon, item) {
+        dragLabel = label;
+        dragDetail = detail;
+        dragIcon = icon;
+        const at = item.mapToItem(null, 0, 0);
+        dragGhostItem.x = at.x + item.width / 2 - dragGhostItem.width / 2;
+        dragGhostItem.y = at.y + item.height / 2 - dragGhostItem.height / 2;
+    }
+
+    function endDrag() {
+        dragActive = false;
+    }
+
     function askRename() {
         if (backend.current.isApp === true || backend.fileCount === 0)
             return;
@@ -136,6 +151,7 @@ ApplicationWindow {
     // is what the pointer carries, in the window's own coordinates.
     Rectangle {
         id: dragGhost
+        objectName: "dragGhost"
         visible: win.dragActive
         z: 1000
         width: Math.min(260, dragText.implicitWidth + 66)

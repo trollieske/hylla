@@ -52,7 +52,7 @@ int main(int argc, char *argv[]) {
     for (int i = 1; i < argc; ++i) {
         const QString argument = QString::fromLocal8Bit(argv[i]);
         if (argument == QLatin1String("--version") || argument == QLatin1String("-v")) {
-            std::printf("hylla 1.7.0\n");
+            std::printf("hylla 1.7.1\n");
             return 0;
         }
         if (argument == QLatin1String("--help") || argument == QLatin1String("-h")) {
@@ -71,7 +71,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("hylla");
-    app.setApplicationVersion(QStringLiteral("1.7.0"));
+    app.setApplicationVersion(QStringLiteral("1.7.1"));
 
     // Matches the window to hylla.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers

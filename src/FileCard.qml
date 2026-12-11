@@ -65,23 +65,7 @@ Item {
     Drag.mimeData: ({ "text/uri-list": dragFileUrls })
     Drag.hotSpot.x: width / 2
     Drag.hotSpot.y: height / 2
-    Drag.onActiveChanged: {
-        if (!Drag.active) {
-            win.dragActive = false;
-            return;
-        }
-        win.dragLabel = card.picked ? qsTr("%n files", "", Object.keys(win.picked).length) : card.name;
-        win.dragDetail = card.isDir ? qsTr("Folder") : card.kind + " · " + card.sizeText;
-        win.dragIcon = card.isDir ? "folder"
-            : card.preview === "image" ? "images"
-            : card.preview === "video" ? "videos"
-            : card.preview === "audio" ? "music"
-            : card.preview === "pdf" ? "documents" : "documents";
-        const at = card.mapToItem(null, 0, 0);
-        win.dragGhostItem.x = at.x + card.width / 2 - win.dragGhostItem.width / 2;
-        win.dragGhostItem.y = at.y + card.height / 2 - win.dragGhostItem.height / 2;
-        win.dragActive = true;
-    }
+
 
     Item {
         id: dragProxy
@@ -238,11 +222,22 @@ Item {
         anchors.fill: parent
         drag.target: win.dragGhostItem
         drag.threshold: 10
+        drag.smoothed: false
         // Without this the grid takes the gesture back after a few pixels and
         // the drag never gets going.
         preventStealing: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
+        onPressed: win.beginDrag(card.picked ? qsTr("%n files", "", Object.keys(win.picked).length) : card.name,
+                                 card.isDir ? qsTr("Folder") : card.kind + " · " + card.sizeText,
+                                 card.isDir ? "folder"
+                                     : card.preview === "image" ? "images"
+                                     : card.preview === "video" ? "videos"
+                                     : card.preview === "audio" ? "music" : "documents",
+                                 card)
+        onPositionChanged: if (pointer.drag.active && !win.dragActive) win.dragActive = true
+        onReleased: win.endDrag()
+        onCanceled: win.endDrag()
         onClicked: mouse => {
             card.clicked(mouse.modifiers)
             if (mouse.button === Qt.RightButton)

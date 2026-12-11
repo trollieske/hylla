@@ -41,22 +41,7 @@ Item {
     Drag.mimeData: ({ "text/uri-list": row.dragFileUrls })
     Drag.hotSpot.x: 60
     Drag.hotSpot.y: height / 2
-    Drag.onActiveChanged: {
-        if (!Drag.active) {
-            win.dragActive = false;
-            return;
-        }
-        win.dragLabel = row.picked ? qsTr("%n files", "", Object.keys(win.picked).length) : row.name;
-        win.dragDetail = row.isDir ? qsTr("Folder") : row.kind + " · " + row.sizeText;
-        win.dragIcon = row.isDir ? "folder"
-            : row.preview === "image" ? "images"
-            : row.preview === "video" ? "videos"
-            : row.preview === "audio" ? "music" : "documents";
-        const at = row.mapToItem(null, 0, 0);
-        win.dragGhostItem.x = at.x + 80;
-        win.dragGhostItem.y = at.y + row.height / 2 - win.dragGhostItem.height / 2;
-        win.dragActive = true;
-    }
+
 
     Item {
         id: dragProxy
@@ -215,9 +200,20 @@ Item {
         anchors.fill: parent
         drag.target: win.dragGhostItem
         drag.threshold: 10
+        drag.smoothed: false
         preventStealing: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
+        onPressed: win.beginDrag(row.picked ? qsTr("%n files", "", Object.keys(win.picked).length) : row.name,
+                                 row.isDir ? qsTr("Folder") : row.kind + " · " + row.sizeText,
+                                 row.isDir ? "folder"
+                                     : row.preview === "image" ? "images"
+                                     : row.preview === "video" ? "videos"
+                                     : row.preview === "audio" ? "music" : "documents",
+                                 row)
+        onPositionChanged: if (pointer.drag.active && !win.dragActive) win.dragActive = true
+        onReleased: win.endDrag()
+        onCanceled: win.endDrag()
         onClicked: mouse => {
             row.clicked(mouse.modifiers)
             if (mouse.button === Qt.RightButton)

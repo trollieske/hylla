@@ -1356,6 +1356,20 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(6, 6));
         QTRY_VERIFY(!search->hasActiveFocus());
 
+        // What is carried while dragging is a card of its own, shown only
+        // while a drag is on.
+        auto *ghost = window->findChild<QObject *>("dragGhost");
+        QVERIFY(ghost);
+        QVERIFY(!ghost->property("visible").toBool());
+        auto *root = engine.rootObjects().first();
+        root->setProperty("dragLabel", QString("photo.jpg"));
+        root->setProperty("dragDetail", QString("PNG · 584 kB"));
+        root->setProperty("dragActive", true);
+        QTRY_VERIFY(ghost->property("visible").toBool());
+        QVERIFY(ghost->property("width").toReal() > 100);
+        root->setProperty("dragActive", false);
+        QTRY_VERIFY(!ghost->property("visible").toBool());
+
         // A menu opens with only the rows that apply in it: an item that is
         // hidden must take no room, or the menu shows a hole.
         backend.setSection("images");

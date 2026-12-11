@@ -34,13 +34,14 @@ Item {
                 backend.movePaths(backend.localPaths(drop.urls), backend.folder);
         }
 
+        // Nothing is painted over the whole view while a drag passes through
+        // it: only the folder it is over says anything, by lighting up.
         Rectangle {
             anchors.fill: parent
-            anchors.margins: 6
             radius: theme.radius
-            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.08)
-            border.width: 2
-            border.color: theme.accent
+            color: "transparent"
+            border.width: 1
+            border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.35)
             visible: parent.containsDrag
             z: -1
         }
