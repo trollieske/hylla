@@ -215,15 +215,17 @@ Item {
         }
     }
 
+    // The folder you are over: a ring around the picture, drawn outside the
+    // selection border so it reads even when the folder is already picked.
     Rectangle {
-        anchors.fill: parent
-        anchors.margins: 2
-        radius: theme.radius
-        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.22)
-        border.width: 2
+        anchors.fill: tile
+        anchors.margins: -4
+        radius: theme.radius + 4
+        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.26)
+        border.width: 3
         border.color: theme.accent
         visible: card.isDir && win.dropTargetPath === card.path
-        z: 5
+        z: 6
     }
 
     HoverHandler { id: hover }

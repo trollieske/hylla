@@ -510,7 +510,7 @@ ApplicationWindow {
             // How the files are laid out.
             Rectangle {
                 Layout.preferredHeight: 34
-                Layout.preferredWidth: 70
+                Layout.preferredWidth: 102
                 radius: Math.min(8, theme.radius)
                 color: Style.panel
 
@@ -518,38 +518,31 @@ ApplicationWindow {
                     anchors.centerIn: parent
                     spacing: 2
 
-                    Rectangle {
-                        width: 32
-                        height: 28
-                        radius: Math.min(5, theme.radius)
-                        color: backend.layout === "grid" ? theme.colors.selection : "transparent"
-                        Glyph {
-                            anchors.centerIn: parent
-                            name: "grid"
-                            size: 15
-                            color: backend.layout === "grid" ? theme.foreground : win.muted
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: backend.setLayout("grid")
-                        }
-                    }
-                    Rectangle {
-                        width: 32
-                        height: 28
-                        radius: Math.min(5, theme.radius)
-                        color: backend.layout === "list" ? theme.colors.selection : "transparent"
-                        Glyph {
-                            anchors.centerIn: parent
-                            name: "list"
-                            size: 15
-                            color: backend.layout === "list" ? theme.foreground : win.muted
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: backend.setLayout("list")
+                    Repeater {
+                        model: [
+                            { key: "grid", icon: "grid" },
+                            { key: "list", icon: "list" },
+                            { key: "columns", icon: "columns" }
+                        ]
+
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: 32
+                            height: 28
+                            radius: Math.min(5, theme.radius)
+                            color: backend.layout === modelData.key ? theme.colors.selection : "transparent"
+
+                            Glyph {
+                                anchors.centerIn: parent
+                                name: modelData.icon
+                                size: 15
+                                color: backend.layout === modelData.key ? theme.foreground : win.muted
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.setLayout(modelData.key)
+                            }
                         }
                     }
                 }
@@ -862,10 +855,19 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
 
+                            // Columns, when that is the layout and a folder is
+                            // being looked at; the grid and the list otherwise.
+                            MillerView {
+                                objectName: "millerView"
+                                anchors.fill: parent
+                                visible: backend.layout === "columns" && backend.section === "folder"
+                            }
+
                             FilesView {
                                 id: filesView
                                 objectName: "filesView"
                                 anchors.fill: parent
+                                visible: !(backend.layout === "columns" && backend.section === "folder")
                                 picked: win.picked
                                 onActivate: row => backend.open(row)
                                 onPick: (row, modifiers) => win.pickRow(row, modifiers)

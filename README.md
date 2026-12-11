@@ -60,6 +60,9 @@ uses, and the same trash.
   favorite, onto a folder card, onto a breadcrumb or onto a volume in Computer
   and they move there — from this app or from any other, one at a time or all
   at once. A name that is already there stops the move instead of overwriting.
+- **Three ways to look at a folder** — a grid of cards, a list with columns you
+  can size, and **columns** that step through the tree the way the Finder does:
+  the folders above, this one, and what is picked inside it.
 - **A real file manager's habits.** Grid or list, click-to-sort columns,
   breadcrumbs that navigate and take drops, back / forward / up, `F5` to read a
   folder again, multi-select with a count of what is picked, `Ctrl+X` / `Ctrl+C`

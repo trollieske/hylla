@@ -34,6 +34,7 @@ var paths = {
         rule: "evenodd",
     },
     grid: { path: "M3 3h8v8H3V3z M13 3h8v8h-8V3z M3 13h8v8H3v-8z M13 13h8v8h-8v-8z" },
+    columns: { path: "M3 4h5v16H3V4z M9 4h5v16H9V4z M15 4h6v16h-6V4z" },
     list: { path: "M3 5h18v2H3V5z M3 11h18v2H3v-2z M3 17h18v2H3v-2z" },
     trash: { path: "M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12z M19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" },
     play: { path: "M8 5v14l11-7L8 5z" },

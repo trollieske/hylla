@@ -239,6 +239,10 @@ public:
     // Which drop target is under a point in the window: found by where things
     // are, not by trusting the platform's drag delivery.
     Q_INVOKABLE QString dropTargetAt(QObject *window, qreal x, qreal y) const;
+    // A folder's own contents as plain maps, for the columns view: one column
+    // per folder in the chain.
+    Q_INVOKABLE QVariantList listing(const QString &path) const;
+    Q_INVOKABLE QVariantList folderChain() const;
     // A terminal in a folder, packed archives, unpacked archives, and the
     // trash: the things a file manager is expected to do with a right click.
     Q_INVOKABLE void openTerminal(const QString &folder);

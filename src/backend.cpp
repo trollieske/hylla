@@ -275,7 +275,7 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
         m_columnWidths = QVariantMap{{QStringLiteral("folder"), 140}, {QStringLiteral("kind"), 64},
                                      {QStringLiteral("size"), 76}, {QStringLiteral("date"), 96}};
     m_hiddenColumns = m_settings.value(QStringLiteral("hiddenColumns")).toStringList();
-    if (m_layout != QLatin1String("list"))
+    if (m_layout != QLatin1String("list") && m_layout != QLatin1String("columns"))
         m_layout = QStringLiteral("grid");
     m_cardSize = qBound(140, m_cardSize, 360);
 
@@ -1095,7 +1095,7 @@ void Backend::clearQuery() {
 }
 
 void Backend::setLayout(const QString &layout) {
-    if (layout != QLatin1String("grid") && layout != QLatin1String("list"))
+    if (layout != QLatin1String("grid") && layout != QLatin1String("list") && layout != QLatin1String("columns"))
         return;
     if (m_layout == layout)
         return;
@@ -2673,6 +2673,63 @@ QQuickItem *itemAt(QQuickItem *parent, const QPointF &point) {
 }
 
 } // namespace
+
+QVariantList Backend::listing(const QString &path) const {
+    QVariantList rows;
+    const QFileInfo folder(path);
+    if (!folder.isDir())
+        return rows;
+    QDir::Filters filters = QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks;
+    if (m_showHidden)
+        filters |= QDir::Hidden;
+    QFileInfoList items = QDir(folder.absoluteFilePath()).entryInfoList(filters, QDir::DirsFirst | QDir::Name);
+    if (items.size() > 400)
+        items = items.mid(0, 400);
+    for (const QFileInfo &info : items) {
+        Entry entry;
+        entry.path = info.filePath();
+        entry.name = info.fileName();
+        entry.folder = info.absolutePath();
+        entry.suffix = info.suffix().toLower();
+        entry.category = categoryForSuffix(entry.suffix);
+        entry.isDir = info.isDir();
+        entry.size = entry.isDir ? 0 : info.size();
+        entry.modified = info.lastModified().toMSecsSinceEpoch();
+        rows.append(QVariantMap{
+            {QStringLiteral("path"), entry.path},
+            {QStringLiteral("name"), entry.name},
+            {QStringLiteral("isDir"), entry.isDir},
+            {QStringLiteral("kind"), entry.isDir ? tr("Folder") : entry.suffix.toUpper()},
+            {QStringLiteral("sizeText"), entry.isDir ? QString() : humanSize(entry.size)},
+            {QStringLiteral("dateText"), humanDate(entry.modified)},
+            {QStringLiteral("preview"), entry.isDir ? QStringLiteral("folder")
+                : entry.category == Category::Images ? QStringLiteral("image")
+                : entry.category == Category::Videos ? QStringLiteral("video")
+                : entry.category == Category::Music ? QStringLiteral("audio")
+                : QStringLiteral("none")},
+            {QStringLiteral("thumb"), thumbOf(entry)},
+        });
+    }
+    return rows;
+}
+
+QVariantList Backend::folderChain() const {
+    QVariantList chain;
+    QStringList parts;
+    const QString here = m_section == QLatin1String("folder") && !m_folder.isEmpty() ? m_folder : QDir::homePath();
+    const QStringList all = QDir::cleanPath(here).split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    QString path;
+    for (const QString &part : all) {
+        path += QLatin1Char('/') + part;
+        parts.append(path);
+    }
+    // The last two folders above the one being looked at, then that one: three
+    // columns is what a Finder window shows without scrolling sideways.
+    for (int i = qMax(0, parts.size() - 3); i < parts.size(); ++i)
+        chain.append(QVariantMap{{QStringLiteral("name"), parts.at(i).section(QLatin1Char('/'), -1)},
+                                 {QStringLiteral("path"), parts.at(i)}});
+    return chain;
+}
 
 QString Backend::dropTargetAt(QObject *window, qreal x, qreal y) const {
     auto *quickWindow = qobject_cast<QQuickWindow *>(window);
