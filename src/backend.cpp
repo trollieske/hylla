@@ -919,6 +919,9 @@ void Backend::refreshPlaces() {
             continue;
         if (path.startsWith(QLatin1String("/proc")) || path.startsWith(QLatin1String("/sys"))
             || path.startsWith(QLatin1String("/dev")) || path.startsWith(QLatin1String("/snap"))
+            || path == QLatin1String("/boot") || path.startsWith(QLatin1String("/boot/"))
+            || path == QLatin1String("/efi") || path.startsWith(QLatin1String("/efi/"))
+            || path.startsWith(QLatin1String("/recovery"))
             || (path.startsWith(QLatin1String("/run")) && !path.startsWith(QLatin1String("/run/media")))
             || path.startsWith(QLatin1String("/var/lib/docker")) || path.startsWith(QLatin1String("/var/lib/flatpak")))
             continue;

@@ -21,7 +21,7 @@ Flickable {
     signal openSettingsAsked(int tabIndex)
 
     readonly property color muted: Style.secondary
-    readonly property int volumeCols: width < 760 ? 1 : 2
+    readonly property int volumeCols: width < 760 ? 1 : (backend.places.length === 3 ? 3 : 2)
     readonly property bool anyNetworkOn: backend.networkEnabled || backend.tailnetEnabled || backend.cloudEnabled
 
     property bool showFreed: false
@@ -402,6 +402,10 @@ Flickable {
                         Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
                         Behavior on border.color { ColorAnimation { duration: 140 } }
 
+                        readonly property color driveTint: place.modelData.kind === "home" ? theme.accent
+                            : place.modelData.kind === "external" ? Style.categoryColor("documents")
+                            : Style.categoryColor("images")
+
                         Rectangle {
                             id: vBadge
                             width: 38
@@ -411,13 +415,13 @@ Flickable {
                             anchors.leftMargin: 15
                             anchors.top: parent.top
                             anchors.topMargin: 15
-                            color: Style.accentSoft
+                            color: Qt.rgba(place.driveTint.r, place.driveTint.g, place.driveTint.b, 0.16)
 
                             Glyph {
                                 anchors.centerIn: parent
                                 name: place.modelData.kind === "home" ? "home" : place.modelData.kind === "external" ? "download" : "disk"
                                 size: 18
-                                color: theme.accent
+                                color: place.driveTint
                             }
                         }
 
@@ -472,7 +476,7 @@ Flickable {
                                 height: 5
                                 radius: 2.5
                                 width: Math.max(2, parent.width * Math.min(1, place.modelData.usedShare))
-                                color: theme.accent
+                                color: place.driveTint
                                 opacity: 0.88
                                 Behavior on width { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
                             }
@@ -482,6 +486,14 @@ Flickable {
                                 text: qsTr("%1 free of %2").arg(place.modelData.freeText).arg(place.modelData.sizeText)
                                 font.pixelSize: 10
                                 color: home.muted
+                            }
+                            Text {
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                text: Math.round(Math.min(1, place.modelData.usedShare) * 100) + "%"
+                                font.pixelSize: 10
+                                font.weight: Font.Medium
+                                color: Style.muted
                             }
                         }
 
