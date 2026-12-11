@@ -26,9 +26,9 @@ ApplicationWindow {
     readonly property color muted: Style.secondary
     // Files picked out one at a time with Ctrl, or a run of them with Shift.
     property var picked: ({})
-    readonly property bool typing: searchField.activeFocus || win.renameRow >= 0
+    readonly property bool typing: searchField.activeFocus || pathEditField.activeFocus || win.renameRow >= 0
     readonly property int selectedCount: Object.keys(picked).length
-    // Inline rename, and the picture that follows the pointer while dragging.
+    // Inline rename, split pane, tabs, editable path bar, and drag state.
     property int renameRow: -1
     property bool dragActive: false
     property var dragPaths: []
@@ -38,6 +38,13 @@ ApplicationWindow {
     // The folder or sidebar target the drag is currently over.
     property string dropTargetPath: ""
     property Item dragGhostItem: dragGhost
+    // Split pane for side-by-side organizing (Ctrl+Alt+N).
+    property bool splitOpen: false
+    // Windows Explorer-style inline editable path bar (Ctrl+L).
+    property bool pathEditMode: false
+    // Browser-style tabs (Ctrl+T / Ctrl+W / Ctrl+Tab). Hidden until 2+ tabs exist.
+    property var tabs: []
+    property int activeTab: 0
     // The suggestions stay while the search is being written, whether or not
     // the field has the keyboard at that instant.
     property bool searchOpen: false
@@ -117,7 +124,33 @@ ApplicationWindow {
         dragGhostItem.y = at.y + 14;
     }
 
+    // Moves the floating ghost, finds the drop target under the pointer, arms
+    // spring-loaded folder opening (650 ms), and seamlessly hands off to a
+    // native Wayland OS drag if the pointer crosses the window boundary.
+    function updateDrag(x, y) {
+        dragActive = true;
+        if (x <= 3 || y <= 3 || x >= win.width - 3 || y >= win.height - 3) {
+            const out = dragPaths.slice();
+            endDrag();
+            backend.setDragPaths([]);
+            if (out.length > 0)
+                backend.startExternalDrag(win, out);
+            return;
+        }
+        dragGhostItem.x = x + 16;
+        dragGhostItem.y = y + 14;
+        const target = backend.dropTargetAt(win, x, y);
+        if (target !== dropTargetPath) {
+            dropTargetPath = target;
+            if (target.indexOf("/") === 0 && target !== backend.folder && backend.isFolder(target))
+                springTimer.restart();
+            else
+                springTimer.stop();
+        }
+    }
+
     function endDrag() {
+        springTimer.stop();
         dragActive = false;
         dropTargetPath = "";
         dragPaths = [];
@@ -125,8 +158,9 @@ ApplicationWindow {
 
     // Commits an internal drag onto whichever drop target is lit up under the
     // pointer (folder card/row, sidebar favorite, Favorites zone, Trash,
-    // Downloads, breadcrumb, volume, or column). Hold Ctrl to copy instead of move.
+    // Downloads, path bar, tab, split pane, volume, or column). Hold Ctrl to copy.
     function finishDrag(modifiers) {
+        springTimer.stop();
         const wasDragging = dragActive;
         const target = dropTargetPath;
         const sources = dragPaths.slice();
@@ -144,6 +178,80 @@ ApplicationWindow {
             else
                 backend.movePaths(sources, target);
         }
+    }
+
+    // Spring-loaded folders: hovering a dragged file over a folder for 650 ms
+    // opens it automatically while keeping the drag alive. Single-shot, zero idle cost.
+    Timer {
+        id: springTimer
+        interval: 650
+        onTriggered: {
+            if (!win.dragActive || win.dropTargetPath.indexOf("/") !== 0)
+                return;
+            const target = win.dropTargetPath;
+            if (target !== backend.folder && backend.isFolder(target))
+                backend.navigate(target);
+        }
+    }
+
+    function syncActiveTab() {
+        const snap = backend.snapshotState();
+        if (tabs.length === 0) {
+            tabs = [snap];
+            activeTab = 0;
+            return;
+        }
+        let next = tabs.slice();
+        next[Math.min(activeTab, next.length - 1)] = snap;
+        tabs = next;
+    }
+
+    function newTab(folderPath) {
+        syncActiveTab();
+        let next = tabs.slice();
+        const entry = folderPath && folderPath !== ""
+            ? { section: "folder", folder: folderPath, query: "", title: backend.fileName(folderPath) || "/" }
+            : { section: "home", folder: "", query: "", title: qsTr("Home") };
+        next.push(entry);
+        tabs = next;
+        activeTab = next.length - 1;
+        backend.restoreState(entry);
+    }
+
+    function switchTab(idx) {
+        if (idx < 0 || idx >= tabs.length || idx === activeTab)
+            return;
+        syncActiveTab();
+        activeTab = idx;
+        backend.restoreState(tabs[idx]);
+    }
+
+    function closeTab(idx) {
+        if (tabs.length <= 1 || idx < 0 || idx >= tabs.length)
+            return;
+        let next = tabs.slice();
+        next.splice(idx, 1);
+        const nextActive = Math.min(idx <= activeTab ? Math.max(0, activeTab - 1) : activeTab, next.length - 1);
+        tabs = next;
+        activeTab = nextActive;
+        backend.restoreState(tabs[nextActive]);
+    }
+
+    function openSplitWith(path) {
+        win.splitOpen = true;
+        if (path && path !== "")
+            splitPane.openFolder(path);
+    }
+
+    function openPathEditor() {
+        if (backend.view !== "library") {
+            backend.setSection("computer");
+            return;
+        }
+        win.pathEditMode = true;
+        pathEditField.text = statusBar.activePath !== "" ? statusBar.activePath : backend.homePath;
+        pathEditField.forceActiveFocus();
+        pathEditField.selectAll();
     }
 
     function askRename() {
@@ -174,6 +282,8 @@ ApplicationWindow {
             win.picked = ({});
             win.searchOpen = false;
             win.renameRow = -1;
+            win.pathEditMode = false;
+            win.syncActiveTab();
         }
     }
 
@@ -273,6 +383,8 @@ ApplicationWindow {
                 win.closeSearch();
                 backend.setSection(section);
             }
+            onOpenInTab: path => win.newTab(path)
+            onOpenInSplit: path => win.openSplitWith(path)
         }
 
         // Everything above the section: unified macOS-style toolbar and views.
@@ -502,14 +614,30 @@ ApplicationWindow {
                 }
             }
 
-            // Segmented view control: Grid, List, Columns.
+            // Segmented view control with smoothly gliding active indicator.
             Rectangle {
+                id: viewSeg
                 Layout.preferredHeight: 32
-                Layout.preferredWidth: 102
+                Layout.preferredWidth: 100
                 radius: Style.controlRadius
                 color: Style.control
                 border.width: 1
                 border.color: Style.border
+
+                readonly property int activeIndex: backend.layout === "grid" ? 0 : backend.layout === "list" ? 1 : 2
+
+                // Gliding pill behind the active mode (event-driven, zero idle cost).
+                Rectangle {
+                    x: 3 + viewSeg.activeIndex * 32
+                    y: 3
+                    width: 30
+                    height: 26
+                    radius: Style.smallRadius
+                    color: Style.selection
+                    border.width: 1
+                    border.color: Style.topHighlight
+                    Behavior on x { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                }
 
                 Row {
                     anchors.centerIn: parent
@@ -528,15 +656,15 @@ ApplicationWindow {
                             width: 30
                             height: 26
                             radius: Style.smallRadius
-                            color: backend.layout === modelData.key ? Style.selection
-                                 : segHover.hovered ? Style.hover : "transparent"
-                            Behavior on color { ColorAnimation { duration: 100 } }
+                            color: backend.layout !== modelData.key && segHover.hovered ? Style.hover : "transparent"
+                            Behavior on color { ColorAnimation { duration: 90 } }
 
                             Glyph {
                                 anchors.centerIn: parent
                                 name: modelData.icon
                                 size: 14
                                 color: backend.layout === modelData.key ? theme.accent : win.muted
+                                Behavior on color { ColorAnimation { duration: 130 } }
                             }
                             ToolTip.visible: segHover.hovered
                             ToolTip.text: modelData.tip
@@ -556,7 +684,7 @@ ApplicationWindow {
             Rectangle {
                 id: sortButton
                 Layout.preferredHeight: 32
-                Layout.preferredWidth: win.width < 1060 ? 32 : sortLabel.implicitWidth + 40
+                Layout.preferredWidth: win.width < 1100 ? 32 : sortLabel.implicitWidth + 40
                 radius: Style.controlRadius
                 color: hoverSort.hovered ? Style.controlHover : Style.control
                 border.width: 1
@@ -575,7 +703,7 @@ ApplicationWindow {
                     Text {
                         id: sortLabel
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: win.width >= 1060
+                        visible: win.width >= 1100
                         text: backend.sortLabel
                         font.pixelSize: 11
                         font.weight: Font.Medium
@@ -587,6 +715,34 @@ ApplicationWindow {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: sortMenu.popup()
+                }
+            }
+
+            // Split-pane toggle button (Ctrl+Alt+N).
+            Rectangle {
+                Layout.preferredHeight: 32
+                Layout.preferredWidth: 32
+                radius: Style.controlRadius
+                color: win.splitOpen ? Style.selection
+                     : hoverSplit.hovered ? Style.controlHover : Style.control
+                border.width: 1
+                border.color: win.splitOpen ? Style.accentHairline : Style.border
+                Behavior on color { ColorAnimation { duration: 100 } }
+
+                Glyph {
+                    anchors.centerIn: parent
+                    name: "split"
+                    size: 15
+                    color: win.splitOpen ? theme.accent : win.muted
+                }
+                ToolTip.visible: hoverSplit.hovered
+                ToolTip.text: qsTr("Split pane") + " (Ctrl+Alt+N)"
+                ToolTip.delay: 500
+                HoverHandler { id: hoverSplit }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: win.splitOpen = !win.splitOpen
                 }
             }
 
@@ -607,6 +763,9 @@ ApplicationWindow {
                     size: 15
                     color: backend.inspector ? theme.accent : win.muted
                 }
+                ToolTip.visible: hoverInspector.hovered
+                ToolTip.text: qsTr("Inspector") + " (I)"
+                ToolTip.delay: 500
                 HoverHandler { id: hoverInspector }
                 MouseArea {
                     anchors.fill: parent
@@ -623,6 +782,134 @@ ApplicationWindow {
             height: 1
             color: Style.hairline
         }
+        }
+
+        // Sleek tab strip (Ctrl+T / Ctrl+W): stays completely invisible when
+        // only 1 tab is open so the single-tab workspace stays calm.
+        Rectangle {
+            id: tabStrip
+            Layout.fillWidth: true
+            Layout.preferredHeight: win.tabs.length > 1 ? 34 : 0
+            visible: win.tabs.length > 1
+            color: Style.sunken
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                spacing: 4
+
+                Repeater {
+                    model: win.tabs
+
+                    delegate: Rectangle {
+                        id: tabItem
+                        required property var modelData
+                        required property int index
+
+                        readonly property bool isCurrent: tabItem.index === win.activeTab
+                        readonly property string dropPath: tabItem.modelData.section === "folder" ? (tabItem.modelData.folder || "") : ""
+                        readonly property bool isDropTarget: dropPath !== "" && win.dropTargetPath === dropPath
+
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: 220
+                        Layout.preferredHeight: 26
+                        radius: Style.smallRadius
+                        color: tabItem.isDropTarget ? Style.dropFill
+                             : tabItem.isCurrent ? Style.selection
+                             : tabHover.hovered ? Style.hover : "transparent"
+                        border.width: tabItem.isDropTarget ? 1.5 : (tabItem.isCurrent ? 1 : 0)
+                        border.color: tabItem.isDropTarget ? theme.accent : Style.border
+                        Behavior on color { ColorAnimation { duration: 100 } }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 6
+                            spacing: 6
+
+                            Glyph {
+                                name: tabItem.modelData.section === "folder" ? "folder"
+                                    : tabItem.modelData.section === "home" ? "home" : "columns"
+                                size: 12
+                                color: tabItem.isCurrent || tabItem.isDropTarget ? theme.accent : Style.muted
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: tabItem.modelData.title || qsTr("Home")
+                                font.pixelSize: 11
+                                font.weight: tabItem.isCurrent ? Font.DemiBold : Font.Normal
+                                color: tabItem.isCurrent ? theme.foreground : Style.secondary
+                                elide: Text.ElideMiddle
+                            }
+                            Rectangle {
+                                Layout.preferredWidth: 16
+                                Layout.preferredHeight: 16
+                                radius: 4
+                                color: closeTabHover.hovered ? Style.hover : "transparent"
+                                opacity: tabHover.hovered || tabItem.isCurrent ? 0.85 : 0
+
+                                Glyph {
+                                    anchors.centerIn: parent
+                                    name: "close"
+                                    size: 10
+                                    color: Style.muted
+                                }
+                                HoverHandler { id: closeTabHover }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.closeTab(tabItem.index)
+                                }
+                            }
+                        }
+
+                        HoverHandler { id: tabHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.rightMargin: 24
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.MiddleButton)
+                                    win.closeTab(tabItem.index);
+                                else
+                                    win.switchTab(tabItem.index);
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
+                    radius: Style.smallRadius
+                    color: addTabHover.hovered ? Style.hover : "transparent"
+
+                    Glyph {
+                        anchors.centerIn: parent
+                        name: "add"
+                        size: 13
+                        color: Style.secondary
+                    }
+                    HoverHandler { id: addTabHover }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: win.newTab("")
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+            }
+
+            Rectangle {
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1
+                color: Style.hairline
+            }
         }
 
         // With the field empty, a few ways to ask for something: real
@@ -955,22 +1242,93 @@ ApplicationWindow {
                 }
             }
 
+            SplitPane {
+                id: splitPane
+                objectName: "splitPane"
+                Layout.preferredWidth: Math.min(340, Math.max(240, Math.floor(win.width * 0.28)))
+                Layout.fillHeight: true
+                visible: win.splitOpen
+                onCloseAsked: win.splitOpen = false
+            }
+
             Inspector {
                 objectName: "inspector"
                 Layout.preferredWidth: 296
                 Layout.fillHeight: true
-                visible: backend.inspector && backend.view === "library" && backend.fileCount > 0 && win.width >= 820
+                visible: backend.inspector && backend.view === "library" && backend.fileCount > 0 && win.width >= (win.splitOpen ? 1380 : 820)
                 onQuickLookAsked: quickLook.open()
             }
         }
 
-            // macOS Finder-style bottom Path Bar + Status Bar: clickable folder
-            // trail (with drop support) on the left, live item/disk summary on
-            // the right.
+            // Floating multi-select action capsule: glides up when 2+ files are
+            // picked so batch Copy, Compress or Trash is one click away.
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: win.selectedCount > 1 && backend.view === "library" ? 46 : 0
+                visible: Layout.preferredHeight > 0
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    height: 36
+                    width: multiRow.implicitWidth + 20
+                    radius: Style.chipRadius
+                    color: Style.panel
+                    border.width: 1
+                    border.color: Style.accentHairline
+
+                    Row {
+                        id: multiRow
+                        anchors.centerIn: parent
+                        spacing: 8
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("%n selected", "", win.selectedCount) + " · " + backend.sizeForPaths(Object.keys(win.picked))
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            color: theme.accent
+                        }
+                        Rectangle {
+                            width: 1; height: 14; color: Style.hairline; anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Rectangle {
+                            height: 24; width: mcText.implicitWidth + 14; radius: Style.chipRadius
+                            color: mcHover.containsMouse ? Style.controlHover : Style.control
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text { id: mcText; anchors.centerIn: parent; text: qsTr("Copy"); font.pixelSize: 11; color: theme.foreground }
+                            MouseArea { id: mcHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.copyToClipboard(win.pickedPaths()) }
+                        }
+                        Rectangle {
+                            height: 24; width: mzText.implicitWidth + 14; radius: Style.chipRadius
+                            color: mzHover.containsMouse ? Style.controlHover : Style.control
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text { id: mzText; anchors.centerIn: parent; text: qsTr("Compress"); font.pixelSize: 11; color: theme.foreground }
+                            MouseArea { id: mzHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.compressPaths(win.pickedPaths()) }
+                        }
+                        Rectangle {
+                            height: 24; width: mtText.implicitWidth + 14; radius: Style.chipRadius
+                            color: mtHover.containsMouse ? Style.dangerSoft : Style.control
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text { id: mtText; anchors.centerIn: parent; text: qsTr("Trash"); font.pixelSize: 11; color: mtHover.containsMouse ? Style.danger : theme.foreground }
+                            MouseArea { id: mtHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.trashPaths(win.pickedPaths()) }
+                        }
+                        Glyph {
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: "close"
+                            size: 12
+                            color: Style.muted
+                            MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: win.picked = ({}) }
+                        }
+                    }
+                }
+            }
+
+            // macOS Finder Path Bar + Windows Explorer inline editable address
+            // bar (Ctrl+L) + Status Bar.
             Rectangle {
                 id: statusBar
                 Layout.fillWidth: true
-                Layout.preferredHeight: backend.view === "library" ? 30 : 0
+                Layout.preferredHeight: backend.view === "library" ? 32 : 0
                 visible: backend.view === "library"
                 color: Style.sunken
 
@@ -991,14 +1349,49 @@ ApplicationWindow {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 14
+                    anchors.leftMargin: 12
                     anchors.rightMargin: 16
-                    spacing: 8
+                    spacing: 6
+
+                    // Inline editable path input (Ctrl+L or click edit icon).
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 24
+                        visible: win.pathEditMode
+                        radius: Style.smallRadius
+                        color: Style.selection
+                        border.width: 1
+                        border.color: theme.accent
+
+                        TextField {
+                            id: pathEditField
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            font.pixelSize: 11
+                            color: theme.foreground
+                            background: Item {}
+                            padding: 0
+                            verticalAlignment: TextInput.AlignVCenter
+                            selectByMouse: true
+                            onAccepted: {
+                                const entered = text.trim();
+                                win.pathEditMode = false;
+                                root.forceActiveFocus();
+                                if (entered !== "")
+                                    backend.goToPath(entered);
+                            }
+                            Keys.onEscapePressed: {
+                                win.pathEditMode = false;
+                                root.forceActiveFocus();
+                            }
+                        }
+                    }
 
                     Row {
                         id: pathTrail
                         spacing: 2
-                        visible: statusBar.pathParts.length > 0
+                        visible: !win.pathEditMode && statusBar.pathParts.length > 0
 
                         Repeater {
                             model: statusBar.pathParts
@@ -1083,9 +1476,44 @@ ApplicationWindow {
                         }
                     }
 
-                    Item { Layout.fillWidth: true }
+                    // Edit path button (Windows Explorer address bar style).
+                    Rectangle {
+                        visible: !win.pathEditMode
+                        Layout.preferredWidth: 22
+                        Layout.preferredHeight: 22
+                        radius: 5
+                        color: editPathHover.hovered ? Style.hover : "transparent"
+
+                        Glyph {
+                            anchors.centerIn: parent
+                            name: "edit"
+                            size: 11
+                            color: editPathHover.hovered ? theme.accent : Style.muted
+                            opacity: editPathHover.hovered ? 1 : 0.65
+                        }
+                        ToolTip.visible: editPathHover.hovered
+                        ToolTip.text: qsTr("Type a path") + " (Ctrl+L)"
+                        ToolTip.delay: 450
+                        HoverHandler { id: editPathHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.openPathEditor()
+                        }
+                    }
+
+                    Item {
+                        visible: !win.pathEditMode
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        MouseArea {
+                            anchors.fill: parent
+                            onDoubleClicked: win.openPathEditor()
+                        }
+                    }
 
                     Text {
+                        visible: !win.pathEditMode
                         text: win.selectedCount > 1
                               ? qsTr("%n selected", "", win.selectedCount) + " · " + backend.sizeForPaths(Object.keys(win.picked))
                               : qsTr("%n items", "", backend.fileCount) + " · " + backend.sizeText(backend.diskFree) + " " + qsTr("free")
@@ -1212,6 +1640,10 @@ ApplicationWindow {
         WelcomeView {
             anchors.fill: parent
             onStart: backend.dismissWelcome()
+            onOpenFolder: {
+                backend.dismissWelcome();
+                backend.navigate(backend.homePath);
+            }
         }
     }
 
@@ -1283,6 +1715,11 @@ ApplicationWindow {
                     { keys: "/", action: qsTr("Search, as you would say it") },
                     { keys: "Ctrl+A", action: qsTr("Pick every file in the section") },
                     { keys: "G / L", action: qsTr("Grid or list") },
+                    { keys: "Ctrl+1 / 2 / 3", action: qsTr("Grid, list or columns") },
+                    { keys: "Ctrl+T / Ctrl+W", action: qsTr("New tab or close tab") },
+                    { keys: "Ctrl+Alt+N", action: qsTr("Toggle split pane") },
+                    { keys: "Ctrl+L", action: qsTr("Type a path") },
+                    { keys: "Ctrl+P", action: qsTr("Pin this folder") },
                     { keys: "V", action: qsTr("Next view: grid, list, columns") },
                     { keys: "+ / −", action: qsTr("Bigger or smaller cards") },
                     { keys: "S", action: qsTr("Change what it is sorted by") },
@@ -1873,7 +2310,12 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+1"; onActivated: backend.setLayout("grid") }
     Shortcut { sequence: "Ctrl+2"; onActivated: backend.setLayout("list") }
     Shortcut { sequence: "Ctrl+3"; onActivated: backend.setLayout("columns") }
-    Shortcut { sequence: "Ctrl+L"; onActivated: backend.setSection("computer") }
+    Shortcut { sequence: "Ctrl+L"; onActivated: win.openPathEditor() }
+    Shortcut { sequence: "Ctrl+T"; onActivated: win.newTab(backend.section === "folder" ? backend.folder : "") }
+    Shortcut { sequence: "Ctrl+W"; enabled: win.tabs.length > 1; onActivated: win.closeTab(win.activeTab) }
+    Shortcut { sequence: "Ctrl+Tab"; enabled: win.tabs.length > 1; onActivated: win.switchTab((win.activeTab + 1) % win.tabs.length) }
+    Shortcut { sequence: "Ctrl+Alt+N"; onActivated: win.splitOpen = !win.splitOpen }
+    Shortcut { sequence: "Ctrl+P"; enabled: !win.typing; onActivated: backend.addFavorite() }
     Shortcut { sequence: "Up"; enabled: !win.typing && !quickLook.opened && backend.view === "library" && backend.layout === "columns"; onActivated: backend.selectNext(-1) }
     Shortcut { sequence: "Down"; enabled: !win.typing && !quickLook.opened && backend.view === "library" && backend.layout === "columns"; onActivated: backend.selectNext(1) }
     Shortcut { sequence: "Right"; enabled: !win.typing && !quickLook.opened && backend.view === "library" && backend.layout === "columns"; onActivated: millerView.stepRight() }

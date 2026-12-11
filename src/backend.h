@@ -43,6 +43,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY viewChanged)
     Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY viewChanged)
     Q_PROPERTY(QString downloadsPath READ downloadsPath CONSTANT)
+    Q_PROPERTY(QString homePath READ homePath CONSTANT)
     Q_PROPERTY(QString query READ query NOTIFY queryChanged)
     Q_PROPERTY(QVariantList chips READ chips NOTIFY queryChanged)
     Q_PROPERTY(QString layout READ layout NOTIFY layoutChanged)
@@ -111,6 +112,7 @@ public:
     bool canGoBack() const { return !m_history.isEmpty(); }
     bool canGoForward() const { return m_section == QLatin1String("folder") && !m_forward.isEmpty(); }
     QString downloadsPath() const;
+    QString homePath() const;
     QString query() const { return m_query; }
     QVariantList chips() const { return m_chips; }
     QString layout() const { return m_layout; }
@@ -219,7 +221,14 @@ public:
     Q_INVOKABLE void clearMessage();
     Q_INVOKABLE void pinPath(const QString &path);
     Q_INVOKABLE void unpin(const QString &path);
+    Q_INVOKABLE void movePin(int from, int to);
     Q_INVOKABLE void pinSelected();
+    // Starts a native Wayland/OS drag so files can be dropped into other apps
+    // (browser, mail, chat, another file manager).
+    Q_INVOKABLE void startExternalDrag(QObject *window, const QStringList &paths);
+    // Snapshot and restore the active view state for browser-style tabs.
+    Q_INVOKABLE QVariantMap snapshotState() const;
+    Q_INVOKABLE void restoreState(const QVariantMap &state);
 
     // Duplicates and clean up.
     Q_INVOKABLE void scanDuplicates();

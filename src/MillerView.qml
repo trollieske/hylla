@@ -168,6 +168,7 @@ Item {
                 readonly property string dropPath: column.modelData.path
                 readonly property bool isColumnDrop: win.dropTargetPath === column.modelData.path
                 readonly property bool hasCustomWidth: view.customWidths[column.index] !== undefined
+                visible: view.width >= 440 || column.index >= view.columns.length - 2
 
                 Layout.fillWidth: !hasCustomWidth
                 Layout.minimumWidth: hasCustomWidth ? view.columnWidthFor(column.index, 220) : 140
@@ -395,7 +396,11 @@ Item {
                             preventStealing: true
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onPressed: {
+                            onPressed: mouse => {
+                                if (mouse.modifiers & Qt.AltModifier) {
+                                    backend.startExternalDrag(win, [row.modelData.path]);
+                                    return;
+                                }
                                 win.beginDrag(row.modelData.name,
                                               row.modelData.isDir ? qsTr("Folder") : row.modelData.kind + (row.modelData.sizeText ? " · " + row.modelData.sizeText : ""),
                                               view.iconFor(row.modelData),
@@ -404,11 +409,8 @@ Item {
                             onPositionChanged: mouse => {
                                 if (!rowPointer.drag.active)
                                     return;
-                                win.dragActive = true;
                                 const at = mapToItem(null, mouse.x, mouse.y);
-                                win.dragGhostItem.x = at.x + 16;
-                                win.dragGhostItem.y = at.y + 14;
-                                win.dropTargetPath = backend.dropTargetAt(win, at.x, at.y);
+                                win.updateDrag(at.x, at.y);
                             }
                             onReleased: mouse => {
                                 win.finishDrag(mouse.modifiers);
@@ -964,9 +966,13 @@ Item {
                         preventStealing: true
                         cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onPressed: {
+                        onPressed: mouse => {
                             if (itemRow.modelData.isApp)
                                 return;
+                            if (mouse.modifiers & Qt.AltModifier) {
+                                backend.startExternalDrag(win, [itemRow.modelData.path]);
+                                return;
+                            }
                             win.beginDrag(itemRow.modelData.name,
                                           itemRow.modelData.kind + (itemRow.modelData.sizeText ? " · " + itemRow.modelData.sizeText : ""),
                                           view.iconFor(itemRow.modelData),
@@ -975,11 +981,8 @@ Item {
                         onPositionChanged: mouse => {
                             if (!itemPointer.drag.active)
                                 return;
-                            win.dragActive = true;
                             const at = mapToItem(null, mouse.x, mouse.y);
-                            win.dragGhostItem.x = at.x + 16;
-                            win.dragGhostItem.y = at.y + 14;
-                            win.dropTargetPath = backend.dropTargetAt(win, at.x, at.y);
+                            win.updateDrag(at.x, at.y);
                         }
                         onReleased: mouse => {
                             win.finishDrag(mouse.modifiers);

@@ -1449,6 +1449,27 @@ private slots:
         QVERIFY(backend.dropTargetAt(window, pinCenter.x(), pinCenter.y()) != pinnedTarget);
         backend.setDragPaths({});
 
+        // Pin reordering and tab state snapshot/restore.
+        QVERIFY(QDir(dir.path()).mkpath("pinned-second"));
+        const QString pinnedSecond = dir.path() + "/pinned-second";
+        backend.pinPath(pinnedSecond);
+        QTRY_COMPARE(backend.pins().size(), 2);
+        backend.movePin(1, 0);
+        QCOMPARE(backend.pins().at(0).toMap().value("path").toString(), pinnedSecond);
+
+        const QVariantMap savedTab = backend.snapshotState();
+        backend.setSection("images");
+        QTRY_COMPARE(backend.section(), QString("images"));
+        backend.restoreState(savedTab);
+        QTRY_COMPARE(backend.section(), savedTab.value("section").toString());
+
+        // Split pane opens and lists its folder cleanly without warnings.
+        root->setProperty("splitOpen", true);
+        auto *split = item(window->contentItem(), "splitPane");
+        QVERIFY(split != nullptr);
+        QTRY_VERIFY(split->isVisible());
+        root->setProperty("splitOpen", false);
+
         // A menu opens with only the rows that apply in it: an item that is
         // hidden must take no room, or the menu shows a hole.
         backend.setSection("images");

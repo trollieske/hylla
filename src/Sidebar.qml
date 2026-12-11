@@ -5,19 +5,26 @@ import QtQuick.Layouts
 
 import "style"
 
-// The library at a glance: Finder-inspired source list with Omarchy's live
-// theme colors. Favorites, Downloads and Trash all accept drops directly and
-// light up with a crisp accent ring whenever a drag passes over them.
+// Tidy Finder & Windows Quick-Access inspired source list:
+// Home/Recents/Computer at the top, Favorites immediately reachable for fast
+// drops and quick jumps, collapsible Shelves and Tools sections, and a live
+// disk meter at the foot.
 Rectangle {
     id: sidebar
 
     property string current: backend.section
     signal chosen(string section)
+    signal openInTab(string path)
+    signal openInSplit(string path)
+
+    property bool shelvesExpanded: true
+    property bool toolsExpanded: true
+    property bool favoritesExpanded: true
 
     color: Style.sunken
     implicitWidth: 236
 
-    readonly property int rowHeight: 28
+    readonly property int rowHeight: 29
 
     component NavRow: Item {
         id: row
@@ -31,7 +38,7 @@ Rectangle {
         property bool dangerDrop: false
 
         width: sidebar.width
-        height: sidebar.rowHeight
+        height: shown ? sidebar.rowHeight : 0
         visible: shown
 
         readonly property bool active: sidebar.current === sectionKey
@@ -55,7 +62,7 @@ Rectangle {
 
             Rectangle {
                 width: 3
-                height: parent.height - 14
+                height: parent.height - 13
                 radius: 1.5
                 anchors.left: parent.left
                 anchors.leftMargin: 3
@@ -136,21 +143,58 @@ Rectangle {
         }
     }
 
-    component NavHeading: Item {
+    component SectionHeading: Item {
+        id: secHead
         required property string label
         property bool shown: true
+        property bool collapsible: true
+        property bool expanded: true
+        signal toggled()
+
         width: sidebar.width
-        height: shown ? 26 : 0
+        height: shown ? 28 : 0
         visible: shown
 
-        Text {
-            x: 20
-            y: 10
-            text: label
-            font.pixelSize: 10
-            font.weight: Font.DemiBold
-            font.letterSpacing: 1.0
-            color: Style.muted
+        Item {
+            anchors.fill: parent
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+
+            Text {
+                anchors.left: parent.left
+                anchors.leftMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: 2
+                text: secHead.label
+                font.pixelSize: 10
+                font.weight: Font.DemiBold
+                font.letterSpacing: 1.0
+                color: headHover.hovered && secHead.collapsible ? Style.secondary : Style.muted
+                Behavior on color { ColorAnimation { duration: 100 } }
+            }
+
+            Text {
+                visible: secHead.collapsible
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: 2
+                text: "›"
+                font.pixelSize: 12
+                color: Style.muted
+                opacity: headHover.hovered || !secHead.expanded ? 0.85 : 0.35
+                rotation: secHead.expanded ? 90 : 0
+                Behavior on rotation { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 110 } }
+            }
+
+            HoverHandler { id: headHover }
+            MouseArea {
+                anchors.fill: parent
+                enabled: secHead.collapsible
+                cursorShape: secHead.collapsible ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: secHead.toggled()
+            }
         }
     }
 
@@ -158,7 +202,7 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        // Aligned 56px header matching the main toolbar for one clean horizon.
+        // Aligned 56px header matching the main toolbar.
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 56
@@ -199,24 +243,294 @@ Rectangle {
             Column {
                 id: column
                 width: sidebar.width
-                spacing: 2
+                spacing: 1
 
                 NavRow {
                     sectionKey: "home"
                     label: qsTr("Home")
                     icon: "home"
                 }
-
                 NavRow {
                     sectionKey: "recents"
                     label: qsTr("Recents")
                     icon: "clock"
                 }
+                NavRow {
+                    sectionKey: "computer"
+                    label: qsTr("Computer")
+                    icon: "disk"
+                }
 
-                NavHeading { label: qsTr("LIBRARY") }
+                // FAVORITES right near the top (macOS Finder / Windows Quick Access).
+                Item {
+                    id: favoritesHeading
+                    width: sidebar.width
+                    height: 28
+                    readonly property string dropPath: ":favorites"
+                    readonly property bool isDropTarget: win.dropTargetPath === ":favorites" || favoritesHeaderDrop.containsDrag
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        anchors.topMargin: 2
+                        anchors.bottomMargin: 2
+                        radius: Style.smallRadius
+                        color: favoritesHeading.isDropTarget ? Style.dropFill : "transparent"
+                        border.width: favoritesHeading.isDropTarget ? 1.5 : 0
+                        border.color: theme.accent
+                        Behavior on color { ColorAnimation { duration: 100 } }
+                    }
+
+                    Text {
+                        x: 20
+                        y: 10
+                        text: qsTr("FAVORITES")
+                        font.pixelSize: 10
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1.0
+                        color: favoritesHeading.isDropTarget ? theme.accent : Style.muted
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: sidebar.favoritesExpanded = !sidebar.favoritesExpanded
+                        }
+                    }
+
+                    DropArea {
+                        id: favoritesHeaderDrop
+                        anchors.fill: parent
+                        onEntered: drag => {
+                            drag.accept(Qt.MoveAction);
+                            win.dropTargetPath = ":favorites";
+                        }
+                        onExited: if (win.dropTargetPath === ":favorites")
+                            win.dropTargetPath = "";
+                        onDropped: drop => {
+                            const sources = backend.dropSources(drop.urls);
+                            if (sources.length > 0)
+                                backend.pinDropped(sources);
+                        }
+                    }
+
+                    Glyph {
+                        id: addFavorite
+                        name: "add"
+                        size: 13
+                        anchors.right: parent.right
+                        anchors.rightMargin: 18
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: 2
+                        color: addFavoriteHover.containsMouse ? theme.accent : Style.secondary
+
+                        ToolTip.visible: addFavoriteHover.containsMouse
+                        ToolTip.text: qsTr("Pin this folder")
+                        ToolTip.delay: 450
+
+                        MouseArea {
+                            id: addFavoriteHover
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.addFavorite()
+                        }
+                    }
+                }
+
+                // Always-ready drop slot when empty or actively dragging.
+                Rectangle {
+                    id: favoritesHint
+                    visible: sidebar.favoritesExpanded && (backend.pins.length === 0 || win.dragActive)
+                    width: sidebar.width - 20
+                    x: 10
+                    height: 32
+                    radius: Style.controlRadius
+                    readonly property string dropPath: ":favorites"
+                    readonly property bool isDropTarget: win.dropTargetPath === ":favorites" || favoritesDrop.containsDrag
+                    color: isDropTarget ? Style.dropFill : "transparent"
+                    border.width: isDropTarget ? 1.5 : 1
+                    border.color: isDropTarget ? theme.accent : Style.hairline
+                    Behavior on color { ColorAnimation { duration: 100 } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: qsTr("Drop a folder here")
+                        font.pixelSize: 11
+                        font.weight: favoritesHint.isDropTarget ? Font.DemiBold : Font.Normal
+                        color: favoritesHint.isDropTarget ? theme.accent : Style.muted
+                    }
+
+                    DropArea {
+                        id: favoritesDrop
+                        anchors.fill: parent
+                        onEntered: drag => {
+                            drag.accept(Qt.MoveAction);
+                            win.dropTargetPath = ":favorites";
+                        }
+                        onExited: if (win.dropTargetPath === ":favorites")
+                            win.dropTargetPath = "";
+                        onDropped: drop => {
+                            const sources = backend.dropSources(drop.urls);
+                            if (sources.length > 0)
+                                backend.pinDropped(sources);
+                        }
+                    }
+                }
 
                 Repeater {
-                    model: backend.shelves
+                    model: sidebar.favoritesExpanded ? backend.pins : []
+
+                    delegate: Item {
+                        id: pinRow
+                        required property var modelData
+                        required property int index
+                        width: sidebar.width
+                        height: sidebar.rowHeight
+
+                        readonly property bool active: backend.section === "folder" && backend.folder === modelData.path
+                        readonly property string dropPath: modelData.path
+                        readonly property bool isDropTarget: win.dropTargetPath === pinRow.dropPath || pinDrop.containsDrag
+
+                        Item {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Style.controlRadius
+                                color: pinRow.isDropTarget ? Style.dropFill
+                                     : pinRow.active ? Style.selection
+                                     : pinHover.hovered ? Style.hover : "transparent"
+                                border.width: pinRow.isDropTarget ? 1.5 : 0
+                                border.color: theme.accent
+                                Behavior on color { ColorAnimation { duration: 110 } }
+                            }
+
+                            Rectangle {
+                                width: 3
+                                height: parent.height - 13
+                                radius: 1.5
+                                anchors.left: parent.left
+                                anchors.leftMargin: 3
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: theme.accent
+                                opacity: pinRow.active && !pinRow.isDropTarget ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 130 } }
+                            }
+
+                            Glyph {
+                                id: pinGlyph
+                                name: "folder"
+                                size: 15
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 11
+                                color: pinRow.isDropTarget || pinRow.active ? theme.accent : theme.colors.blue || Style.secondary
+                                opacity: pinRow.active || pinRow.isDropTarget ? 1 : 0.85
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: pinGlyph.right
+                                anchors.leftMargin: 10
+                                anchors.right: parent.right
+                                anchors.rightMargin: 10
+                                text: modelData.name
+                                elide: Text.ElideMiddle
+                                font.pixelSize: 12
+                                font.weight: pinRow.active || pinRow.isDropTarget ? Font.DemiBold : Font.Medium
+                                color: pinRow.active || pinRow.isDropTarget ? theme.foreground : Style.secondary
+                            }
+                        }
+
+                        DropArea {
+                            id: pinDrop
+                            anchors.fill: parent
+                            onEntered: drag => {
+                                drag.accept(Qt.MoveAction);
+                                win.dropTargetPath = pinRow.modelData.path;
+                            }
+                            onExited: if (win.dropTargetPath === pinRow.modelData.path)
+                                win.dropTargetPath = "";
+                            onDropped: drop => {
+                                const sources = backend.dropSources(drop.urls);
+                                if (sources.length > 0)
+                                    backend.movePaths(sources, pinRow.modelData.path);
+                            }
+                        }
+
+                        HoverHandler { id: pinHover }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    pinMenu.path = pinRow.modelData.path;
+                                    pinMenu.pinIndex = pinRow.index;
+                                    pinMenu.popup();
+                                } else if (mouse.button === Qt.MiddleButton) {
+                                    sidebar.openInTab(pinRow.modelData.path);
+                                } else {
+                                    backend.navigate(pinRow.modelData.path);
+                                }
+                            }
+                        }
+
+                        AppMenu {
+                            id: pinMenu
+                            property string path: ""
+                            property int pinIndex: -1
+
+                            AppMenuItem {
+                                text: qsTr("Open in new tab")
+                                onTriggered: sidebar.openInTab(pinMenu.path)
+                            }
+                            AppMenuItem {
+                                text: qsTr("Open in split pane")
+                                onTriggered: sidebar.openInSplit(pinMenu.path)
+                            }
+                            AppMenuSeparator {}
+                            AppMenuItem {
+                                text: qsTr("Move up")
+                                enabled: pinMenu.pinIndex > 0
+                                onTriggered: backend.movePin(pinMenu.pinIndex, pinMenu.pinIndex - 1)
+                            }
+                            AppMenuItem {
+                                text: qsTr("Move down")
+                                enabled: pinMenu.pinIndex >= 0 && pinMenu.pinIndex < backend.pins.length - 1
+                                onTriggered: backend.movePin(pinMenu.pinIndex, pinMenu.pinIndex + 1)
+                            }
+                            AppMenuSeparator {}
+                            AppMenuItem {
+                                text: qsTr("Open in terminal")
+                                onTriggered: backend.openTerminal(pinMenu.path)
+                            }
+                            AppMenuItem {
+                                text: qsTr("Copy path")
+                                onTriggered: backend.copyPath(pinMenu.path)
+                            }
+                            AppMenuItem {
+                                text: qsTr("Unpin")
+                                onTriggered: backend.unpin(pinMenu.path)
+                            }
+                        }
+                    }
+                }
+
+                // LIBRARY SHELVES (collapsible).
+                SectionHeading {
+                    label: qsTr("LIBRARY")
+                    expanded: sidebar.shelvesExpanded
+                    onToggled: sidebar.shelvesExpanded = !sidebar.shelvesExpanded
+                }
+
+                Repeater {
+                    model: sidebar.shelvesExpanded ? backend.shelves : []
 
                     delegate: NavRow {
                         required property var modelData
@@ -228,36 +542,55 @@ Rectangle {
                     }
                 }
 
-                NavHeading { label: qsTr("SMART") }
+                // SMART PLACES & CLEAN UP (collapsible, cleanly grouped).
+                SectionHeading {
+                    label: qsTr("SMART")
+                    expanded: sidebar.toolsExpanded
+                    onToggled: sidebar.toolsExpanded = !sidebar.toolsExpanded
+                }
 
                 NavRow {
-                    sectionKey: "computer"
-                    label: qsTr("Computer")
-                    icon: "disk"
-                }
-                NavRow {
+                    shown: sidebar.toolsExpanded
                     sectionKey: "downloads"
                     label: qsTr("Downloads")
                     icon: "download"
                     dropPath: backend.downloadsPath
                 }
                 NavRow {
+                    shown: sidebar.toolsExpanded
                     sectionKey: "screenshots"
                     label: qsTr("Screenshots")
                     icon: "screenshot"
                 }
                 NavRow {
+                    shown: sidebar.toolsExpanded
                     sectionKey: "large"
                     label: qsTr("Large files")
                     icon: "archive"
                 }
                 NavRow {
+                    shown: sidebar.toolsExpanded
                     sectionKey: "storage"
                     label: qsTr("Storage")
                     icon: "storage"
                     trailing: backend.sizeText(backend.libraryBytes)
                 }
                 NavRow {
+                    shown: sidebar.toolsExpanded
+                    sectionKey: "duplicates"
+                    label: qsTr("Duplicates")
+                    icon: "duplicates"
+                    trailing: backend.duplicatesTotalText !== "0 B" ? backend.duplicatesTotalText : ""
+                }
+                NavRow {
+                    shown: sidebar.toolsExpanded
+                    sectionKey: "cleanup"
+                    label: qsTr("Clean Up")
+                    icon: "cleanup"
+                    trailing: backend.reclaimableText !== "0 B" ? backend.reclaimableText : ""
+                }
+                NavRow {
+                    shown: sidebar.toolsExpanded
                     sectionKey: "trash"
                     label: qsTr("Trash")
                     icon: "trash"
@@ -266,24 +599,10 @@ Rectangle {
                     trailing: backend.trashCount > 0 ? String(backend.trashCount) : ""
                 }
 
-                NavHeading { label: qsTr("CLEAN UP") }
-
-                NavRow {
-                    sectionKey: "duplicates"
-                    label: qsTr("Duplicates")
-                    icon: "duplicates"
-                    trailing: backend.duplicatesTotalText !== "0 B" ? backend.duplicatesTotalText : ""
-                }
-                NavRow {
-                    sectionKey: "cleanup"
-                    label: qsTr("Clean Up")
-                    icon: "cleanup"
-                    trailing: backend.reclaimableText !== "0 B" ? backend.reclaimableText : ""
-                }
-
-                NavHeading {
+                SectionHeading {
                     label: qsTr("SEARCHES")
                     shown: backend.searches.length > 0
+                    collapsible: false
                 }
 
                 Repeater {
@@ -363,235 +682,7 @@ Rectangle {
                     }
                 }
 
-                // Favorites heading: also accepts folder drops to pin.
-                Item {
-                    id: favoritesHeading
-                    width: sidebar.width
-                    height: 26
-                    readonly property string dropPath: ":favorites"
-                    readonly property bool isDropTarget: win.dropTargetPath === ":favorites" || favoritesHeaderDrop.containsDrag
-
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        anchors.topMargin: 2
-                        anchors.bottomMargin: 2
-                        radius: Style.smallRadius
-                        color: favoritesHeading.isDropTarget ? Style.dropFill : "transparent"
-                        border.width: favoritesHeading.isDropTarget ? 1.5 : 0
-                        border.color: theme.accent
-                        Behavior on color { ColorAnimation { duration: 100 } }
-                    }
-
-                    Text {
-                        x: 20
-                        y: 9
-                        text: qsTr("FAVORITES")
-                        font.pixelSize: 10
-                        font.weight: Font.DemiBold
-                        font.letterSpacing: 1.0
-                        color: favoritesHeading.isDropTarget ? theme.accent : Style.muted
-                    }
-
-                    DropArea {
-                        id: favoritesHeaderDrop
-                        anchors.fill: parent
-                        onEntered: drag => {
-                            drag.accept(Qt.MoveAction);
-                            win.dropTargetPath = ":favorites";
-                        }
-                        onExited: if (win.dropTargetPath === ":favorites")
-                            win.dropTargetPath = "";
-                        onDropped: drop => {
-                            const sources = backend.dropSources(drop.urls);
-                            if (sources.length > 0)
-                                backend.pinDropped(sources);
-                        }
-                    }
-
-                    Glyph {
-                        id: addFavorite
-                        name: "add"
-                        size: 13
-                        anchors.right: parent.right
-                        anchors.rightMargin: 18
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.verticalCenterOffset: 2
-                        color: addFavoriteHover.containsMouse ? theme.foreground : Style.secondary
-
-                        MouseArea {
-                            id: addFavoriteHover
-                            anchors.fill: parent
-                            anchors.margins: -8
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: backend.addFavorite()
-                        }
-                    }
-                }
-
-                // Drop zone when no favorites exist yet (or while dragging so
-                // you can always pin another folder cleanly).
-                Rectangle {
-                    id: favoritesHint
-                    visible: backend.pins.length === 0 || win.dragActive
-                    width: sidebar.width - 20
-                    x: 10
-                    height: 36
-                    radius: Style.controlRadius
-                    readonly property string dropPath: ":favorites"
-                    readonly property bool isDropTarget: win.dropTargetPath === ":favorites" || favoritesDrop.containsDrag
-                    color: isDropTarget ? Style.dropFill : "transparent"
-                    border.width: isDropTarget ? 1.5 : 1
-                    border.color: isDropTarget ? theme.accent : Style.hairline
-                    Behavior on color { ColorAnimation { duration: 100 } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: qsTr("Drop a folder here")
-                        font.pixelSize: 11
-                        font.weight: favoritesHint.isDropTarget ? Font.DemiBold : Font.Normal
-                        color: favoritesHint.isDropTarget ? theme.accent : Style.muted
-                    }
-
-                    DropArea {
-                        id: favoritesDrop
-                        anchors.fill: parent
-                        onEntered: drag => {
-                            drag.accept(Qt.MoveAction);
-                            win.dropTargetPath = ":favorites";
-                        }
-                        onExited: if (win.dropTargetPath === ":favorites")
-                            win.dropTargetPath = "";
-                        onDropped: drop => {
-                            const sources = backend.dropSources(drop.urls);
-                            if (sources.length > 0)
-                                backend.pinDropped(sources);
-                        }
-                    }
-                }
-
-                Repeater {
-                    model: backend.pins
-
-                    delegate: Item {
-                        id: pinRow
-                        required property var modelData
-                        width: sidebar.width
-                        height: sidebar.rowHeight
-
-                        readonly property bool active: backend.section === "folder" && backend.folder === modelData.path
-                        readonly property string dropPath: modelData.path
-                        readonly property bool isDropTarget: win.dropTargetPath === pinRow.dropPath || pinDrop.containsDrag
-
-                        Item {
-                            anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: Style.controlRadius
-                                color: pinRow.isDropTarget ? Style.dropFill
-                                     : pinRow.active ? Style.selection
-                                     : pinHover.hovered ? Style.hover : "transparent"
-                                border.width: pinRow.isDropTarget ? 1.5 : 0
-                                border.color: theme.accent
-                                Behavior on color { ColorAnimation { duration: 110 } }
-                            }
-
-                            Rectangle {
-                                width: 3
-                                height: parent.height - 14
-                                radius: 1.5
-                                anchors.left: parent.left
-                                anchors.leftMargin: 3
-                                anchors.verticalCenter: parent.verticalCenter
-                                color: theme.accent
-                                opacity: pinRow.active && !pinRow.isDropTarget ? 1 : 0
-                                Behavior on opacity { NumberAnimation { duration: 130 } }
-                            }
-
-                            Glyph {
-                                id: pinGlyph
-                                name: "folder"
-                                size: 15
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: parent.left
-                                anchors.leftMargin: 11
-                                color: pinRow.isDropTarget || pinRow.active ? theme.accent : Style.secondary
-                                opacity: pinRow.active || pinRow.isDropTarget ? 1 : 0.85
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: pinGlyph.right
-                                anchors.leftMargin: 10
-                                anchors.right: parent.right
-                                anchors.rightMargin: 10
-                                text: modelData.name
-                                elide: Text.ElideMiddle
-                                font.pixelSize: 12
-                                font.weight: pinRow.active || pinRow.isDropTarget ? Font.DemiBold : Font.Medium
-                                color: pinRow.active || pinRow.isDropTarget ? theme.foreground : Style.secondary
-                            }
-                        }
-
-                        // Dropping a file on a favorite moves it there.
-                        DropArea {
-                            id: pinDrop
-                            anchors.fill: parent
-                            onEntered: drag => {
-                                drag.accept(Qt.MoveAction);
-                                win.dropTargetPath = pinRow.modelData.path;
-                            }
-                            onExited: if (win.dropTargetPath === pinRow.modelData.path)
-                                win.dropTargetPath = "";
-                            onDropped: drop => {
-                                const sources = backend.dropSources(drop.urls);
-                                if (sources.length > 0)
-                                    backend.movePaths(sources, pinRow.modelData.path);
-                            }
-                        }
-
-                        HoverHandler { id: pinHover }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: mouse => {
-                                if (mouse.button === Qt.RightButton) {
-                                    pinMenu.path = pinRow.modelData.path;
-                                    pinMenu.popup();
-                                } else {
-                                    backend.navigate(pinRow.modelData.path);
-                                }
-                            }
-                        }
-
-                        AppMenu {
-                            id: pinMenu
-                            property string path: ""
-
-                            AppMenuItem {
-                                text: qsTr("Unpin")
-                                onTriggered: backend.unpin(pinMenu.path)
-                            }
-                            AppMenuItem {
-                                text: qsTr("Open in terminal")
-                                onTriggered: backend.openTerminal(pinMenu.path)
-                            }
-                            AppMenuItem {
-                                text: qsTr("Copy path")
-                                onTriggered: backend.copyPath(pinMenu.path)
-                            }
-                        }
-                    }
-                }
-
-                Item { width: 1; height: 14 }
+                Item { width: 1; height: 12 }
             }
         }
 

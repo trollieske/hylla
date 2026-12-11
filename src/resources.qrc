@@ -12,6 +12,7 @@
         <file alias="StorageView.qml">StorageView.qml</file>
         <file alias="ComputerView.qml">ComputerView.qml</file>
         <file alias="MillerView.qml">MillerView.qml</file>
+        <file alias="SplitPane.qml">SplitPane.qml</file>
         <file alias="WelcomeView.qml">WelcomeView.qml</file>
         <file alias="AppMenu.qml">AppMenu.qml</file>
         <file alias="AppMenuItem.qml">AppMenuItem.qml</file>

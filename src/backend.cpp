@@ -9,12 +9,15 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDirIterator>
+#include <QDrag>
 #include <QEventLoopLocker>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMimeData>
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
@@ -1547,6 +1550,59 @@ void Backend::unpin(const QString &path) {
     }
 }
 
+void Backend::movePin(int from, int to) {
+    if (from < 0 || to < 0 || from >= m_pins.size() || to >= m_pins.size() || from == to)
+        return;
+    m_pins.move(from, to);
+    m_settings.setValue(QStringLiteral("pins"), m_pins);
+    emit pinsChanged();
+}
+
+void Backend::startExternalDrag(QObject *window, const QStringList &paths) {
+    if (paths.isEmpty() || QGuiApplication::platformName() == QLatin1String("offscreen"))
+        return;
+    QList<QUrl> urls;
+    for (const QString &path : paths) {
+        if (!path.isEmpty() && QFileInfo::exists(path))
+            urls.append(QUrl::fromLocalFile(path));
+    }
+    if (urls.isEmpty())
+        return;
+    auto *drag = new QDrag(window ? window : this);
+    auto *mime = new QMimeData;
+    mime->setUrls(urls);
+    drag->setMimeData(mime);
+    drag->exec(Qt::CopyAction | Qt::MoveAction, Qt::CopyAction);
+}
+
+QVariantMap Backend::snapshotState() const {
+    return {
+        {QStringLiteral("section"), m_section},
+        {QStringLiteral("folder"), m_folder},
+        {QStringLiteral("query"), m_query},
+        {QStringLiteral("title"), m_title.isEmpty() ? tr("Home") : m_title},
+    };
+}
+
+void Backend::restoreState(const QVariantMap &state) {
+    const QString sec = state.value(QStringLiteral("section")).toString();
+    const QString folderPath = state.value(QStringLiteral("folder")).toString();
+    const QString q = state.value(QStringLiteral("query")).toString();
+    if (sec == QLatin1String("folder") && !folderPath.isEmpty()) {
+        openFolder(folderPath, false);
+        if (!q.isEmpty())
+            setQuery(q);
+        return;
+    }
+    if (!q.isEmpty() && sec == QLatin1String("search")) {
+        openSearch(q);
+        return;
+    }
+    setSection(sec.isEmpty() ? QStringLiteral("home") : sec);
+    if (!q.isEmpty())
+        setQuery(q);
+}
+
 void Backend::pinSelected() {
     const QString path = m_model->pathAt(m_selected);
     if (path.isEmpty())
@@ -2719,6 +2775,10 @@ QString findDropTarget(QQuickItem *parent, const QPointF &point, const QStringLi
 
 QString Backend::downloadsPath() const {
     return QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+}
+
+QString Backend::homePath() const {
+    return QDir::homePath();
 }
 
 QVariantList Backend::listing(const QString &path) const {

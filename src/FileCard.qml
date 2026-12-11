@@ -250,23 +250,26 @@ Item {
         preventStealing: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
-        onPressed: win.beginDrag(card.picked && Object.keys(win.picked).length > 1
-                                     ? qsTr("%n files", "", Object.keys(win.picked).length)
-                                     : card.name,
-                                 card.isDir ? qsTr("Folder") : card.kind + (card.sizeText ? " · " + card.sizeText : ""),
-                                 card.isDir ? "folder"
-                                     : card.preview === "image" ? "images"
-                                     : card.preview === "video" ? "videos"
-                                     : card.preview === "audio" ? "music" : "documents",
-                                 card, dragUrls)
+        onPressed: mouse => {
+            if (mouse.modifiers & Qt.AltModifier) {
+                backend.startExternalDrag(win, dragUrls);
+                return;
+            }
+            win.beginDrag(card.picked && Object.keys(win.picked).length > 1
+                              ? qsTr("%n files", "", Object.keys(win.picked).length)
+                              : card.name,
+                          card.isDir ? qsTr("Folder") : card.kind + (card.sizeText ? " · " + card.sizeText : ""),
+                          card.isDir ? "folder"
+                              : card.preview === "image" ? "images"
+                              : card.preview === "video" ? "videos"
+                              : card.preview === "audio" ? "music" : "documents",
+                          card, dragUrls);
+        }
         onPositionChanged: mouse => {
             if (!pointer.drag.active)
                 return;
-            win.dragActive = true;
             const at = mapToItem(null, mouse.x, mouse.y);
-            win.dragGhostItem.x = at.x + 16;
-            win.dragGhostItem.y = at.y + 14;
-            win.dropTargetPath = backend.dropTargetAt(win, at.x, at.y);
+            win.updateDrag(at.x, at.y);
         }
         onReleased: mouse => {
             win.finishDrag(mouse.modifiers);

@@ -18,9 +18,10 @@ QtObject {
     readonly property color hover: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.055 : 0.065)
     readonly property color selection: theme.colors.selection || Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.16 : 0.22)
 
-    // Crisp 1px hairlines and card borders that hold up on both light and dark.
+    // Crisp 1px hairlines, card borders, and subtle inner top sheen on dark themes.
     readonly property color hairline: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.10 : 0.085)
     readonly property color border: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.11 : 0.10)
+    readonly property color topHighlight: theme.light ? Qt.rgba(1, 1, 1, 0.65) : Qt.rgba(1, 1, 1, 0.055)
 
     // Accent tints for focus rings, badges and drop targets.
     readonly property color accentSoft: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.14 : 0.18)
