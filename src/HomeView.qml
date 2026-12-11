@@ -388,112 +388,311 @@ Flickable {
                 Repeater {
                     model: backend.places
 
-                    delegate: Rectangle {
+                    delegate: Item {
                         id: place
                         required property var modelData
                         readonly property string dropPath: modelData.path
-                        width: placesGrid.cardWidth
-                        height: 92
-                        radius: Style.radius
-                        color: Style.panel
-                        border.width: 1
-                        border.color: placePointer.containsMouse ? Style.accentHairline : Style.border
-                        scale: placePointer.containsMouse ? 1.008 : 1
-                        Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                        Behavior on border.color { ColorAnimation { duration: 140 } }
-
                         readonly property color driveTint: place.modelData.kind === "home" ? theme.accent
                             : place.modelData.kind === "external" ? Style.categoryColor("documents")
                             : Style.categoryColor("images")
+                        readonly property color pinGold: theme.light ? "#C7962B" : "#E5B94C"
+                        readonly property real usedRatio: Math.max(0, Math.min(1, place.modelData.usedShare || 0))
 
-                        Rectangle {
-                            id: vBadge
-                            width: 38
-                            height: 38
-                            radius: 10
-                            anchors.left: parent.left
-                            anchors.leftMargin: 15
-                            anchors.top: parent.top
-                            anchors.topMargin: 15
-                            color: Qt.rgba(place.driveTint.r, place.driveTint.g, place.driveTint.b, 0.16)
+                        width: placesGrid.cardWidth
+                        height: 112
+                        scale: placePointer.containsMouse ? 1.012 : 1
+                        Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
 
-                            Glyph {
-                                anchors.centerIn: parent
-                                name: place.modelData.kind === "home" ? "home" : place.modelData.kind === "external" ? "download" : "disk"
-                                size: 18
-                                color: place.driveTint
-                            }
-                        }
-
-                        Column {
-                            anchors.left: vBadge.right
-                            anchors.leftMargin: 13
-                            anchors.right: parent.right
-                            anchors.rightMargin: 16
-                            anchors.top: parent.top
-                            anchors.topMargin: 15
-                            spacing: 2
-
-                            Text {
-                                width: parent.width
-                                text: place.modelData.name
-                                font.pixelSize: 13
-                                font.weight: Font.DemiBold
-                                color: theme.foreground
-                                elide: Text.ElideRight
-                            }
-                            Text {
-                                width: parent.width
-                                text: place.modelData.path
-                                font.pixelSize: 10
-                                color: home.muted
-                                elide: Text.ElideMiddle
-                            }
-                        }
-
+                        // === LEFT M.2 M-KEY GOLD EDGE CONNECTOR ===
                         Item {
+                            id: connector
                             anchors.left: parent.left
-                            anchors.leftMargin: 15
-                            anchors.right: parent.right
-                            anchors.rightMargin: 15
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 13
-                            height: 19
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 17
+                            height: parent.height - 26
 
+                            // Upper connector tongue (above M-key notch)
                             Rectangle {
+                                anchors.top: parent.top
                                 anchors.left: parent.left
                                 anchors.right: parent.right
-                                anchors.bottom: parent.top
-                                anchors.bottomMargin: 5
-                                height: 5
-                                radius: 2.5
+                                height: Math.round(parent.height * 0.62)
+                                radius: 4
+                                color: theme.light ? "#2B2F38" : "#16181E"
+                                border.width: 1
+                                border.color: Style.border
+
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 3
+                                    spacing: 4
+                                    Repeater {
+                                        model: 6
+                                        Rectangle {
+                                            width: 11
+                                            height: 3
+                                            radius: 1
+                                            color: place.pinGold
+                                            opacity: placePointer.containsMouse ? 1.0 : 0.85
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Lower connector tongue (below M-key notch)
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                height: Math.round(parent.height * 0.24)
+                                radius: 4
+                                color: theme.light ? "#2B2F38" : "#16181E"
+                                border.width: 1
+                                border.color: Style.border
+
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 3
+                                    spacing: 4
+                                    Repeater {
+                                        model: 2
+                                        Rectangle {
+                                            width: 11
+                                            height: 3
+                                            radius: 1
+                                            color: place.pinGold
+                                            opacity: placePointer.containsMouse ? 1.0 : 0.85
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // === MAIN ANODIZED M.2 NVMe HEATSINK BODY ===
+                        Rectangle {
+                            id: ssdBody
+                            anchors.left: connector.right
+                            anchors.leftMargin: -3
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            radius: Style.radius
+                            color: Style.panel
+                            border.width: 1
+                            border.color: placePointer.containsMouse ? place.driveTint : Style.border
+                            clip: true
+                            Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                            // Subtle top metallic heatsink sheen + etched cooling groove
+                            Rectangle {
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                height: 1
+                                color: Style.topHighlight
+                            }
+                            Rectangle {
+                                anchors.top: parent.top
+                                anchors.topMargin: 6
+                                anchors.left: parent.left
+                                anchors.leftMargin: 18
+                                anchors.right: parent.right
+                                anchors.rightMargin: 28
+                                height: 1
                                 color: Style.hairline
+                                opacity: 0.7
                             }
+
+                            // Left subtle vertical PCB solder strip
                             Rectangle {
                                 anchors.left: parent.left
-                                anchors.bottom: parent.top
-                                anchors.bottomMargin: 5
-                                height: 5
-                                radius: 2.5
-                                width: Math.max(2, parent.width * Math.min(1, place.modelData.usedShare))
+                                anchors.leftMargin: 5
+                                anchors.top: parent.top
+                                anchors.topMargin: 14
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 14
+                                width: 2
+                                radius: 1
                                 color: place.driveTint
-                                opacity: 0.88
-                                Behavior on width { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+                                opacity: placePointer.containsMouse ? 0.9 : 0.45
+                                Behavior on opacity { NumberAnimation { duration: 140 } }
                             }
-                            Text {
+
+                            // Drive identity + NVMe spec header
+                            RowLayout {
                                 anchors.left: parent.left
-                                anchors.bottom: parent.bottom
-                                text: qsTr("%1 free of %2").arg(place.modelData.freeText).arg(place.modelData.sizeText)
-                                font.pixelSize: 10
-                                color: home.muted
-                            }
-                            Text {
+                                anchors.leftMargin: 16
                                 anchors.right: parent.right
+                                anchors.rightMargin: 26
+                                anchors.top: parent.top
+                                anchors.topMargin: 14
+                                spacing: 10
+
+                                Rectangle {
+                                    Layout.preferredWidth: 34
+                                    Layout.preferredHeight: 34
+                                    radius: 9
+                                    color: Qt.rgba(place.driveTint.r, place.driveTint.g, place.driveTint.b, 0.16)
+                                    border.width: 1
+                                    border.color: Qt.rgba(place.driveTint.r, place.driveTint.g, place.driveTint.b, 0.30)
+
+                                    Glyph {
+                                        anchors.centerIn: parent
+                                        name: place.modelData.kind === "home" ? "home" : place.modelData.kind === "external" ? "download" : "disk"
+                                        size: 16
+                                        color: place.driveTint
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 7
+
+                                        Text {
+                                            text: place.modelData.name
+                                            font.pixelSize: 13
+                                            font.weight: Font.DemiBold
+                                            color: theme.foreground
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Rectangle {
+                                            Layout.preferredHeight: 16
+                                            Layout.preferredWidth: specTag.implicitWidth + 10
+                                            radius: 4
+                                            color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.07)
+                                            border.width: 1
+                                            border.color: Style.hairline
+
+                                            Text {
+                                                id: specTag
+                                                anchors.centerIn: parent
+                                                text: place.modelData.kind === "external" ? "USB · EXT" : "M.2 NVMe"
+                                                font.pixelSize: 8
+                                                font.family: "monospace"
+                                                font.weight: Font.DemiBold
+                                                font.letterSpacing: 0.5
+                                                color: Style.secondary
+                                            }
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: place.modelData.path
+                                        font.pixelSize: 10
+                                        font.family: "monospace"
+                                        color: Style.muted
+                                        elide: Text.ElideMiddle
+                                    }
+                                }
+
+                                // Status micro-LED + bold capacity percentage
+                                Row {
+                                    spacing: 6
+                                    Layout.alignment: Qt.AlignVCenter
+
+                                    Rectangle {
+                                        width: 7
+                                        height: 7
+                                        radius: 3.5
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        color: place.driveTint
+                                        opacity: placePointer.containsMouse ? 1 : 0.78
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: Math.round(place.usedRatio * 100) + "%"
+                                        font.pixelSize: 12
+                                        font.family: "monospace"
+                                        font.weight: Font.DemiBold
+                                        color: theme.foreground
+                                    }
+                                }
+                            }
+
+                            // === NAND FLASH SEGMENTED CAPACITY DIE ===
+                            ColumnLayout {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 16
+                                anchors.right: parent.right
+                                anchors.rightMargin: 26
                                 anchors.bottom: parent.bottom
-                                text: Math.round(Math.min(1, place.modelData.usedShare) * 100) + "%"
-                                font.pixelSize: 10
-                                font.weight: Font.Medium
-                                color: Style.muted
+                                anchors.bottomMargin: 13
+                                spacing: 6
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 14
+                                    spacing: 3
+
+                                    Repeater {
+                                        model: 16
+
+                                        delegate: Rectangle {
+                                            required property int index
+                                            readonly property real cellPos: (index + 0.5) / 16.0
+                                            readonly property bool filled: cellPos <= place.usedRatio || (index === 0 && place.usedRatio > 0.005)
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            radius: 3
+                                            color: filled ? place.driveTint
+                                                 : Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.08 : 0.07)
+                                            opacity: filled ? (placePointer.containsMouse ? 0.96 : 0.84) : 1
+                                            Behavior on opacity { NumberAnimation { duration: 130 } }
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Text {
+                                        text: qsTr("%1 free of %2").arg(place.modelData.freeText).arg(place.modelData.sizeText)
+                                        font.pixelSize: 10
+                                        color: home.muted
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                    Text {
+                                        text: place.modelData.sizeText
+                                        font.pixelSize: 10
+                                        font.family: "monospace"
+                                        font.weight: Font.Medium
+                                        color: Style.muted
+                                    }
+                                }
+                            }
+
+                            // === RIGHT-EDGE M.2 MOUNTING SCREW CUTOUT ===
+                            Rectangle {
+                                width: 18
+                                height: 18
+                                radius: 9
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.right: parent.right
+                                anchors.rightMargin: -9
+                                color: theme.background
+                                border.width: 1
+                                border.color: placePointer.containsMouse ? place.driveTint : Style.border
+                                Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                                // Tiny precision M.2 screw head inside the semicircular notch
+                                Rectangle {
+                                    width: 7
+                                    height: 7
+                                    radius: 3.5
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 3
+                                    color: Style.muted
+                                    opacity: 0.55
+                                }
                             }
                         }
 
@@ -514,9 +713,9 @@ Flickable {
                         }
 
                         Rectangle {
-                            anchors.fill: parent
+                            anchors.fill: ssdBody
                             anchors.margins: 1
-                            radius: place.radius
+                            radius: ssdBody.radius
                             color: Style.dropFill
                             border.width: 2
                             border.color: theme.accent

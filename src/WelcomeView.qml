@@ -78,24 +78,14 @@ Item {
                 Layout.fillWidth: true
                 spacing: 16
 
-                Rectangle {
+                Image {
                     Layout.preferredWidth: 54
                     Layout.preferredHeight: 54
-                    radius: 15
-                    color: Style.accentSoft
-                    border.width: 1
-                    border.color: Style.accentHairline
-
-                    Image {
-                        anchors.centerIn: parent
-                        width: 34
-                        height: 34
-                        source: "qrc:/hylla.svg"
-                        sourceSize.width: 72
-                        sourceSize.height: 72
-                        fillMode: Image.PreserveAspectFit
-                        smooth: true
-                    }
+                    source: "qrc:/hylla.svg"
+                    sourceSize.width: 108
+                    sourceSize.height: 108
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
                 }
 
                 ColumnLayout {
