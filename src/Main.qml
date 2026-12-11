@@ -362,95 +362,7 @@ ApplicationWindow {
                     font.pixelSize: 11
                     color: win.selectedCount > 1 ? theme.accent : win.muted
                     elide: Text.ElideMiddle
-                    visible: text !== "" && backend.section !== "folder"
-                }
-
-                // Inside a folder, the path itself is the way back up.
-                RowLayout {
-                    id: crumbs
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 18
-                    spacing: 2
-                    visible: backend.section === "folder"
-
-                    readonly property var parts: backend.folder.split("/").filter(function (part) { return part !== ""; })
-
-                    Repeater {
-                        model: crumbs.parts
-
-                        delegate: Item {
-                            id: crumb
-                            required property int index
-                            required property string modelData
-
-                            Layout.preferredWidth: content.implicitWidth + 8
-                            Layout.preferredHeight: 18
-                            readonly property string dropPath: {
-                                let target = "";
-                                for (let i = 0; i <= crumb.index; ++i)
-                                    target += "/" + crumbs.parts[i];
-                                return target;
-                            }
-                            readonly property bool isDropTarget: win.dropTargetPath === crumb.dropPath || crumbDrop.containsDrag
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: 5
-                                color: crumb.isDropTarget ? Style.dropFill
-                                     : crumbHover.hovered ? Style.hover : "transparent"
-                                border.width: crumb.isDropTarget ? 1 : 0
-                                border.color: theme.accent
-                            }
-
-                            Row {
-                                id: content
-                                anchors.centerIn: parent
-                                spacing: 4
-
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: crumb.index === 0 ? "/" + crumb.modelData : crumb.modelData
-                                    font.pixelSize: 11
-                                    font.weight: crumb.isDropTarget ? Font.DemiBold : Font.Normal
-                                    color: crumb.isDropTarget || crumbHover.hovered ? theme.accent : win.muted
-                                }
-
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    visible: crumb.index < crumbs.parts.length - 1
-                                    text: "›"
-                                    font.pixelSize: 11
-                                    color: win.muted
-                                    opacity: 0.6
-                                }
-                            }
-
-                            HoverHandler { id: crumbHover }
-
-                            DropArea {
-                                id: crumbDrop
-                                anchors.fill: parent
-                                anchors.margins: -3
-                                onEntered: drag => {
-                                    drag.accept(Qt.MoveAction);
-                                    win.dropTargetPath = crumb.dropPath;
-                                }
-                                onExited: if (win.dropTargetPath === crumb.dropPath)
-                                    win.dropTargetPath = "";
-                                onDropped: drop => {
-                                    const sources = backend.dropSources(drop.urls);
-                                    if (sources.length > 0)
-                                        backend.movePaths(sources, crumb.dropPath);
-                                }
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: backend.navigate(crumb.dropPath)
-                            }
-                        }
-                    }
+                    visible: text !== ""
                 }
             }
 
@@ -519,6 +431,28 @@ ApplicationWindow {
                     visible: searchField.text === "" && !searchField.activeFocus
                 }
 
+                // Subtle keycap hint when empty and unfocused.
+                Rectangle {
+                    anchors.right: sparkleGlyph.left
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 18
+                    height: 18
+                    radius: 4
+                    visible: searchField.text === "" && !searchField.activeFocus
+                    color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.06)
+                    border.width: 1
+                    border.color: Style.hairline
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "/"
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        color: Style.muted
+                    }
+                }
+
                 Glyph {
                     id: sparkleGlyph
                     name: "sparkle"
@@ -583,9 +517,9 @@ ApplicationWindow {
 
                     Repeater {
                         model: [
-                            { key: "grid", icon: "grid" },
-                            { key: "list", icon: "list" },
-                            { key: "columns", icon: "columns" }
+                            { key: "grid", icon: "grid", tip: qsTr("Grid") + " (Ctrl+1)" },
+                            { key: "list", icon: "list", tip: qsTr("List") + " (Ctrl+2)" },
+                            { key: "columns", icon: "columns", tip: qsTr("Columns") + " (Ctrl+3)" }
                         ]
 
                         delegate: Rectangle {
@@ -604,6 +538,9 @@ ApplicationWindow {
                                 size: 14
                                 color: backend.layout === modelData.key ? theme.accent : win.muted
                             }
+                            ToolTip.visible: segHover.hovered
+                            ToolTip.text: modelData.tip
+                            ToolTip.delay: 500
                             HoverHandler { id: segHover }
                             MouseArea {
                                 anchors.fill: parent
@@ -944,9 +881,11 @@ ApplicationWindow {
 
                             // Columns view works in both folders and shelves/search.
                             MillerView {
+                                id: millerView
                                 objectName: "millerView"
                                 anchors.fill: parent
                                 visible: backend.layout === "columns"
+                                onBackgroundContext: backgroundMenu.popup()
                             }
 
                             FilesView {
@@ -1021,8 +960,141 @@ ApplicationWindow {
                 Layout.preferredWidth: 296
                 Layout.fillHeight: true
                 visible: backend.inspector && backend.view === "library" && backend.fileCount > 0 && win.width >= 820
+                onQuickLookAsked: quickLook.open()
             }
         }
+
+            // macOS Finder-style bottom Path Bar + Status Bar: clickable folder
+            // trail (with drop support) on the left, live item/disk summary on
+            // the right.
+            Rectangle {
+                id: statusBar
+                Layout.fillWidth: true
+                Layout.preferredHeight: backend.view === "library" ? 30 : 0
+                visible: backend.view === "library"
+                color: Style.sunken
+
+                readonly property string activePath: backend.section === "folder" && backend.folder !== ""
+                    ? backend.folder
+                    : ((backend.current && backend.current.folder) ? String(backend.current.folder) : "")
+                readonly property var pathParts: activePath !== ""
+                    ? activePath.split("/").filter(function (part) { return part !== ""; })
+                    : []
+
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 1
+                    color: Style.hairline
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 16
+                    spacing: 8
+
+                    Row {
+                        id: pathTrail
+                        spacing: 2
+                        visible: statusBar.pathParts.length > 0
+
+                        Repeater {
+                            model: statusBar.pathParts
+
+                            delegate: Item {
+                                id: pCrumb
+                                required property int index
+                                required property string modelData
+
+                                readonly property string dropPath: {
+                                    let out = "";
+                                    for (let i = 0; i <= pCrumb.index; ++i)
+                                        out += "/" + statusBar.pathParts[i];
+                                    return out;
+                                }
+                                readonly property bool isDrop: win.dropTargetPath === pCrumb.dropPath || pDrop.containsDrag
+
+                                width: pRow.implicitWidth + 10
+                                height: 22
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 5
+                                    color: pCrumb.isDrop ? Style.dropFill
+                                         : pHover.hovered ? Style.hover : "transparent"
+                                    border.width: pCrumb.isDrop ? 1 : 0
+                                    border.color: theme.accent
+                                }
+
+                                Row {
+                                    id: pRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+
+                                    Glyph {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        name: pCrumb.index === 0 ? "disk" : "folder"
+                                        size: 11
+                                        color: pCrumb.isDrop ? theme.accent : Style.muted
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: pCrumb.modelData
+                                        font.pixelSize: 11
+                                        font.weight: pCrumb.index === statusBar.pathParts.length - 1 ? Font.Medium : Font.Normal
+                                        color: pCrumb.isDrop || pHover.hovered ? theme.accent
+                                             : pCrumb.index === statusBar.pathParts.length - 1 ? theme.foreground : Style.secondary
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: pCrumb.index < statusBar.pathParts.length - 1
+                                        text: "›"
+                                        font.pixelSize: 11
+                                        color: Style.muted
+                                        opacity: 0.6
+                                    }
+                                }
+
+                                HoverHandler { id: pHover }
+                                DropArea {
+                                    id: pDrop
+                                    anchors.fill: parent
+                                    onEntered: drag => {
+                                        drag.accept(Qt.MoveAction);
+                                        win.dropTargetPath = pCrumb.dropPath;
+                                    }
+                                    onExited: if (win.dropTargetPath === pCrumb.dropPath)
+                                        win.dropTargetPath = "";
+                                    onDropped: drop => {
+                                        const sources = backend.dropSources(drop.urls);
+                                        if (sources.length > 0)
+                                            backend.movePaths(sources, pCrumb.dropPath);
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: backend.navigate(pCrumb.dropPath)
+                                }
+                            }
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Text {
+                        text: win.selectedCount > 1
+                              ? qsTr("%n selected", "", win.selectedCount) + " · " + backend.sizeForPaths(Object.keys(win.picked))
+                              : qsTr("%n items", "", backend.fileCount) + " · " + backend.sizeText(backend.diskFree) + " " + qsTr("free")
+                        font.pixelSize: 10
+                        font.weight: win.selectedCount > 1 ? Font.DemiBold : Font.Normal
+                        color: win.selectedCount > 1 ? theme.accent : Style.muted
+                    }
+                }
+            }
 
             // A copy or a move of any size says how far it has come, and can
             // be stopped.
@@ -1798,6 +1870,14 @@ ApplicationWindow {
     Shortcut { sequence: "V"; enabled: !win.typing; onActivated: backend.cycleLayout() }
     Shortcut { sequence: "G"; enabled: !win.typing; onActivated: backend.setLayout("grid") }
     Shortcut { sequence: "L"; enabled: !win.typing; onActivated: backend.setLayout("list") }
+    Shortcut { sequence: "Ctrl+1"; onActivated: backend.setLayout("grid") }
+    Shortcut { sequence: "Ctrl+2"; onActivated: backend.setLayout("list") }
+    Shortcut { sequence: "Ctrl+3"; onActivated: backend.setLayout("columns") }
+    Shortcut { sequence: "Ctrl+L"; onActivated: backend.setSection("computer") }
+    Shortcut { sequence: "Up"; enabled: !win.typing && !quickLook.opened && backend.view === "library" && backend.layout === "columns"; onActivated: backend.selectNext(-1) }
+    Shortcut { sequence: "Down"; enabled: !win.typing && !quickLook.opened && backend.view === "library" && backend.layout === "columns"; onActivated: backend.selectNext(1) }
+    Shortcut { sequence: "Right"; enabled: !win.typing && !quickLook.opened && backend.view === "library" && backend.layout === "columns"; onActivated: millerView.stepRight() }
+    Shortcut { sequence: "Left"; enabled: !win.typing && !quickLook.opened && backend.view === "library" && backend.layout === "columns"; onActivated: millerView.stepLeft() }
     Shortcut { sequence: "I"; enabled: !win.typing; onActivated: backend.toggleInspector() }
     Shortcut { sequence: "S"; enabled: !win.typing; onActivated: backend.cycleSort() }
     Shortcut { sequence: "+"; enabled: !win.typing; onActivated: backend.zoom(40) }

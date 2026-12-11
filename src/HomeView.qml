@@ -293,6 +293,8 @@ Flickable {
                     color: Style.panel
                     border.width: 1
                     border.color: shelfPointer.containsMouse ? Style.accentHairline : Style.border
+                    scale: shelfPointer.containsMouse ? 1.012 : 1
+                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                     Behavior on border.color { ColorAnimation { duration: 150 } }
 
                     Rectangle {
@@ -348,6 +350,18 @@ Flickable {
                             elide: Text.ElideRight
                             width: parent.width
                         }
+                    }
+
+                    // Subtle chevron reveals on hover like macOS Settings cards.
+                    Text {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "›"
+                        font.pixelSize: 16
+                        color: Style.muted
+                        opacity: shelfPointer.containsMouse ? 0.9 : 0.28
+                        Behavior on opacity { NumberAnimation { duration: 140 } }
                     }
 
                     // The pointer's own answer, so two cards can never both

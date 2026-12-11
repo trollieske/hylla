@@ -595,10 +595,10 @@ Rectangle {
             }
         }
 
-        // Compact status bar anchored cleanly at the bottom of the sidebar.
+        // Compact disk meter + library summary anchored cleanly at the bottom.
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: 36
+            Layout.preferredHeight: 46
 
             Rectangle {
                 anchors.top: parent.top
@@ -608,17 +608,42 @@ Rectangle {
                 color: Style.hairline
             }
 
-            Text {
+            Column {
                 anchors.left: parent.left
-                anchors.leftMargin: 18
+                anchors.leftMargin: 16
                 anchors.right: parent.right
-                anchors.rightMargin: 14
+                anchors.rightMargin: 16
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("%n files", "", backend.totalFiles - backend.appCount) + " · "
-                      + backend.sizeText(backend.libraryBytes) + " · " + backend.sizeText(backend.diskFree) + " " + qsTr("free")
-                font.pixelSize: 10
-                color: Style.muted
-                elide: Text.ElideRight
+                spacing: 6
+
+                Item {
+                    width: parent.width
+                    height: 3
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 1.5
+                        color: Style.hairline
+                    }
+                    Rectangle {
+                        height: parent.height
+                        radius: 1.5
+                        width: backend.diskTotal > 0
+                               ? Math.max(4, parent.width * Math.min(1, 1 - backend.diskFree / backend.diskTotal))
+                               : 0
+                        color: theme.accent
+                        opacity: 0.78
+                    }
+                }
+
+                Text {
+                    width: parent.width
+                    text: qsTr("%n files", "", backend.totalFiles - backend.appCount) + " · "
+                          + backend.sizeText(backend.libraryBytes) + " · " + backend.sizeText(backend.diskFree) + " " + qsTr("free")
+                    font.pixelSize: 10
+                    color: Style.muted
+                    elide: Text.ElideRight
+                }
             }
         }
     }

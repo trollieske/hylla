@@ -4,14 +4,19 @@ import QtQuick.Layouts
 
 import "style"
 
-// Finder-style column browser:
+// Finder-style column browser (Hylla's default view):
 // - Inside a folder: walks the directory tree (parents -> current -> subfolder
-//   contents or file preview).
-// - Inside any shelf or search: groups by folder in column 1, lists the files
-//   in column 2, and shows a crisp inline preview in column 3.
+//   contents) with two-tier Apple selection (neutral trail in ancestor columns,
+//   accent pill on the active item), mini thumbnails, resizable dividers, and
+//   full arrow-key navigation.
+// - Inside any shelf or search: groups by folder in column 1, lists matching
+//   files in column 2, and shows a crisp inline preview in column 3 when the
+//   Inspector is closed.
 Item {
     id: view
     clip: true
+
+    signal backgroundContext()
 
     readonly property bool folderMode: backend.section === "folder"
 
@@ -19,10 +24,30 @@ Item {
     property var columns: []
     property var preview: ({ path: "", name: "", rows: [] })
 
+    // User-dragged widths per column index (empty means balanced auto width).
+    property var customWidths: ({})
+
     // Shelf / search columns.
     property var groups: []
     property string selectedGroup: ""
     property var shelfEntries: []
+
+    function columnWidthFor(idx, fallback) {
+        const w = customWidths[idx];
+        return w !== undefined ? w : fallback;
+    }
+
+    function setCustomWidth(idx, width) {
+        let next = Object.assign({}, customWidths);
+        next[idx] = Math.max(140, Math.min(420, Math.round(width)));
+        customWidths = next;
+    }
+
+    function resetCustomWidth(idx) {
+        let next = Object.assign({}, customWidths);
+        delete next[idx];
+        customWidths = next;
+    }
 
     function rebuild() {
         if (folderMode) {
@@ -60,6 +85,31 @@ Item {
         shelfEntries = backend.columnEntries(selectedGroup);
         if (shelfEntries.length > 0)
             backend.select(shelfEntries[0].row);
+    }
+
+    function stepRight() {
+        const current = backend.current || ({});
+        if (folderMode) {
+            if (current.isDir === true && current.path)
+                backend.navigate(current.path);
+        } else if (groups.length > 1) {
+            let idx = 0;
+            for (let i = 0; i < groups.length; ++i) {
+                if (groups[i].key === selectedGroup) {
+                    idx = i;
+                    break;
+                }
+            }
+            pickGroup(groups[(idx + 1) % groups.length].key);
+        }
+    }
+
+    function stepLeft() {
+        if (folderMode) {
+            backend.goUp();
+        } else if (selectedGroup !== "") {
+            pickGroup("");
+        }
     }
 
     function updatePreview() {
@@ -117,11 +167,12 @@ Item {
                                                    : (view.preview.path !== "" ? view.preview.path : column.currentPath)
                 readonly property string dropPath: column.modelData.path
                 readonly property bool isColumnDrop: win.dropTargetPath === column.modelData.path
+                readonly property bool hasCustomWidth: view.customWidths[column.index] !== undefined
 
-                Layout.fillWidth: true
-                Layout.minimumWidth: 130
-                Layout.preferredWidth: 230
-                Layout.maximumWidth: 280
+                Layout.fillWidth: !hasCustomWidth
+                Layout.minimumWidth: hasCustomWidth ? view.columnWidthFor(column.index, 220) : 140
+                Layout.preferredWidth: view.columnWidthFor(column.index, 230)
+                Layout.maximumWidth: hasCustomWidth ? view.columnWidthFor(column.index, 220) : 300
                 Layout.fillHeight: true
 
                 // Subtle highlight when dropping onto empty space of a column.
@@ -131,6 +182,13 @@ Item {
                     border.width: column.isColumnDrop ? 1.5 : 0
                     border.color: theme.accent
                     Behavior on color { ColorAnimation { duration: 100 } }
+                }
+
+                // Right-click empty column space for New Folder / Paste / Terminal.
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    onClicked: view.backgroundContext()
                 }
 
                 // Column header.
@@ -192,14 +250,32 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    topMargin: 4
+                    topMargin: 5
                     bottomMargin: 8
                     clip: true
-                    spacing: 1
+                    spacing: 2
                     model: column.modelData.rows
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                     cacheBuffer: 1200
+
+                    // Keep the selected row scrolled into view on keyboard movement.
+                    Connections {
+                        target: backend
+                        function onSelectedChanged() {
+                            if (!column.modelData.last)
+                                return;
+                            const target = (backend.current && backend.current.path) ? String(backend.current.path) : "";
+                            if (target === "")
+                                return;
+                            for (let i = 0; i < column.modelData.rows.length; ++i) {
+                                if (column.modelData.rows[i].path === target) {
+                                    columnList.positionViewAtIndex(i, ListView.Contain);
+                                    break;
+                                }
+                            }
+                        }
+                    }
 
                     delegate: Item {
                         id: row
@@ -208,6 +284,9 @@ Item {
                         width: columnList.width
                         height: 30
                         readonly property bool picked: row.modelData.path === column.leadsTo
+                        // Two-tier macOS Finder highlight: active column uses vibrant
+                        // accent pill; ancestor trail columns use calm neutral selection.
+                        readonly property bool activeAccent: row.picked && column.modelData.last
                         readonly property string dropPath: row.modelData.isDir ? row.modelData.path : ""
                         readonly property bool isDropTarget: row.modelData.isDir && (win.dropTargetPath === row.modelData.path || rowDrop.containsDrag)
 
@@ -219,32 +298,62 @@ Item {
                             anchors.rightMargin: 6
                             radius: Style.smallRadius
                             color: row.isDropTarget ? Style.dropFill
+                                 : row.activeAccent ? theme.accent
                                  : row.picked ? Style.selection
                                  : rowPointer.containsMouse ? Style.hover : "transparent"
                             border.width: row.isDropTarget ? 1.5 : 0
                             border.color: theme.accent
                             Behavior on color { ColorAnimation { duration: 90 } }
 
-                            Glyph {
-                                id: rowIcon
+                            // Crisp 20x20 thumbnail or icon.
+                            Item {
+                                id: rowIconBox
                                 anchors.left: parent.left
-                                anchors.leftMargin: 8
+                                anchors.leftMargin: 7
                                 anchors.verticalCenter: parent.verticalCenter
-                                name: view.iconFor(row.modelData)
-                                size: 14
-                                color: row.isDropTarget || row.modelData.isDir ? theme.accent : Style.secondary
+                                width: 20
+                                height: 20
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 4
+                                    color: row.activeAccent ? Qt.rgba(theme.accentForeground.r, theme.accentForeground.g, theme.accentForeground.b, 0.14) : Style.panel
+                                    visible: colThumbImg.visible
+                                    clip: true
+
+                                    Image {
+                                        id: colThumbImg
+                                        anchors.fill: parent
+                                        source: !row.modelData.isDir && row.modelData.thumb ? row.modelData.thumb : ""
+                                        sourceSize.width: 44
+                                        sourceSize.height: 44
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        smooth: true
+                                        visible: status === Image.Ready
+                                    }
+                                }
+
+                                Glyph {
+                                    anchors.centerIn: parent
+                                    visible: !colThumbImg.visible
+                                    name: view.iconFor(row.modelData)
+                                    size: 14
+                                    color: row.activeAccent ? theme.accentForeground
+                                         : row.isDropTarget || row.modelData.isDir ? theme.accent : Style.secondary
+                                }
                             }
 
                             Text {
-                                anchors.left: rowIcon.right
-                                anchors.leftMargin: 8
+                                anchors.left: rowIconBox.right
+                                anchors.leftMargin: 7
                                 anchors.right: trailingItem.left
                                 anchors.rightMargin: 6
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: row.modelData.name
                                 font.pixelSize: 12
                                 font.weight: row.picked ? Font.DemiBold : Font.Normal
-                                color: theme.foreground
+                                color: row.activeAccent ? theme.accentForeground : theme.foreground
                                 elide: Text.ElideMiddle
                             }
 
@@ -261,7 +370,8 @@ Item {
                                     anchors.centerIn: parent
                                     text: "›"
                                     font.pixelSize: 13
-                                    color: row.picked ? theme.foreground : Style.muted
+                                    color: row.activeAccent ? theme.accentForeground
+                                         : row.picked ? theme.foreground : Style.muted
                                 }
                                 Text {
                                     id: sizeTxt
@@ -270,7 +380,8 @@ Item {
                                     anchors.right: parent.right
                                     text: row.modelData.sizeText || ""
                                     font.pixelSize: 10
-                                    color: Style.muted
+                                    color: row.activeAccent ? theme.accentForeground : Style.muted
+                                    opacity: row.activeAccent ? 0.85 : 1
                                 }
                             }
                         }
@@ -345,13 +456,49 @@ Item {
                     }
                 }
 
-                // Crisp 1px Finder divider between columns.
+                // Calm empty-folder indicator.
+                Text {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: 15
+                    visible: column.modelData.rows.length === 0
+                    text: qsTr("Empty")
+                    font.pixelSize: 11
+                    color: Style.muted
+                }
+
+                // Crisp 1px Finder divider — draggable to resize, double-click to reset.
                 Rectangle {
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     anchors.right: parent.right
-                    width: 1
-                    color: Style.hairline
+                    width: colResizeArea.containsMouse || colResizeArea.pressed ? 2 : 1
+                    color: colResizeArea.containsMouse || colResizeArea.pressed ? theme.accent : Style.hairline
+                    Behavior on color { ColorAnimation { duration: 100 } }
+                }
+
+                MouseArea {
+                    id: colResizeArea
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    anchors.rightMargin: -4
+                    width: 9
+                    z: 20
+                    hoverEnabled: true
+                    cursorShape: Qt.SplitHCursor
+                    property real startX: 0
+                    property real startW: 0
+                    onPressed: mouse => {
+                        startX = mapToItem(null, mouse.x, 0).x;
+                        startW = column.width;
+                    }
+                    onPositionChanged: mouse => {
+                        if (!pressed)
+                            return;
+                        const delta = mapToItem(null, mouse.x, 0).x - startX;
+                        view.setCustomWidth(column.index, startW + delta);
+                    }
+                    onDoubleClicked: view.resetCustomWidth(column.index)
                 }
             }
         }
@@ -376,14 +523,23 @@ Item {
                 Text {
                     anchors.left: parent.left
                     anchors.leftMargin: 14
-                    anchors.right: parent.right
-                    anchors.rightMargin: 14
+                    anchors.right: previewCount.left
+                    anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     text: view.preview.name
                     font.pixelSize: 11
                     font.weight: Font.DemiBold
                     color: Style.secondary
                     elide: Text.ElideMiddle
+                }
+                Text {
+                    id: previewCount
+                    anchors.right: parent.right
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: view.preview.rows.length > 0 ? String(view.preview.rows.length) : ""
+                    font.pixelSize: 10
+                    color: Style.muted
                 }
                 Rectangle {
                     anchors.bottom: parent.bottom
@@ -399,10 +555,10 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                topMargin: 4
+                topMargin: 5
                 bottomMargin: 8
                 clip: true
-                spacing: 1
+                spacing: 2
                 model: view.preview.rows
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -450,11 +606,20 @@ Item {
                     }
                 }
             }
+
+            Text {
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: 15
+                visible: view.preview.rows.length === 0
+                text: qsTr("Empty")
+                font.pixelSize: 11
+                color: Style.muted
+            }
         }
 
         // Fill remaining space nicely when no subfolder preview is open.
         Item {
-            visible: view.preview.path === ""
+            visible: !(view.preview.path !== "" && view.width >= 520)
             Layout.fillWidth: true
             Layout.fillHeight: true
         }
@@ -471,7 +636,8 @@ Item {
         // Column 1: Folders represented in this shelf.
         Item {
             id: groupColumn
-            Layout.preferredWidth: Math.min(230, Math.max(170, Math.floor(view.width * 0.25)))
+            readonly property bool hasCustomWidth: view.customWidths["groups"] !== undefined
+            Layout.preferredWidth: hasCustomWidth ? view.columnWidthFor("groups", 210) : Math.min(230, Math.max(170, Math.floor(view.width * 0.26)))
             Layout.fillHeight: true
 
             Item {
@@ -505,10 +671,10 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                topMargin: 4
+                topMargin: 5
                 bottomMargin: 8
                 clip: true
-                spacing: 1
+                spacing: 2
                 model: view.groups
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -607,15 +773,40 @@ Item {
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 anchors.right: parent.right
-                width: 1
-                color: Style.hairline
+                width: grpResizeArea.containsMouse || grpResizeArea.pressed ? 2 : 1
+                color: grpResizeArea.containsMouse || grpResizeArea.pressed ? theme.accent : Style.hairline
+                Behavior on color { ColorAnimation { duration: 100 } }
+            }
+
+            MouseArea {
+                id: grpResizeArea
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                anchors.rightMargin: -4
+                width: 9
+                z: 20
+                hoverEnabled: true
+                cursorShape: Qt.SplitHCursor
+                property real startX: 0
+                property real startW: 0
+                onPressed: mouse => {
+                    startX = mapToItem(null, mouse.x, 0).x;
+                    startW = groupColumn.width;
+                }
+                onPositionChanged: mouse => {
+                    if (!pressed)
+                        return;
+                    view.setCustomWidth("groups", startW + (mapToItem(null, mouse.x, 0).x - startX));
+                }
+                onDoubleClicked: view.resetCustomWidth("groups")
             }
         }
 
         // Column 2: Files in the selected folder group.
         Item {
             id: entriesColumn
-            Layout.preferredWidth: Math.min(340, Math.max(220, Math.floor(view.width * 0.38)))
+            Layout.preferredWidth: Math.min(340, Math.max(220, Math.floor(view.width * 0.40)))
             Layout.fillWidth: backend.inspector
             Layout.fillHeight: true
 
@@ -662,14 +853,26 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                topMargin: 4
+                topMargin: 5
                 bottomMargin: 8
                 clip: true
-                spacing: 1
+                spacing: 2
                 model: view.shelfEntries
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 cacheBuffer: 1200
+
+                Connections {
+                    target: backend
+                    function onSelectedChanged() {
+                        for (let i = 0; i < view.shelfEntries.length; ++i) {
+                            if (view.shelfEntries[i].row === backend.selectedIndex) {
+                                entriesList.positionViewAtIndex(i, ListView.Contain);
+                                break;
+                            }
+                        }
+                    }
+                }
 
                 delegate: Item {
                     id: itemRow
@@ -689,7 +892,7 @@ Item {
                         anchors.rightMargin: 6
                         radius: Style.smallRadius
                         color: itemRow.isDropTarget ? Style.dropFill
-                             : itemRow.active ? Style.selection
+                             : itemRow.active ? theme.accent
                              : itemPointer.containsMouse ? Style.hover : "transparent"
                         border.width: itemRow.isDropTarget ? 1.5 : 0
                         border.color: theme.accent
@@ -703,7 +906,7 @@ Item {
                             width: 22
                             height: 22
                             radius: 5
-                            color: Style.panel
+                            color: itemRow.active ? Qt.rgba(theme.accentForeground.r, theme.accentForeground.g, theme.accentForeground.b, 0.16) : Style.panel
                             clip: true
 
                             Image {
@@ -714,6 +917,7 @@ Item {
                                 sourceSize.height: 48
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
+                                smooth: true
                                 visible: status === Image.Ready
                             }
                             Glyph {
@@ -721,7 +925,8 @@ Item {
                                 visible: !miniImg.visible
                                 name: view.iconFor(itemRow.modelData)
                                 size: 13
-                                color: itemRow.modelData.isDir ? theme.accent : Style.secondary
+                                color: itemRow.active ? theme.accentForeground
+                                     : itemRow.modelData.isDir ? theme.accent : Style.secondary
                             }
                         }
 
@@ -734,7 +939,7 @@ Item {
                             text: itemRow.modelData.name
                             font.pixelSize: 12
                             font.weight: itemRow.active ? Font.DemiBold : Font.Normal
-                            color: theme.foreground
+                            color: itemRow.active ? theme.accentForeground : theme.foreground
                             elide: Text.ElideMiddle
                         }
 
@@ -745,7 +950,8 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             text: itemRow.modelData.sizeText || ""
                             font.pixelSize: 10
-                            color: Style.muted
+                            color: itemRow.active ? theme.accentForeground : Style.muted
+                            opacity: itemRow.active ? 0.85 : 1
                         }
                     }
 

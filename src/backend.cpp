@@ -264,7 +264,7 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
     m_pins = m_settings.value(QStringLiteral("pins")).toList();
     m_searches = m_settings.value(QStringLiteral("searches")).toList();
     m_welcome = !m_settings.value(QStringLiteral("welcome/done"), false).toBool();
-    m_layout = m_settings.value(QStringLiteral("layout"), QStringLiteral("grid")).toString();
+    m_layout = m_settings.value(QStringLiteral("layout"), QStringLiteral("columns")).toString();
     m_cardSize = m_settings.value(QStringLiteral("cardSize"), 220).toInt();
     m_sortKey = m_settings.value(QStringLiteral("sort"), QStringLiteral("date")).toString();
     m_descending = m_settings.value(QStringLiteral("descending"), true).toBool();
@@ -276,8 +276,8 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
         m_columnWidths = QVariantMap{{QStringLiteral("folder"), 140}, {QStringLiteral("kind"), 64},
                                      {QStringLiteral("size"), 76}, {QStringLiteral("date"), 96}};
     m_hiddenColumns = m_settings.value(QStringLiteral("hiddenColumns")).toStringList();
-    if (m_layout != QLatin1String("list") && m_layout != QLatin1String("columns"))
-        m_layout = QStringLiteral("grid");
+    if (m_layout != QLatin1String("grid") && m_layout != QLatin1String("list") && m_layout != QLatin1String("columns"))
+        m_layout = QStringLiteral("columns");
     m_cardSize = qBound(140, m_cardSize, 360);
 
     connect(m_model, &FileModel::changed, this, &Backend::indexChanged);

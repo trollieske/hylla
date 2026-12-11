@@ -4,12 +4,14 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "style"
 
-// The file in front of you: framed preview, compact Finder-style action pills,
-// and a hairline-separated information table that adapts live to Omarchy's theme.
+// Finder & Bloom-inspired Preview & Quick Actions pane: hero preview with
+// hover Quick Look trigger, icon+caption action tiles, and a crisp hairline
+// information table that follows Omarchy's active theme live.
 Rectangle {
     id: inspector
 
     property var file: backend.current
+    signal quickLookAsked()
 
     color: Style.sunken
     implicitWidth: 296
@@ -19,58 +21,61 @@ Rectangle {
     readonly property string thumb: file.thumb !== undefined ? String(file.thumb) : ""
     readonly property bool hasThumb: thumb !== ""
     readonly property bool isApp: file.isApp === true
+    readonly property bool isDir: file.isDir === true
+    readonly property bool isArchive: ["ZIP", "TAR", "GZ", "TGZ", "XZ", "ZST", "7Z", "RAR", "BZ2", "ISO"].indexOf(file.kind || "") >= 0
 
-    component ActionPill: Rectangle {
-        id: pill
+    // Compact Finder-style Quick Action tile: crisp icon above short label.
+    component QuickActionTile: Rectangle {
+        id: tile
         required property string label
-        property string icon: ""
+        required property string icon
         property bool primary: false
         property bool danger: false
         property string tip: ""
         signal clicked()
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 32
+        Layout.preferredHeight: 50
         radius: Style.controlRadius
-        color: primary ? (pillPointer.containsMouse ? Qt.lighter(theme.accent, 1.07) : theme.accent)
-             : danger ? (pillPointer.containsMouse ? Style.dangerSoft : Style.control)
-             : (pillPointer.containsMouse ? Style.controlHover : Style.control)
+        color: primary ? (tilePointer.containsMouse ? Qt.lighter(theme.accent, 1.07) : theme.accent)
+             : danger ? (tilePointer.containsMouse ? Style.dangerSoft : Style.control)
+             : (tilePointer.containsMouse ? Style.controlHover : Style.control)
         border.width: primary ? 0 : 1
-        border.color: danger && pillPointer.containsMouse ? Style.danger : Style.border
+        border.color: danger && tilePointer.containsMouse ? Style.danger : Style.border
         Behavior on color { ColorAnimation { duration: 100 } }
 
-        Row {
+        Column {
             anchors.centerIn: parent
-            spacing: 5
+            spacing: 4
 
             Glyph {
-                visible: pill.icon !== ""
-                anchors.verticalCenter: parent.verticalCenter
-                name: pill.icon
-                size: 13
-                color: pill.primary ? theme.accentForeground
-                     : pill.danger && pillPointer.containsMouse ? Style.danger : Style.secondary
+                anchors.horizontalCenter: parent.horizontalCenter
+                name: tile.icon
+                size: 15
+                color: tile.primary ? theme.accentForeground
+                     : tile.danger && tilePointer.containsMouse ? Style.danger : theme.foreground
             }
             Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: pill.label
-                font.pixelSize: 11
-                font.weight: pill.primary ? Font.DemiBold : Font.Medium
-                color: pill.primary ? theme.accentForeground
-                     : pill.danger && pillPointer.containsMouse ? Style.danger : theme.foreground
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: tile.label
+                font.pixelSize: 10
+                font.weight: tile.primary ? Font.DemiBold : Font.Medium
+                color: tile.primary ? theme.accentForeground
+                     : tile.danger && tilePointer.containsMouse ? Style.danger : Style.secondary
+                elide: Text.ElideRight
             }
         }
 
-        ToolTip.visible: pill.tip !== "" && pillPointer.containsMouse
-        ToolTip.text: pill.tip
-        ToolTip.delay: 500
+        ToolTip.visible: tile.tip !== "" && tilePointer.containsMouse
+        ToolTip.text: tile.tip
+        ToolTip.delay: 450
 
         MouseArea {
-            id: pillPointer
+            id: tilePointer
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: pill.clicked()
+            onClicked: tile.clicked()
         }
     }
 
@@ -82,7 +87,7 @@ Rectangle {
 
     ScrollView {
         anchors.fill: parent
-        anchors.topMargin: 12
+        anchors.topMargin: 14
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
@@ -91,15 +96,17 @@ Rectangle {
             x: 16
             spacing: 14
 
-            // Framed preview surface with clean inner breathing room.
+            // Hero preview frame with floating Quick Look button on hover.
             Rectangle {
+                id: previewFrame
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(156, Math.round((inspector.width - 32) * 0.72))
                 radius: Style.radius
                 color: Style.panel
                 border.width: 1
-                border.color: Style.border
+                border.color: previewHover.hovered ? Style.accentHairline : Style.border
                 clip: true
+                Behavior on border.color { ColorAnimation { duration: 130 } }
 
                 Image {
                     id: big
@@ -117,20 +124,55 @@ Rectangle {
                 Rectangle {
                     anchors.centerIn: parent
                     visible: !big.visible
-                    width: 68
-                    height: 68
+                    width: 66
+                    height: 66
                     radius: 18
                     color: Style.accentSoft
 
                     Glyph {
                         anchors.centerIn: parent
-                        name: inspector.file.isDir ? "folder"
+                        name: inspector.isDir ? "folder"
                             : inspector.preview === "app" ? "apps"
                             : inspector.preview === "audio" ? "music"
                             : inspector.preview === "video" ? "videos"
                             : inspector.preview === "image" ? "images" : "documents"
-                        size: 34
+                        size: 32
                         color: theme.accent
+                    }
+                }
+
+                // Subtle Quick Look trigger floating in the corner on hover.
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.margins: 8
+                    width: 28
+                    height: 28
+                    radius: Style.smallRadius
+                    color: theme.background
+                    border.width: 1
+                    border.color: Style.border
+                    opacity: previewHover.hovered ? 0.94 : 0
+                    visible: opacity > 0 && !inspector.isApp
+                    Behavior on opacity { NumberAnimation { duration: 120 } }
+
+                    Glyph {
+                        anchors.centerIn: parent
+                        name: "eye"
+                        size: 14
+                        color: theme.foreground
+                    }
+                }
+
+                HoverHandler { id: previewHover }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (inspector.isApp)
+                            backend.open(backend.selectedIndex);
+                        else
+                            inspector.quickLookAsked();
                     }
                 }
             }
@@ -159,48 +201,131 @@ Rectangle {
                 }
             }
 
-            // Primary actions row.
+            // macOS Finder-style Quick Action tiles (one crisp row of 4).
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
 
-                ActionPill {
+                QuickActionTile {
                     label: qsTr("Open")
+                    icon: "external"
                     primary: true
                     onClicked: backend.open(backend.selectedIndex)
                 }
-                ActionPill {
-                    label: qsTr("Show in folder")
+                QuickActionTile {
+                    visible: !inspector.isApp
+                    label: qsTr("Quick look")
+                    icon: "eye"
+                    tip: qsTr("Space")
+                    onClicked: inspector.quickLookAsked()
+                }
+                QuickActionTile {
+                    visible: inspector.isDir && !inspector.isApp
+                    label: qsTr("Terminal")
+                    icon: "terminal"
+                    tip: qsTr("Open in terminal")
+                    onClicked: backend.openTerminal(inspector.file.path || backend.folder)
+                }
+                QuickActionTile {
+                    visible: !inspector.isDir
+                    label: qsTr("Folder")
+                    icon: "folder"
+                    tip: qsTr("Show in folder")
                     onClicked: backend.reveal(backend.selectedIndex)
+                }
+                QuickActionTile {
+                    visible: !inspector.isApp && !backend.inTrash
+                    label: qsTr("Trash")
+                    icon: "trash"
+                    danger: true
+                    onClicked: backend.trashPaths([inspector.file.path])
+                }
+                QuickActionTile {
+                    visible: backend.inTrash
+                    label: qsTr("Put back")
+                    icon: "back"
+                    onClicked: backend.restorePaths([inspector.file.path])
                 }
             }
 
-            // Secondary actions row.
+            // Secondary utility strip: Copy, Copy path, and contextual Extract/Compress.
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
-                visible: !inspector.isApp
+                visible: !inspector.isApp && !backend.inTrash
 
-                ActionPill {
-                    label: qsTr("Copy")
-                    tip: qsTr("Copy the file, ready to paste")
-                    onClicked: backend.copyPaths([inspector.file.path])
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 28
+                    radius: Style.smallRadius
+                    color: copyHover.containsMouse ? Style.controlHover : Style.control
+                    border.width: 1
+                    border.color: Style.border
+                    Text {
+                        anchors.centerIn: parent
+                        text: qsTr("Copy")
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: theme.foreground
+                    }
+                    MouseArea {
+                        id: copyHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.copyPaths([inspector.file.path])
+                    }
                 }
-                ActionPill {
-                    label: qsTr("Path")
-                    tip: qsTr("Copy the full path")
-                    onClicked: backend.copyPath(inspector.file.path || "")
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 28
+                    radius: Style.smallRadius
+                    color: pathHover.containsMouse ? Style.controlHover : Style.control
+                    border.width: 1
+                    border.color: Style.border
+                    Text {
+                        anchors.centerIn: parent
+                        text: qsTr("Path")
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: theme.foreground
+                    }
+                    MouseArea {
+                        id: pathHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.copyPath(inspector.file.path || "")
+                    }
                 }
-                ActionPill {
-                    visible: backend.inTrash
-                    label: qsTr("Put back")
-                    onClicked: backend.restorePaths([inspector.file.path])
-                }
-                ActionPill {
-                    visible: !inspector.isApp && !backend.inTrash
-                    label: qsTr("Trash")
-                    danger: true
-                    onClicked: backend.trashPaths([inspector.file.path])
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 28
+                    radius: Style.smallRadius
+                    color: packHover.containsMouse ? Style.controlHover : Style.control
+                    border.width: 1
+                    border.color: Style.border
+                    Text {
+                        anchors.centerIn: parent
+                        text: inspector.isArchive ? qsTr("Extract") : qsTr("Compress")
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: theme.foreground
+                    }
+                    MouseArea {
+                        id: packHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (inspector.isArchive)
+                                backend.extractArchive(inspector.file.path || "");
+                            else
+                                backend.compressPaths([inspector.file.path]);
+                        }
+                    }
                 }
             }
 
@@ -208,6 +333,14 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
                 color: Style.hairline
+            }
+
+            Text {
+                text: qsTr("INFORMATION")
+                font.pixelSize: 10
+                font.weight: Font.DemiBold
+                font.letterSpacing: 1.0
+                color: Style.muted
             }
 
             // macOS Finder-style hairline information table.
@@ -249,7 +382,6 @@ Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: modelData[2] ? stackedCol.implicitHeight + 14 : 28
 
-                        // Stacked layout for long paths/descriptions.
                         ColumnLayout {
                             id: stackedCol
                             visible: modelData[2]
@@ -274,7 +406,6 @@ Rectangle {
                             }
                         }
 
-                        // Compact key-value row for short metadata.
                         RowLayout {
                             visible: !modelData[2]
                             anchors.fill: parent

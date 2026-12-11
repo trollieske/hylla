@@ -370,7 +370,7 @@ private:
     QVariantList m_chips;
     QString m_title;
     QString m_subtitle;
-    QString m_layout = QStringLiteral("grid");
+    QString m_layout = QStringLiteral("columns");
     int m_cardSize = 220;
     QString m_sortKey = QStringLiteral("date");
     bool m_descending = true;
