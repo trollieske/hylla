@@ -350,8 +350,9 @@ Rectangle {
                         anchors.fill: parent
                         onEntered: drag => drag.accept(Qt.MoveAction)
                         onDropped: drop => {
-                            if (drop.hasUrls)
-                                backend.pinDropped(backend.localPaths(drop.urls));
+                            const sources = backend.dropSources(drop.urls);
+                            if (!sources.isEmpty())
+                                backend.pinDropped(sources);
                         }
                     }
 
@@ -401,8 +402,9 @@ Rectangle {
                         anchors.fill: parent
                         onEntered: drag => drag.accept(Qt.MoveAction)
                         onDropped: drop => {
-                            if (drop.hasUrls)
-                                backend.pinDropped(backend.localPaths(drop.urls));
+                            const sources = backend.dropSources(drop.urls);
+                            if (!sources.isEmpty())
+                                backend.pinDropped(sources);
                         }
                     }
                 }

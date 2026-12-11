@@ -240,6 +240,11 @@ public:
     // Which drop target is under a point in the window: found by where things
     // are, not by trusting the platform's drag delivery.
     Q_INVOKABLE QString dropTargetAt(QObject *window, qreal x, qreal y) const;
+    // What a drop carries. An internal drag does not always hand its URLs over
+    // with the drop, so the paths are remembered when the drag starts and used
+    // when the drop has none.
+    Q_INVOKABLE void setDragPaths(const QStringList &paths);
+    Q_INVOKABLE QStringList dropSources(const QVariantList &urls) const;
     // A folder's own contents as plain maps, for the columns view: one column
     // per folder in the chain.
     Q_INVOKABLE QVariantList listing(const QString &path) const;
@@ -395,6 +400,7 @@ private:
     int m_taskProgress = 0;
     QString m_taskLabel;
     QVariantMap m_columnWidths;
+    QStringList m_dragPaths;
     QStringList m_hiddenColumns;
     QSharedPointer<TaskState> m_task;
     QVariantList m_cleanup;

@@ -824,6 +824,24 @@ private slots:
         QVERIFY(!backend.hiddenColumns().contains("date"));
     }
 
+    void aDropKnowsWhatIsBeingDragged() {
+        QTemporaryDir dir;
+        QTemporaryDir settings;
+        QVERIFY(QDir(dir.path()).mkpath("to"));
+        const QString a = makeFile(dir.path(), "a.txt");
+        const QString b = makeFile(dir.path(), "b.txt");
+        Backend backend(nullptr, settings.path() + "/settings.ini", {dir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        // An internal drag does not always hand its URLs over with the drop:
+        // what was picked up is remembered, and used when the drop has none.
+        backend.setDragPaths({a});
+        QCOMPARE(backend.dropSources({}), QStringList{a});
+        QCOMPARE(backend.dropSources({QUrl::fromLocalFile(b)}), QStringList{b});
+        backend.movePaths(backend.dropSources({}), dir.path() + "/to");
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(dir.path() + "/to/a.txt"), 15000);
+    }
+
     void forwardGoesBackToWhereYouCameFrom() {
         QTemporaryDir dir;
         QTemporaryDir settings;

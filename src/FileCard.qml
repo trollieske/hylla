@@ -210,8 +210,9 @@ Item {
         onExited: if (win.dropTargetPath === card.path)
             win.dropTargetPath = "";
         onDropped: drop => {
-            if (drop.hasUrls)
-                backend.movePaths(backend.localPaths(drop.urls), card.path);
+            const sources = backend.dropSources(drop.urls);
+            if (!sources.isEmpty())
+                backend.movePaths(sources, card.path);
         }
     }
 
@@ -249,7 +250,7 @@ Item {
                                      : card.preview === "image" ? "images"
                                      : card.preview === "video" ? "videos"
                                      : card.preview === "audio" ? "music" : "documents",
-                                 card)
+                                 card, dragUrls)
         onPositionChanged: mouse => {
             if (!pointer.drag.active)
                 return;
@@ -261,8 +262,14 @@ Item {
             win.dragGhostItem.y = at.y + 14;
             win.dropTargetPath = backend.dropTargetAt(win, at.x, at.y);
         }
-        onReleased: win.endDrag()
-        onCanceled: win.endDrag()
+        onReleased: {
+            win.endDrag();
+            backend.setDragPaths([]);
+        }
+        onCanceled: {
+            win.endDrag();
+            backend.setDragPaths([]);
+        }
         onClicked: mouse => {
             card.clicked(mouse.modifiers)
             if (mouse.button === Qt.RightButton)

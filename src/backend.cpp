@@ -2743,6 +2743,15 @@ QVariantList Backend::folderChain() const {
     return chain;
 }
 
+void Backend::setDragPaths(const QStringList &paths) {
+    m_dragPaths = paths;
+}
+
+QStringList Backend::dropSources(const QVariantList &urls) const {
+    const QStringList fromDrop = localPaths(urls);
+    return fromDrop.isEmpty() ? m_dragPaths : fromDrop;
+}
+
 QString Backend::dropTargetAt(QObject *window, qreal x, qreal y) const {
     auto *quickWindow = qobject_cast<QQuickWindow *>(window);
     if (!quickWindow)

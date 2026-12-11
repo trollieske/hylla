@@ -30,8 +30,9 @@ Item {
         enabled: backend.section === "folder"
         onEntered: drag => drag.accept(Qt.MoveAction)
         onDropped: drop => {
-            if (drop.hasUrls)
-                backend.movePaths(backend.localPaths(drop.urls), backend.folder);
+            const sources = backend.dropSources(drop.urls);
+            if (!sources.isEmpty())
+                backend.movePaths(sources, backend.folder);
         }
 
         // Nothing is painted over the whole view while a drag passes through

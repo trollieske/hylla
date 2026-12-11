@@ -106,7 +106,8 @@ ApplicationWindow {
 
     // The drag picture: set up where the card is, then follow the pointer
     // because the drag's target is the ghost itself.
-    function beginDrag(label, detail, icon, item) {
+    function beginDrag(label, detail, icon, item, paths) {
+        backend.setDragPaths(paths || []);
         dragLabel = label;
         dragDetail = detail;
         dragIcon = icon;

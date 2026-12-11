@@ -214,8 +214,9 @@ Flickable {
                         onExited: if (win.dropTargetPath === place.modelData.path)
                             win.dropTargetPath = "";
                         onDropped: drop => {
-                            if (drop.hasUrls)
-                                backend.movePaths(backend.localPaths(drop.urls), place.modelData.path);
+                            const sources = backend.dropSources(drop.urls);
+                        if (!sources.isEmpty())
+                            backend.movePaths(sources, place.modelData.path);
                         }
                     }
 

@@ -187,8 +187,9 @@ Item {
         onExited: if (win.dropTargetPath === row.path)
             win.dropTargetPath = "";
         onDropped: drop => {
-            if (drop.hasUrls)
-                backend.movePaths(backend.localPaths(drop.urls), row.path);
+            const sources = backend.dropSources(drop.urls);
+            if (!sources.isEmpty())
+                backend.movePaths(sources, row.path);
         }
     }
 
@@ -222,7 +223,7 @@ Item {
                                      : row.preview === "image" ? "images"
                                      : row.preview === "video" ? "videos"
                                      : row.preview === "audio" ? "music" : "documents",
-                                 row)
+                                 row, dragUrls)
         onPositionChanged: mouse => {
             if (!pointer.drag.active)
                 return;
@@ -234,8 +235,14 @@ Item {
             win.dragGhostItem.y = at.y + 14;
             win.dropTargetPath = backend.dropTargetAt(win, at.x, at.y);
         }
-        onReleased: win.endDrag()
-        onCanceled: win.endDrag()
+        onReleased: {
+            win.endDrag();
+            backend.setDragPaths([]);
+        }
+        onCanceled: {
+            win.endDrag();
+            backend.setDragPaths([]);
+        }
         onClicked: mouse => {
             row.clicked(mouse.modifiers)
             if (mouse.button === Qt.RightButton)
