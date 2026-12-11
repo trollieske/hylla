@@ -17,6 +17,9 @@ Item {
     required property string preview
     required property bool isDir
 
+    // What a drag over this card would land in.
+    readonly property string dropPath: isDir ? path : ""
+
     // What a drag from this card carries: the whole pick when it is part of
     // one, and the card itself when it isn't.
     property var dragUrls: [path]
@@ -199,22 +202,28 @@ Item {
         id: folderDrop
         anchors.fill: parent
         enabled: card.isDir
-        onEntered: drag => drag.accept(Qt.MoveAction)
+        onEntered: drag => {
+            drag.accept(Qt.MoveAction);
+            if (card.isDir)
+                win.dropTargetPath = card.path;
+        }
+        onExited: if (win.dropTargetPath === card.path)
+            win.dropTargetPath = "";
         onDropped: drop => {
             if (drop.hasUrls)
                 backend.movePaths(backend.localPaths(drop.urls), card.path);
         }
+    }
 
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 2
-            radius: theme.radius
-            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.22)
-            border.width: 2
-            border.color: theme.accent
-            visible: folderDrop.containsDrag
-            z: 5
-        }
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: 2
+        radius: theme.radius
+        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.22)
+        border.width: 2
+        border.color: theme.accent
+        visible: card.isDir && win.dropTargetPath === card.path
+        z: 5
     }
 
     HoverHandler { id: hover }
@@ -248,6 +257,7 @@ Item {
             const at = mapToItem(null, mouse.x, mouse.y);
             win.dragGhostItem.x = at.x + 16;
             win.dragGhostItem.y = at.y + 14;
+            win.dropTargetPath = backend.dropTargetAt(win, at.x, at.y);
         }
         onReleased: win.endDrag()
         onCanceled: win.endDrag()

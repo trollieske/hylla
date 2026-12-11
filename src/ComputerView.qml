@@ -103,6 +103,7 @@ Flickable {
                 delegate: Rectangle {
                     id: place
                     required property var modelData
+                    readonly property string dropPath: modelData.path
                     width: places.cardWidth
                     height: 96
                     radius: Style.radius
@@ -206,7 +207,12 @@ Flickable {
                     DropArea {
                         id: placeDrop
                         anchors.fill: parent
-                        onEntered: drag => drag.accept(Qt.MoveAction)
+                        onEntered: drag => {
+                            drag.accept(Qt.MoveAction);
+                            win.dropTargetPath = place.modelData.path;
+                        }
+                        onExited: if (win.dropTargetPath === place.modelData.path)
+                            win.dropTargetPath = "";
                         onDropped: drop => {
                             if (drop.hasUrls)
                                 backend.movePaths(backend.localPaths(drop.urls), place.modelData.path);
@@ -220,7 +226,7 @@ Flickable {
                         color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14)
                         border.width: 2
                         border.color: theme.accent
-                        visible: placeDrop.containsDrag
+                        visible: win.dropTargetPath === place.modelData.path
                         z: 5
                     }
 

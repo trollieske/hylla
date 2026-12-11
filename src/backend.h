@@ -236,6 +236,9 @@ public:
     Q_INVOKABLE bool isFolder(const QString &path) const;
     // What a drop carries, as paths: a drag from this app or from any other.
     Q_INVOKABLE QStringList localPaths(const QVariantList &urls) const;
+    // Which drop target is under a point in the window: found by where things
+    // are, not by trusting the platform's drag delivery.
+    Q_INVOKABLE QString dropTargetAt(QObject *window, qreal x, qreal y) const;
     // A terminal in a folder, packed archives, unpacked archives, and the
     // trash: the things a file manager is expected to do with a right click.
     Q_INVOKABLE void openTerminal(const QString &folder);

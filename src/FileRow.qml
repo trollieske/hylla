@@ -18,6 +18,8 @@ Item {
     required property string folderName
     required property string preview
     required property bool isDir
+
+    readonly property string dropPath: isDir ? path : ""
     required property bool isApp
 
     property var dragUrls: [path]
@@ -177,7 +179,13 @@ Item {
         id: rowDrop
         anchors.fill: parent
         enabled: row.isDir
-        onEntered: drag => drag.accept(Qt.MoveAction)
+        onEntered: drag => {
+            drag.accept(Qt.MoveAction);
+            if (row.isDir)
+                win.dropTargetPath = row.path;
+        }
+        onExited: if (win.dropTargetPath === row.path)
+            win.dropTargetPath = "";
         onDropped: drop => {
             if (drop.hasUrls)
                 backend.movePaths(backend.localPaths(drop.urls), row.path);
@@ -188,10 +196,10 @@ Item {
         anchors.fill: parent
         anchors.margins: 2
         radius: Math.min(6, theme.radius)
-        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.12)
-        border.width: 1
+        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.20)
+        border.width: 2
         border.color: theme.accent
-        visible: rowDrop.containsDrag
+        visible: row.isDir && win.dropTargetPath === row.path
         z: 5
     }
 
@@ -224,6 +232,7 @@ Item {
             const at = mapToItem(null, mouse.x, mouse.y);
             win.dragGhostItem.x = at.x + 16;
             win.dragGhostItem.y = at.y + 14;
+            win.dropTargetPath = backend.dropTargetAt(win, at.x, at.y);
         }
         onReleased: win.endDrag()
         onCanceled: win.endDrag()

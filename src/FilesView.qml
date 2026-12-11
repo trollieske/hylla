@@ -35,16 +35,7 @@ Item {
         }
 
         // Nothing is painted over the whole view while a drag passes through
-        // it: only the folder it is over says anything, by lighting up.
-        Rectangle {
-            anchors.fill: parent
-            radius: theme.radius
-            color: "transparent"
-            border.width: 1
-            border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.35)
-            visible: parent.containsDrag
-            z: -1
-        }
+        // it: the folder it is over is the one that says something.
     }
 
     GridView {

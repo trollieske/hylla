@@ -34,6 +34,9 @@ ApplicationWindow {
     property string dragLabel: ""
     property string dragDetail: ""
     property string dragIcon: "documents"
+    // The folder the drag is over, put there by the target itself when the
+    // drag enters it and taken away when it leaves.
+    property string dropTargetPath: ""
     property Item dragGhostItem: dragGhost
     // The suggestions stay while the search is being written, whether or not
     // the field has the keyboard at that instant.
@@ -114,6 +117,7 @@ ApplicationWindow {
 
     function endDrag() {
         dragActive = false;
+        dropTargetPath = "";
     }
 
     function askRename() {
@@ -311,6 +315,12 @@ ApplicationWindow {
 
                             Layout.preferredWidth: content.implicitWidth
                             Layout.preferredHeight: 16
+                            readonly property string dropPath: {
+                                let target = "";
+                                for (let i = 0; i <= crumb.index; ++i)
+                                    target += "/" + crumbs.parts[i];
+                                return target;
+                            }
 
                             Row {
                                 id: content
@@ -321,7 +331,7 @@ ApplicationWindow {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: crumb.index === 0 ? "/" + crumb.modelData : crumb.modelData
                                     font.pixelSize: 11
-                                    color: crumbDrop.containsDrag || crumbHover.hovered ? theme.accent : win.muted
+                                    color: win.dropTargetPath === crumb.dropPath || crumbHover.hovered ? theme.accent : win.muted
                                     HoverHandler { id: crumbHover }
                                 }
 
@@ -341,7 +351,20 @@ ApplicationWindow {
                                 id: crumbDrop
                                 anchors.fill: parent
                                 anchors.margins: -3
-                                onEntered: drag => drag.accept(Qt.MoveAction)
+                                onEntered: drag => {
+                                    drag.accept(Qt.MoveAction);
+                                    let target = "";
+                                    for (let i = 0; i <= crumb.index; ++i)
+                                        target += "/" + crumbs.parts[i];
+                                    win.dropTargetPath = target;
+                                }
+                                onExited: {
+                                    let target = "";
+                                    for (let i = 0; i <= crumb.index; ++i)
+                                        target += "/" + crumbs.parts[i];
+                                    if (win.dropTargetPath === target)
+                                        win.dropTargetPath = "";
+                                }
                                 onDropped: drop => {
                                     if (!drop.hasUrls)
                                         return;

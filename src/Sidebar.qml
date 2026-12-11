@@ -417,6 +417,7 @@ Rectangle {
                         height: sidebar.rowHeight
 
                         readonly property bool active: backend.section === "folder" && backend.folder === modelData.path
+                        readonly property string dropPath: modelData.path
 
                         Item {
                             anchors.fill: parent
@@ -462,7 +463,12 @@ Rectangle {
                         DropArea {
                             id: pinDrop
                             anchors.fill: parent
-                            onEntered: drag => drag.accept(Qt.MoveAction)
+                            onEntered: drag => {
+                                drag.accept(Qt.MoveAction);
+                                win.dropTargetPath = pinRow.modelData.path;
+                            }
+                            onExited: if (win.dropTargetPath === pinRow.modelData.path)
+                                win.dropTargetPath = "";
                             onDropped: drop => {
                                 if (drop.hasUrls)
                                     backend.movePaths(backend.localPaths(drop.urls), pinRow.modelData.path);

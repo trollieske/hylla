@@ -18,6 +18,8 @@
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QStorageInfo>
 #include <QTimer>
 #include <QUrl>
@@ -2650,6 +2652,39 @@ void Backend::pinDropped(const QStringList &paths) {
     }
     if (pinned == 0)
         setMessage(tr("Nothing to pin"));
+}
+
+namespace {
+
+QQuickItem *itemAt(QQuickItem *parent, const QPointF &point) {
+    const QList<QQuickItem *> children = parent->childItems();
+    for (int i = children.size() - 1; i >= 0; --i) {
+        QQuickItem *child = children.at(i);
+        if (!child->isVisible() || child->opacity() <= 0)
+            continue;
+        const QPointF local = child->mapFromItem(parent, point);
+        if (!child->contains(local))
+            continue;
+        if (QQuickItem *deeper = itemAt(child, local))
+            return deeper;
+        return child;
+    }
+    return nullptr;
+}
+
+} // namespace
+
+QString Backend::dropTargetAt(QObject *window, qreal x, qreal y) const {
+    auto *quickWindow = qobject_cast<QQuickWindow *>(window);
+    if (!quickWindow)
+        return {};
+    QQuickItem *found = itemAt(quickWindow->contentItem(), QPointF(x, y));
+    for (QQuickItem *item = found; item; item = item->parentItem()) {
+        const QVariant path = item->property("dropPath");
+        if (path.isValid() && !path.toString().isEmpty())
+            return path.toString();
+    }
+    return {};
 }
 
 QStringList Backend::localPaths(const QVariantList &urls) const {
