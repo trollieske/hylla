@@ -346,6 +346,9 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
     m_tailnetEnabled = m_settings.value(QStringLiteral("network/tailnet"), false).toBool();
     m_cloudEnabled = m_settings.value(QStringLiteral("network/cloud"), false).toBool();
     m_savedServers = m_settings.value(QStringLiteral("network/servers")).toList();
+    m_showPathBar = m_settings.value(QStringLiteral("ui/showPathBar"), true).toBool();
+    m_springLoaded = m_settings.value(QStringLiteral("ui/springLoaded"), true).toBool();
+    m_showSidebarCounts = m_settings.value(QStringLiteral("ui/showSidebarCounts"), true).toBool();
     m_layout = m_settings.value(QStringLiteral("layout"), QStringLiteral("columns")).toString();
     m_cardSize = m_settings.value(QStringLiteral("cardSize"), 220).toInt();
     m_sortKey = m_settings.value(QStringLiteral("sort"), QStringLiteral("date")).toString();
@@ -377,6 +380,7 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
         m_diskTotal = storage.bytesTotal();
         m_diskFree = storage.bytesAvailable();
     }
+    refreshPlaces();
     if (m_networkEnabled || m_tailnetEnabled || m_cloudEnabled)
         refreshNetwork();
     startScan();
@@ -980,6 +984,7 @@ void Backend::setSection(const QString &section) {
         m_view = QStringLiteral("home");
         m_title.clear();
         m_subtitle.clear();
+        refreshPlaces();
         emit viewChanged();
         emit queryChanged();
         return;
@@ -1199,12 +1204,40 @@ void Backend::cycleLayout() {
 }
 
 void Backend::zoom(int delta) {
-    const int size = qBound(140, m_cardSize + delta, 360);
-    if (size == m_cardSize)
+    setCardSize(m_cardSize + delta);
+}
+
+void Backend::setCardSize(int size) {
+    const int bounded = qBound(140, size, 360);
+    if (bounded == m_cardSize)
         return;
-    m_cardSize = size;
+    m_cardSize = bounded;
     m_settings.setValue(QStringLiteral("cardSize"), m_cardSize);
     emit layoutChanged();
+}
+
+void Backend::setShowPathBar(bool on) {
+    if (m_showPathBar == on)
+        return;
+    m_showPathBar = on;
+    m_settings.setValue(QStringLiteral("ui/showPathBar"), on);
+    emit preferencesChanged();
+}
+
+void Backend::setSpringLoaded(bool on) {
+    if (m_springLoaded == on)
+        return;
+    m_springLoaded = on;
+    m_settings.setValue(QStringLiteral("ui/springLoaded"), on);
+    emit preferencesChanged();
+}
+
+void Backend::setShowSidebarCounts(bool on) {
+    if (m_showSidebarCounts == on)
+        return;
+    m_showSidebarCounts = on;
+    m_settings.setValue(QStringLiteral("ui/showSidebarCounts"), on);
+    emit preferencesChanged();
 }
 
 void Backend::cycleSort() {

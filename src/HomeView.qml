@@ -1,13 +1,12 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 import "style"
 
-// The room the files live in: what there is, what it weighs, what came in
-// last, and the two places that give space back. Everything here is a door
-// into a section, never a place of its own to edit.
+// My Computer: the unified landing view combining disk & library storage,
+// path jump, mounted volumes, quick network/cloud status, recent files, and
+// safe clean-up highlights — without redundant shelf cards already in the sidebar.
 Flickable {
     id: home
     clip: true
@@ -17,12 +16,14 @@ Flickable {
     maximumFlickVelocity: 2800
     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
+    signal context(var place)
+    signal connectServerAsked()
+    signal openSettingsAsked(int tabIndex)
+
     readonly property color muted: Style.secondary
-    readonly property int columns: width < 780 ? 2 : 3
-    // The freeable size counts up rather than jumping, so the number reads as
-    // something that just happened.
-    property real shownFree: backend.reclaimable
-    // The "freed" pill is news, not a permanent label: it goes away on its own.
+    readonly property int volumeCols: width < 760 ? 1 : 2
+    readonly property bool anyNetworkOn: backend.networkEnabled || backend.tailnetEnabled || backend.cloudEnabled
+
     property bool showFreed: false
     Timer { id: freedTimer; interval: 25000; onTriggered: home.showFreed = false }
     Connections {
@@ -34,18 +35,15 @@ Flickable {
             }
         }
     }
-    Behavior on shownFree { NumberAnimation { duration: 650; easing.type: Easing.OutCubic } }
 
     Column {
         id: column
         x: 24
         y: 16
         width: home.width - 48
-        spacing: 22
+        spacing: 20
 
-        // A line, not a card: what the library is, and what is left to do
-        // about it. The big clean-up card this used to be said less and took
-        // a third of the screen; the cards themselves are one click away.
+        // --------------------------------------------- top status & quick pills
         RowLayout {
             width: parent.width
             spacing: 10
@@ -63,12 +61,11 @@ Flickable {
 
             Item { Layout.fillWidth: true }
 
-            // What the last clean up actually freed, for a while.
             Rectangle {
                 visible: home.showFreed && backend.lastFreedBytes > 0
-                Layout.preferredHeight: 20
+                Layout.preferredHeight: 22
                 Layout.preferredWidth: freedLabel.implicitWidth + 16
-                radius: 10
+                radius: Style.chipRadius
                 color: Qt.rgba(Style.categoryColor("documents").r, Style.categoryColor("documents").g,
                                Style.categoryColor("documents").b, 0.20)
                 Text {
@@ -77,21 +74,6 @@ Flickable {
                     text: qsTr("%1 back").arg(backend.lastFreedText)
                     font.pixelSize: 10
                     font.weight: Font.DemiBold
-                    color: theme.foreground
-                }
-            }
-
-            RowLayout {
-                spacing: 6
-                visible: backend.duplicatesScanned && backend.reclaimable === 0
-                Glyph {
-                    name: "check_circle"
-                    size: 13
-                    color: Style.categoryColor("documents")
-                }
-                Text {
-                    text: qsTr("Everything is tidy")
-                    font.pixelSize: 11
                     color: theme.foreground
                 }
             }
@@ -133,12 +115,57 @@ Flickable {
                     }
                 }
             }
+
+            Rectangle {
+                Layout.preferredHeight: 28
+                Layout.preferredWidth: srvBtnRow.implicitWidth + 18
+                radius: Style.controlRadius
+                color: srvBtnHover.containsMouse ? Style.controlHover : Style.control
+                border.width: 1
+                border.color: Style.border
+
+                Row {
+                    id: srvBtnRow
+                    anchors.centerIn: parent
+                    spacing: 6
+                    Glyph { anchors.verticalCenter: parent.verticalCenter; name: "server"; size: 12; color: Style.secondary }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Connect to server…"); font.pixelSize: 11; font.weight: Font.Medium; color: theme.foreground }
+                }
+                MouseArea {
+                    id: srvBtnHover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: home.connectServerAsked()
+                }
+            }
+
+            Rectangle {
+                Layout.preferredHeight: 28
+                Layout.preferredWidth: cfgBtnRow.implicitWidth + 18
+                radius: Style.controlRadius
+                color: cfgBtnHover.containsMouse ? Style.controlHover : Style.control
+                border.width: 1
+                border.color: Style.border
+
+                Row {
+                    id: cfgBtnRow
+                    anchors.centerIn: parent
+                    spacing: 6
+                    Glyph { anchors.verticalCenter: parent.verticalCenter; name: "settings"; size: 12; color: Style.secondary }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Settings"); font.pixelSize: 11; font.weight: Font.Medium; color: theme.foreground }
+                }
+                MouseArea {
+                    id: cfgBtnHover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: home.openSettingsAsked(0)
+                }
+            }
         }
 
-        // ------------------------------------------------------- the library
-        // One bar for the whole library, each kind of file its own color and
-        // width, with the sizes beside it. The quickest way to see what the
-        // disk is actually full of.
+        // ----------------------------------------- disk & library storage bar
         Rectangle {
             width: parent.width
             height: 118
@@ -157,15 +184,13 @@ Flickable {
                     spacing: 10
 
                     Text {
-                        text: qsTr("Your library")
+                        text: qsTr("Storage overview")
                         font.pixelSize: 13
                         font.weight: Font.DemiBold
                         color: theme.foreground
                     }
                     Item { Layout.fillWidth: true }
-                    // A door into the storage map, and it looks like one.
                     Text {
-                        id: storageLink
                         text: qsTr("Storage map →")
                         font.pixelSize: 11
                         font.weight: Font.Medium
@@ -182,7 +207,6 @@ Flickable {
                     }
                 }
 
-                // The stacked bar itself, in the corners the desktop rounds to.
                 Item {
                     id: bar
                     Layout.fillWidth: true
@@ -199,10 +223,10 @@ Flickable {
                                 required property var modelData
                                 width: Math.max(3, (bar.width - 10) * modelData.share)
                                 height: bar.height
-                                radius: Math.min(4, Style.radius)
+                                radius: Math.min(5, Style.smallRadius)
                                 color: Style.categoryColor(modelData.key)
-                                opacity: barHover.hovered ? 1 : 0.85
-                                Behavior on width { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+                                opacity: barHover.hovered ? 1 : 0.86
+                                Behavior on width { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
                                 Behavior on opacity { NumberAnimation { duration: 120 } }
                                 HoverHandler { id: barHover }
                                 MouseArea {
@@ -221,7 +245,6 @@ Flickable {
                     }
                 }
 
-                // The legend, each kind with what it costs.
                 Flow {
                     Layout.fillWidth: true
                     spacing: 14
@@ -256,128 +279,306 @@ Flickable {
                     }
                 }
             }
-
-
         }
 
-        Text {
-            text: qsTr("Your shelves")
-            font.pixelSize: 12
-            font.weight: Font.DemiBold
-            font.letterSpacing: 0.3
-            color: theme.foreground
-        }
-
-        // One card per kind of file, shrinking to fit a narrow window rather
-        // than clipping.
-        Grid {
-            id: shelves
+        // ----------------------------------------------------- go to any path
+        Rectangle {
             width: parent.width
-            columns: home.columns
-            spacing: 12
+            height: 42
+            radius: Style.radius
+            color: Style.panel
+            border.width: 1
+            border.color: homePathField.activeFocus ? theme.accent : Style.border
+            Behavior on border.color { ColorAnimation { duration: 120 } }
 
-            readonly property int cardWidth: Math.floor((width - (columns - 1) * spacing) / columns)
+            Glyph {
+                id: pathGlyph
+                name: "folder"
+                size: 15
+                anchors.left: parent.left
+                anchors.leftMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                color: Style.secondary
+            }
 
-            Repeater {
-                model: backend.shelves
+            TextField {
+                id: homePathField
+                objectName: "pathField"
+                anchors.left: pathGlyph.right
+                anchors.leftMargin: 10
+                anchors.right: goButton.left
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                color: theme.foreground
+                font.pixelSize: 12
+                background: Item {}
+                padding: 0
+                selectByMouse: true
+                onAccepted: {
+                    backend.goToPath(text);
+                    text = "";
+                }
+            }
 
-                delegate: Rectangle {
-                    id: shelf
-                    required property var modelData
-                    width: shelves.cardWidth
-                    height: 88
-                    radius: Style.radius
-                    // The card keeps one color. What changes on hover is a
-                    // translucent sheet over it, faded in — an opaque color
-                    // turning into a see-through one is what used to blink.
-                    color: Style.panel
-                    border.width: 1
-                    border.color: shelfPointer.containsMouse ? Style.accentHairline : Style.border
-                    scale: shelfPointer.containsMouse ? 1.012 : 1
-                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    Behavior on border.color { ColorAnimation { duration: 150 } }
+            Text {
+                anchors.left: pathGlyph.right
+                anchors.leftMargin: 10
+                anchors.right: goButton.left
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Go to a folder: /, ~/Documents, /run/media/…")
+                font.pixelSize: 12
+                color: Style.muted
+                elide: Text.ElideRight
+                visible: homePathField.text === "" && !homePathField.activeFocus
+            }
 
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: shelf.radius
-                        color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
-                        opacity: shelfPointer.containsMouse ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-                    }
+            Rectangle {
+                id: goButton
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                width: goLabel.implicitWidth + 24
+                height: 28
+                radius: Style.controlRadius
+                color: goHover.containsMouse ? Style.controlHover : Style.control
+                border.width: 1
+                border.color: Style.border
 
-                    Rectangle {
-                        id: badge
-                        width: 40
-                        height: 40
-                        radius: Math.min(8, Style.radius)
-                        anchors.left: parent.left
-                        anchors.leftMargin: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: Qt.rgba(Style.categoryColor(shelf.modelData.key).r,
-                                       Style.categoryColor(shelf.modelData.key).g,
-                                       Style.categoryColor(shelf.modelData.key).b, 0.18)
-                        scale: shelfPointer.containsMouse ? 1.05 : 1
-                        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
-
-                        Glyph {
-                            anchors.centerIn: parent
-                            name: shelf.modelData.key
-                            size: 19
-                            color: Style.categoryColor(shelf.modelData.key)
-                        }
-                    }
-
-                    Column {
-                        anchors.left: badge.right
-                        anchors.leftMargin: 13
-                        anchors.right: parent.right
-                        anchors.rightMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 3
-
-                        Text {
-                            text: shelf.modelData.label
-                            font.pixelSize: 14
-                            font.weight: Font.DemiBold
-                            color: theme.foreground
-                        }
-                        Text {
-                            text: shelf.modelData.sizeText === "" ? shelf.modelData.countText
-                                                                  : shelf.modelData.countText + " · " + shelf.modelData.sizeText
-                            font.pixelSize: 11
-                            color: shelfPointer.containsMouse ? Style.secondary : home.muted
-                            Behavior on color { ColorAnimation { duration: 170 } }
-                            elide: Text.ElideRight
-                            width: parent.width
-                        }
-                    }
-
-                    // Subtle chevron reveals on hover like macOS Settings cards.
-                    Text {
-                        anchors.right: parent.right
-                        anchors.rightMargin: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "›"
-                        font.pixelSize: 16
-                        color: Style.muted
-                        opacity: shelfPointer.containsMouse ? 0.9 : 0.28
-                        Behavior on opacity { NumberAnimation { duration: 140 } }
-                    }
-
-                    // The pointer's own answer, so two cards can never both
-                    // be lit while the mouse crosses the gap between them.
-                    MouseArea {
-                        id: shelfPointer
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: backend.setSection(shelf.modelData.key)
+                Text {
+                    id: goLabel
+                    anchors.centerIn: parent
+                    text: qsTr("Go")
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                    color: theme.foreground
+                }
+                MouseArea {
+                    id: goHover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        backend.goToPath(homePathField.text);
+                        homePathField.text = "";
                     }
                 }
             }
         }
 
-        // What came in last, one row of pictures to walk along.
+        // ------------------------------------------------------------ volumes
+        Column {
+            width: parent.width
+            spacing: 10
+
+            Text {
+                text: qsTr("Volumes")
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                color: theme.foreground
+            }
+
+            Grid {
+                id: placesGrid
+                width: parent.width
+                columns: home.volumeCols
+                spacing: 12
+
+                readonly property int cardWidth: Math.floor((width - (columns - 1) * spacing) / columns)
+
+                Repeater {
+                    model: backend.places
+
+                    delegate: Rectangle {
+                        id: place
+                        required property var modelData
+                        readonly property string dropPath: modelData.path
+                        width: placesGrid.cardWidth
+                        height: 92
+                        radius: Style.radius
+                        color: Style.panel
+                        border.width: 1
+                        border.color: placePointer.containsMouse ? Style.accentHairline : Style.border
+                        scale: placePointer.containsMouse ? 1.008 : 1
+                        Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                        Rectangle {
+                            id: vBadge
+                            width: 38
+                            height: 38
+                            radius: 10
+                            anchors.left: parent.left
+                            anchors.leftMargin: 15
+                            anchors.top: parent.top
+                            anchors.topMargin: 15
+                            color: Style.accentSoft
+
+                            Glyph {
+                                anchors.centerIn: parent
+                                name: place.modelData.kind === "home" ? "home" : place.modelData.kind === "external" ? "download" : "disk"
+                                size: 18
+                                color: theme.accent
+                            }
+                        }
+
+                        Column {
+                            anchors.left: vBadge.right
+                            anchors.leftMargin: 13
+                            anchors.right: parent.right
+                            anchors.rightMargin: 16
+                            anchors.top: parent.top
+                            anchors.topMargin: 15
+                            spacing: 2
+
+                            Text {
+                                width: parent.width
+                                text: place.modelData.name
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                                color: theme.foreground
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                width: parent.width
+                                text: place.modelData.path
+                                font.pixelSize: 10
+                                color: home.muted
+                                elide: Text.ElideMiddle
+                            }
+                        }
+
+                        Item {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 15
+                            anchors.right: parent.right
+                            anchors.rightMargin: 15
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 13
+                            height: 19
+
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.top
+                                anchors.bottomMargin: 5
+                                height: 5
+                                radius: 2.5
+                                color: Style.hairline
+                            }
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.bottom: parent.top
+                                anchors.bottomMargin: 5
+                                height: 5
+                                radius: 2.5
+                                width: Math.max(2, parent.width * Math.min(1, place.modelData.usedShare))
+                                color: theme.accent
+                                opacity: 0.88
+                                Behavior on width { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+                            }
+                            Text {
+                                anchors.left: parent.left
+                                anchors.bottom: parent.bottom
+                                text: qsTr("%1 free of %2").arg(place.modelData.freeText).arg(place.modelData.sizeText)
+                                font.pixelSize: 10
+                                color: home.muted
+                            }
+                        }
+
+                        DropArea {
+                            id: placeDrop
+                            anchors.fill: parent
+                            onEntered: drag => {
+                                drag.accept(Qt.MoveAction);
+                                win.dropTargetPath = place.modelData.path;
+                            }
+                            onExited: if (win.dropTargetPath === place.modelData.path)
+                                win.dropTargetPath = "";
+                            onDropped: drop => {
+                                const sources = backend.dropSources(drop.urls);
+                                if (sources.length > 0)
+                                    backend.movePaths(sources, place.modelData.path);
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            radius: place.radius
+                            color: Style.dropFill
+                            border.width: 2
+                            border.color: theme.accent
+                            visible: win.dropTargetPath === place.modelData.path || placeDrop.containsDrag
+                            z: 5
+                        }
+
+                        MouseArea {
+                            id: placePointer
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton)
+                                    home.context(place.modelData);
+                                else
+                                    backend.navigate(place.modelData.path);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // --------------------------------------- compact network & cloud strip
+        Rectangle {
+            width: parent.width
+            height: 48
+            radius: Style.radius
+            color: Style.panel
+            border.width: 1
+            border.color: Style.border
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 14
+                spacing: 10
+
+                Glyph {
+                    name: "network"
+                    size: 16
+                    color: home.anyNetworkOn ? theme.accent : Style.secondary
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: home.anyNetworkOn
+                          ? (backend.networkBusy ? qsTr("Checking network & cloud…")
+                             : qsTr("%1 shares · %2 Tailnet peers · %3 cloud")
+                                 .arg(backend.networkLocations.length)
+                                 .arg(backend.tailnetPeers.length)
+                                 .arg(backend.cloudServices.length))
+                          : qsTr("Network shares, Tailnet & Cloud are off — enable only what you use in Settings.")
+                    font.pixelSize: 11
+                    color: home.anyNetworkOn ? theme.foreground : Style.secondary
+                    elide: Text.ElideRight
+                }
+                Text {
+                    text: qsTr("Configure →")
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                    color: theme.accent
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -8
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: home.openSettingsAsked(1)
+                    }
+                }
+            }
+        }
+
+        // ----------------------------------------------------- recently added
         Column {
             width: parent.width
             spacing: 10
@@ -429,7 +630,7 @@ Flickable {
                         border.width: 1
                         border.color: recentPointer.containsMouse ? Style.accentHairline : Style.border
                         clip: true
-                        Behavior on border.color { ColorAnimation { duration: 160 } }
+                        Behavior on border.color { ColorAnimation { duration: 150 } }
 
                         Image {
                             id: recentImg
@@ -484,7 +685,7 @@ Flickable {
             }
         }
 
-        // The clean up cards, each one a review, never a delete.
+        // -------------------------------------------------------- worth a look
         Column {
             width: parent.width
             spacing: 10
@@ -515,7 +716,7 @@ Flickable {
             Grid {
                 id: cleanupGrid
                 width: parent.width
-                columns: home.columns > 2 ? 2 : 1
+                columns: home.volumeCols
                 spacing: 12
 
                 readonly property int cardWidth: Math.floor((width - (columns - 1) * spacing) / columns)
@@ -532,15 +733,7 @@ Flickable {
                         color: Style.panel
                         border.width: 1
                         border.color: cardPointer.containsMouse ? Style.accentHairline : Style.border
-                        Behavior on border.color { ColorAnimation { duration: 150 } }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: card.radius
-                            color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
-                            opacity: cardPointer.containsMouse ? 1 : 0
-                            Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-                        }
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
 
                         Glyph {
                             id: cardGlyph
@@ -600,6 +793,6 @@ Flickable {
             }
         }
 
-        Item { width: 1; height: 6 }
+        Item { width: 1; height: 8 }
     }
 }

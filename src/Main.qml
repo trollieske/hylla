@@ -27,7 +27,7 @@ ApplicationWindow {
     // Files picked out one at a time with Ctrl, or a run of them with Shift.
     property var picked: ({})
     readonly property bool typing: searchField.activeFocus || pathEditField.activeFocus || win.renameRow >= 0
-                                   || connectServerDialog.opened || saveSearchDialog.opened || smartSearchDialog.opened || openWithDialog.opened
+                                   || connectServerDialog.opened || settingsPopup.opened || saveSearchDialog.opened || openWithDialog.opened
     readonly property int selectedCount: Object.keys(picked).length
     // Inline rename, split pane, tabs, editable path bar, and drag state.
     property int renameRow: -1
@@ -152,7 +152,7 @@ ApplicationWindow {
         const target = backend.dropTargetAt(win, x, y);
         if (target !== dropTargetPath) {
             dropTargetPath = target;
-            if (target.indexOf("/") === 0 && target !== backend.folder && backend.isFolder(target))
+            if (backend.springLoaded && target.indexOf("/") === 0 && target !== backend.folder && backend.isFolder(target))
                 springTimer.restart();
             else
                 springTimer.stop();
@@ -251,6 +251,12 @@ ApplicationWindow {
         win.splitOpen = true;
         if (path && path !== "")
             splitPane.openFolder(path);
+    }
+
+    function openSettings(tabIdx) {
+        settingsView.tabIndex = tabIdx !== undefined ? tabIdx : 0;
+        settingsView.syncAssistantFields();
+        settingsPopup.open();
     }
 
     function openPathEditor() {
@@ -396,6 +402,7 @@ ApplicationWindow {
             onOpenInTab: path => win.newTab(path)
             onOpenInSplit: path => win.openSplitWith(path)
             onConnectServerAsked: connectServerDialog.open()
+            onOpenSettingsAsked: tab => win.openSettings(tab)
         }
 
         // Everything above the section: unified macOS-style toolbar and views.
@@ -471,7 +478,7 @@ ApplicationWindow {
 
                 Text {
                     Layout.fillWidth: true
-                    text: backend.title !== "" ? backend.title : qsTr("Home")
+                    text: backend.title !== "" ? backend.title : qsTr("My Computer")
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
                     color: theme.foreground
@@ -593,7 +600,7 @@ ApplicationWindow {
                             if (assistant.enabled && backend.query !== "")
                                 assistant.interpret(backend.query);
                             else
-                                smartSearchDialog.open();
+                                win.openSettings(2);
                         }
                     }
                 }
@@ -1161,7 +1168,7 @@ ApplicationWindow {
                             NumberAnimation { target: pages; property: "opacity"; from: 0.35; to: 1; duration: 150; easing.type: Easing.OutCubic }
                         }
 
-                        // Home
+                        // My Computer (unified Home + Volumes + Storage)
                         Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -1169,6 +1176,12 @@ ApplicationWindow {
                             HomeView {
                                 objectName: "homeView"
                                 anchors.fill: parent
+                                onContext: place => {
+                                    placeMenu.place = place;
+                                    placeMenu.popup();
+                                }
+                                onConnectServerAsked: connectServerDialog.open()
+                                onOpenSettingsAsked: tab => win.openSettings(tab)
                             }
                         }
 
@@ -1340,8 +1353,8 @@ ApplicationWindow {
             Rectangle {
                 id: statusBar
                 Layout.fillWidth: true
-                Layout.preferredHeight: backend.view === "library" ? 32 : 0
-                visible: backend.view === "library"
+                Layout.preferredHeight: backend.view === "library" && backend.showPathBar ? 32 : 0
+                visible: backend.view === "library" && backend.showPathBar
                 color: Style.sunken
 
                 readonly property string activePath: backend.section === "folder" && backend.folder !== ""
@@ -1620,6 +1633,7 @@ ApplicationWindow {
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.35 : 0.58) }
         Material.roundedScale: theme.radius
         background: Rectangle {
             color: theme.background
@@ -1669,6 +1683,7 @@ ApplicationWindow {
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.35 : 0.58) }
         Material.roundedScale: theme.radius
         background: Rectangle {
             color: theme.background
@@ -1873,37 +1888,78 @@ ApplicationWindow {
     }
 
     // Connect to an SMB, SFTP, WebDAV or FTP server (Ctrl+K, like macOS Finder).
-    Dialog {
+    // Built as a custom Popup so wrapped text and rounded fields never overflow
+    // or collide with Material's floating labels.
+    Popup {
         id: connectServerDialog
         objectName: "connectServerDialog"
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(460, win.width - 80)
+        width: Math.min(480, win.width - 64)
+        height: connectCol.implicitHeight + 48
+        padding: 24
         modal: true
-        title: qsTr("Connect to server")
-        Material.roundedScale: theme.radius
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.35 : 0.58) }
         background: Rectangle {
             color: theme.background
             border.width: 1
             border.color: Style.border
-            radius: Style.radius
+            radius: Math.max(16, Style.radius)
         }
-        standardButtons: Dialog.Ok | Dialog.Cancel
+
+        function submit() {
+            const uri = serverUriField.text.trim();
+            if (uri === "")
+                return;
+            backend.connectServer(uri, serverNameField.text.trim());
+            connectServerDialog.close();
+        }
+
         onOpened: {
             serverUriField.text = "";
             serverNameField.text = "";
             serverUriField.forceActiveFocus();
         }
-        onAccepted: {
-            if (serverUriField.text.trim() !== "")
-                backend.connectServer(serverUriField.text, serverNameField.text);
-        }
 
         ColumnLayout {
-            implicitWidth: 380
-            spacing: 10
+            id: connectCol
+            width: parent.width
+            spacing: 14
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Rectangle {
+                    Layout.preferredWidth: 34
+                    Layout.preferredHeight: 34
+                    radius: 9
+                    color: Style.accentSoft
+                    Glyph { anchors.centerIn: parent; name: "server"; size: 17; color: theme.accent }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Text {
+                        text: qsTr("Connect to server")
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("SMB, SFTP, WebDAV or FTP via GVfs")
+                        font.pixelSize: 11
+                        color: Style.muted
+                        elide: Text.ElideRight
+                    }
+                }
+            }
 
             Text {
                 Layout.fillWidth: true
@@ -1912,17 +1968,108 @@ ApplicationWindow {
                 color: Style.secondary
                 wrapMode: Text.Wrap
             }
-            TextField {
-                id: serverUriField
+
+            ColumnLayout {
                 Layout.fillWidth: true
-                placeholderText: "smb://server/share"
-                onAccepted: connectServerDialog.accept()
+                spacing: 5
+
+                Text { text: qsTr("Server address"); font.pixelSize: 11; font.weight: Font.Medium; color: Style.muted }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    radius: Style.controlRadius
+                    color: Style.control
+                    border.width: 1.5
+                    border.color: serverUriField.activeFocus ? theme.accent : Style.border
+
+                    TextField {
+                        id: serverUriField
+                        anchors.fill: parent
+                        anchors.leftMargin: 11
+                        anchors.rightMargin: 11
+                        color: theme.foreground
+                        font.pixelSize: 12
+                        background: Item {}
+                        padding: 0
+                        verticalAlignment: TextInput.AlignVCenter
+                        selectByMouse: true
+                        onAccepted: connectServerDialog.submit()
+                    }
+                    Text {
+                        anchors.left: parent.left; anchors.leftMargin: 11; anchors.verticalCenter: parent.verticalCenter
+                        visible: serverUriField.text === ""
+                        text: "smb://server/share"
+                        font.pixelSize: 12
+                        color: Style.muted
+                    }
+                }
             }
-            TextField {
-                id: serverNameField
+
+            ColumnLayout {
                 Layout.fillWidth: true
-                placeholderText: qsTr("Optional label")
-                onAccepted: connectServerDialog.accept()
+                spacing: 5
+
+                Text { text: qsTr("Optional label"); font.pixelSize: 11; font.weight: Font.Medium; color: Style.muted }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    radius: Style.controlRadius
+                    color: Style.control
+                    border.width: 1
+                    border.color: serverNameField.activeFocus ? theme.accent : Style.border
+
+                    TextField {
+                        id: serverNameField
+                        anchors.fill: parent
+                        anchors.leftMargin: 11
+                        anchors.rightMargin: 11
+                        color: theme.foreground
+                        font.pixelSize: 12
+                        background: Item {}
+                        padding: 0
+                        verticalAlignment: TextInput.AlignVCenter
+                        selectByMouse: true
+                        onAccepted: connectServerDialog.submit()
+                    }
+                    Text {
+                        anchors.left: parent.left; anchors.leftMargin: 11; anchors.verticalCenter: parent.verticalCenter
+                        visible: serverNameField.text === ""
+                        text: qsTr("e.g. Home NAS")
+                        font.pixelSize: 12
+                        color: Style.muted
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                spacing: 8
+
+                Item { Layout.fillWidth: true }
+
+                Rectangle {
+                    Layout.preferredHeight: 34
+                    Layout.preferredWidth: cancelSrvTxt.implicitWidth + 24
+                    radius: Style.controlRadius
+                    color: cancelSrvHover.containsMouse ? Style.controlHover : Style.control
+                    border.width: 1
+                    border.color: Style.border
+
+                    Text { id: cancelSrvTxt; anchors.centerIn: parent; text: qsTr("Cancel"); font.pixelSize: 12; font.weight: Font.Medium; color: theme.foreground }
+                    MouseArea { id: cancelSrvHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: connectServerDialog.close() }
+                }
+
+                Rectangle {
+                    Layout.preferredHeight: 34
+                    Layout.preferredWidth: okSrvTxt.implicitWidth + 28
+                    radius: Style.controlRadius
+                    color: okSrvHover.containsMouse ? Qt.lighter(theme.accent, 1.07) : theme.accent
+                    opacity: serverUriField.text.trim() !== "" ? 1 : 0.55
+
+                    Text { id: okSrvTxt; anchors.centerIn: parent; text: qsTr("Connect"); font.pixelSize: 12; font.weight: Font.DemiBold; color: theme.accentForeground }
+                    MouseArea { id: okSrvHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: connectServerDialog.submit() }
+                }
             }
         }
     }
@@ -2161,174 +2308,34 @@ ApplicationWindow {
         function onFailed(message) { backend.showMessage(message); }
     }
 
-    // One place to say which model reads a sentence, and what it is given.
-    Dialog {
-        id: smartSearchDialog
-        objectName: "smartSearchDialog"
+    // Full Settings panel (Ctrl+,): General, Network & Cloud, Search & AI, Library.
+    Popup {
+        id: settingsPopup
+        objectName: "settingsPopup"
         parent: Overlay.overlay
-        anchors.centerIn: Overlay.overlay
-        width: 460
+        anchors.centerIn: parent
+        width: Math.min(760, win.width - 64)
+        height: Math.min(580, win.height - 64)
+        padding: 0
         modal: true
-        title: qsTr("Smart search")
-        Material.roundedScale: theme.radius
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.35 : 0.58) }
         background: Rectangle {
             color: theme.background
             border.width: 1
             border.color: Style.border
-            radius: Style.radius
+            radius: Math.max(16, Style.radius)
+            clip: true
         }
 
-        property string provider: assistant.provider
-        property string model: assistant.model
-        property string endpoint: assistant.endpoint
-        property bool showKey: false
-
-        onOpened: {
-            provider = assistant.provider;
-            model = assistant.model;
-            endpoint = assistant.endpoint;
-            keyField.text = "";
-            keyField.placeholderText = assistant.hasApiKey ? qsTr("A key is saved") : qsTr("Paste the key");
-            showKey = provider === "openrouter";
-        }
-
-        ColumnLayout {
-            spacing: 12
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
-
-            Text {
-                Layout.fillWidth: true
-                text: qsTr("The search grammar reads most sentences on its own. A model can read the rest — it is given the words you type and nothing else: no file names, no paths, no text from any file.")
-                wrapMode: Text.Wrap
-                font.pixelSize: 11
-                color: Style.secondary
-            }
-
-            RowLayout {
-                spacing: 10
-                Text {
-                    text: qsTr("Reads with")
-                    font.pixelSize: 12
-                    color: theme.foreground
-                    Layout.preferredWidth: 90
-                }
-                ComboBox {
-                    id: providerBox
-                    Layout.fillWidth: true
-                    model: [
-                        { key: "off", label: qsTr("This app's grammar only") },
-                        { key: "openrouter", label: "OpenRouter" },
-                        { key: "local", label: qsTr("A model on this machine") }
-                    ]
-                    textRole: "label"
-                    currentIndex: {
-                        for (let i = 0; i < model.length; ++i)
-                            if (model[i].key === smartSearchDialog.provider)
-                                return i;
-                        return 0;
-                    }
-                    onActivated: {
-                        smartSearchDialog.provider = model[currentIndex].key;
-                        smartSearchDialog.showKey = model[currentIndex].key === "openrouter";
-                    }
-                }
-            }
-
-            RowLayout {
-                spacing: 10
-                visible: smartSearchDialog.provider !== "off"
-                Text {
-                    text: qsTr("Model")
-                    font.pixelSize: 12
-                    color: theme.foreground
-                    Layout.preferredWidth: 90
-                }
-                TextField {
-                    Layout.fillWidth: true
-                    text: smartSearchDialog.model
-                    placeholderText: smartSearchDialog.provider === "local" ? "llama3.1" : "openai/gpt-4o-mini"
-                    onTextEdited: smartSearchDialog.model = text
-                }
-            }
-
-            RowLayout {
-                spacing: 10
-                visible: smartSearchDialog.provider === "openrouter"
-                Text {
-                    text: qsTr("Key")
-                    font.pixelSize: 12
-                    color: theme.foreground
-                    Layout.preferredWidth: 90
-                }
-                TextField {
-                    id: keyField
-                    Layout.fillWidth: true
-                    echoMode: TextInput.Password
-                    onAccepted: smartSearchDialog.accept()
-                }
-            }
-
-            RowLayout {
-                spacing: 10
-                visible: smartSearchDialog.provider === "local"
-                Text {
-                    text: qsTr("Address")
-                    font.pixelSize: 12
-                    color: theme.foreground
-                    Layout.preferredWidth: 90
-                }
-                TextField {
-                    Layout.fillWidth: true
-                    text: smartSearchDialog.endpoint
-                    placeholderText: "http://127.0.0.1:11434/v1/chat/completions"
-                    onTextEdited: smartSearchDialog.endpoint = text
-                }
-            }
-
-            Text {
-                Layout.fillWidth: true
-                visible: smartSearchDialog.provider !== "off"
-                text: qsTr("The key is kept in this app's settings file, in your home directory, readable by you alone.")
-                wrapMode: Text.Wrap
-                font.pixelSize: 10
-                color: Style.muted
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
-                Button {
-                    text: qsTr("Cancel")
-                    Material.roundedScale: theme.radius
-                    focusPolicy: Qt.NoFocus
-                    onClicked: smartSearchDialog.reject()
-                }
-                Button {
-                    id: saveAssistant
-                    text: qsTr("Save")
-                    highlighted: true
-                    Material.roundedScale: theme.radius
-                    focusPolicy: Qt.NoFocus
-                    onClicked: smartSearchDialog.accept()
-                    contentItem: Text {
-                        text: saveAssistant.text
-                        font: saveAssistant.font
-                        color: theme.accentForeground
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
-            }
-        }
-
-        onAccepted: {
-            assistant.setProvider(smartSearchDialog.provider);
-            assistant.setModel(smartSearchDialog.model);
-            if (smartSearchDialog.provider === "local")
-                assistant.setEndpoint(smartSearchDialog.endpoint);
-            if (keyField.text !== "")
-                assistant.setApiKey(keyField.text);
+        SettingsView {
+            id: settingsView
+            anchors.fill: parent
+            onCloseAsked: settingsPopup.close()
+            onConnectServerAsked: connectServerDialog.open()
+            onShowWelcomeAsked: backend.showWelcome()
+            onShowShortcutsAsked: help.open()
         }
     }
 
@@ -2346,7 +2353,7 @@ ApplicationWindow {
     // The menu key, for the keyboard: the same menu the right button opens.
     Shortcut { sequence: "Shift+F10"; enabled: !win.typing && backend.fileCount > 0; onActivated: win.openContextMenu(backend.selectedIndex) }
     Shortcut { sequence: "Ctrl+Alt+T"; enabled: !win.typing; onActivated: backend.openTerminal(backend.current.folder || backend.folder) }
-    Shortcut { sequence: "Ctrl+,"; onActivated: smartSearchDialog.open() }
+    Shortcut { sequence: "Ctrl+,"; onActivated: win.openSettings(0) }
     Shortcut { sequence: "Ctrl+D"; enabled: !win.typing && backend.query !== ""; onActivated: saveSearchDialog.open() }
     Shortcut { sequence: "Ctrl+C"; enabled: !win.typing; onActivated: backend.copyToClipboard(win.pickedPaths()) }
     Shortcut { sequence: "Ctrl+X"; enabled: !win.typing; onActivated: backend.cutToClipboard(win.pickedPaths()) }

@@ -104,6 +104,10 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList tailnetPeers READ tailnetPeers NOTIFY networkChanged)
     Q_PROPERTY(QVariantList cloudServices READ cloudServices NOTIFY networkChanged)
     Q_PROPERTY(bool networkBusy READ networkBusy NOTIFY networkChanged)
+    // User UI preferences exposed in Settings.
+    Q_PROPERTY(bool showPathBar READ showPathBar NOTIFY preferencesChanged)
+    Q_PROPERTY(bool springLoaded READ springLoaded NOTIFY preferencesChanged)
+    Q_PROPERTY(bool showSidebarCounts READ showSidebarCounts NOTIFY preferencesChanged)
 
 public:
     // A test passes its own settings file and the folders it wants scanned, so
@@ -174,6 +178,9 @@ public:
     QVariantList tailnetPeers() const { return m_tailnetPeers; }
     QVariantList cloudServices() const { return m_cloudServices; }
     bool networkBusy() const { return m_networkBusy; }
+    bool showPathBar() const { return m_showPathBar; }
+    bool springLoaded() const { return m_springLoaded; }
+    bool showSidebarCounts() const { return m_showSidebarCounts; }
     QString duplicatesTotalText() const;
     QVariantList pins() const { return m_pins; }
     QString folder() const { return m_folder; }
@@ -201,6 +208,10 @@ public:
     Q_INVOKABLE void setLayout(const QString &layout);
     Q_INVOKABLE void cycleLayout();
     Q_INVOKABLE void zoom(int delta);
+    Q_INVOKABLE void setCardSize(int size);
+    Q_INVOKABLE void setShowPathBar(bool on);
+    Q_INVOKABLE void setSpringLoaded(bool on);
+    Q_INVOKABLE void setShowSidebarCounts(bool on);
     Q_INVOKABLE void cycleSort();
     Q_INVOKABLE void setSort(const QString &key);
     Q_INVOKABLE void setSortDescending(bool descending);
@@ -361,6 +372,7 @@ signals:
     void taskChanged();
     void columnsChanged();
     void networkChanged();
+    void preferencesChanged();
 
 private:
     // One step back for the last thing done to the files, the way every file
@@ -433,6 +445,9 @@ private:
     QVariantList m_networkLocations;
     QVariantList m_tailnetPeers;
     QVariantList m_cloudServices;
+    bool m_showPathBar = true;
+    bool m_springLoaded = true;
+    bool m_showSidebarCounts = true;
     bool m_showHidden = false;
     QStringList m_clipboard;
     bool m_clipboardCut = false;

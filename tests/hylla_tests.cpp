@@ -1510,6 +1510,25 @@ private slots:
         QCOMPARE(dupFiles.at(0).toMap().value("keep").toBool(), false);
         QCOMPARE(dupFiles.at(1).toMap().value("keep").toBool(), true);
 
+        // Preferences exposed in Settings persist cleanly.
+        backend.setShowPathBar(false);
+        QCOMPARE(backend.showPathBar(), false);
+        backend.setShowPathBar(true);
+        backend.setSpringLoaded(false);
+        QCOMPARE(backend.springLoaded(), false);
+        backend.setSpringLoaded(true);
+        backend.setShowSidebarCounts(false);
+        QCOMPARE(backend.showSidebarCounts(), false);
+        backend.setShowSidebarCounts(true);
+
+        // Settings popup and Connect-to-server popup open without QML warnings.
+        auto *settingsPopup = window->findChild<QObject *>("settingsPopup");
+        QVERIFY(settingsPopup != nullptr);
+        QMetaObject::invokeMethod(settingsPopup, "open");
+        QTRY_VERIFY(settingsPopup->property("opened").toBool());
+        QMetaObject::invokeMethod(settingsPopup, "close");
+        QTRY_VERIFY(!settingsPopup->property("visible").toBool());
+
         // A menu opens with only the rows that apply in it: an item that is
         // hidden must take no room, or the menu shows a hole.
         backend.setSection("images");

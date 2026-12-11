@@ -17,6 +17,7 @@ Rectangle {
     signal openInTab(string path)
     signal openInSplit(string path)
     signal connectServerAsked()
+    signal openSettingsAsked(int tabIndex)
 
     property bool shelvesExpanded: true
     property bool toolsExpanded: true
@@ -45,7 +46,7 @@ Rectangle {
         height: shown ? sidebar.rowHeight : 0
         visible: shown
 
-        readonly property bool active: sidebar.current === sectionKey
+        readonly property bool active: sidebar.current === sectionKey || (sectionKey === "home" && sidebar.current === "computer")
         readonly property bool isDropTarget: row.dropPath !== "" && (win.dropTargetPath === row.dropPath || navDrop.containsDrag)
 
         Item {
@@ -113,7 +114,7 @@ Rectangle {
                 font.pixelSize: 11
                 font.weight: Font.Medium
                 color: row.active ? Style.secondary : Style.muted
-                visible: text !== ""
+                visible: text !== "" && backend.showSidebarCounts
             }
         }
 
@@ -234,6 +235,33 @@ Rectangle {
                     color: theme.foreground
                 }
             }
+
+            // Quick Settings button anchored cleanly in the sidebar header.
+            Rectangle {
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                width: 28
+                height: 28
+                radius: Style.smallRadius
+                color: gearHover.hovered ? Style.hover : "transparent"
+
+                Glyph {
+                    anchors.centerIn: parent
+                    name: "settings"
+                    size: 15
+                    color: gearHover.hovered ? theme.foreground : Style.muted
+                }
+                ToolTip.visible: gearHover.hovered
+                ToolTip.text: qsTr("Settings") + " (Ctrl+,)"
+                ToolTip.delay: 450
+                HoverHandler { id: gearHover }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: sidebar.openSettingsAsked(0)
+                }
+            }
         }
 
         Flickable {
@@ -251,18 +279,13 @@ Rectangle {
 
                 NavRow {
                     sectionKey: "home"
-                    label: qsTr("Home")
-                    icon: "home"
+                    label: qsTr("My Computer")
+                    icon: "disk"
                 }
                 NavRow {
                     sectionKey: "recents"
                     label: qsTr("Recents")
                     icon: "clock"
-                }
-                NavRow {
-                    sectionKey: "computer"
-                    label: qsTr("Computer")
-                    icon: "disk"
                 }
 
                 // FAVORITES right near the top (macOS Finder / Windows Quick Access).
