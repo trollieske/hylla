@@ -16,10 +16,14 @@ Rectangle {
     signal chosen(string section)
     signal openInTab(string path)
     signal openInSplit(string path)
+    signal connectServerAsked()
 
     property bool shelvesExpanded: true
     property bool toolsExpanded: true
     property bool favoritesExpanded: true
+    property bool networkExpanded: true
+
+    readonly property bool hasNetworkSection: backend.networkEnabled || backend.tailnetEnabled || backend.cloudEnabled
 
     color: Style.sunken
     implicitWidth: 236
@@ -597,6 +601,269 @@ Rectangle {
                     dropPath: ":trash"
                     dangerDrop: true
                     trailing: backend.trashCount > 0 ? String(backend.trashCount) : ""
+                }
+
+                // Opt-in NETWORK & CLOUD section: completely hidden until the
+                // user turns on Network shares, Tailnet or Cloud in Computer.
+                Item {
+                    visible: sidebar.hasNetworkSection
+                    width: sidebar.width
+                    height: visible ? 28 : 0
+
+                    Text {
+                        x: 20
+                        y: 10
+                        text: qsTr("NETWORK & CLOUD")
+                        font.pixelSize: 10
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1.0
+                        color: Style.muted
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: sidebar.networkExpanded = !sidebar.networkExpanded
+                        }
+                    }
+
+                    Glyph {
+                        name: "add"
+                        size: 13
+                        anchors.right: parent.right
+                        anchors.rightMargin: 18
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: 2
+                        color: addSrvHover.containsMouse ? theme.accent : Style.secondary
+
+                        ToolTip.visible: addSrvHover.containsMouse
+                        ToolTip.text: qsTr("Connect to server…")
+                        ToolTip.delay: 450
+
+                        MouseArea {
+                            id: addSrvHover
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: sidebar.connectServerAsked()
+                        }
+                    }
+                }
+
+                // Mounted & saved Network shares (SMB/SFTP/WebDAV/FTP).
+                Repeater {
+                    model: sidebar.hasNetworkSection && sidebar.networkExpanded && backend.networkEnabled ? backend.networkLocations : []
+
+                    delegate: Item {
+                        id: netRow
+                        required property var modelData
+                        width: sidebar.width
+                        height: sidebar.rowHeight
+                        readonly property bool active: backend.section === "folder" && modelData.path && backend.folder === modelData.path
+
+                        Item {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Style.controlRadius
+                                color: netRow.active ? Style.selection
+                                     : netHover.hovered ? Style.hover : "transparent"
+                                Behavior on color { ColorAnimation { duration: 100 } }
+                            }
+                            Glyph {
+                                id: netGlyph
+                                name: "server"
+                                size: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 11
+                                color: netRow.active || netRow.modelData.mounted ? theme.accent : Style.muted
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: netGlyph.right
+                                anchors.leftMargin: 10
+                                anchors.right: ejectBtn.left
+                                anchors.rightMargin: 6
+                                text: netRow.modelData.name
+                                elide: Text.ElideMiddle
+                                font.pixelSize: 12
+                                font.weight: netRow.active ? Font.DemiBold : Font.Medium
+                                color: netRow.active ? theme.foreground : Style.secondary
+                            }
+                            Glyph {
+                                id: ejectBtn
+                                visible: netRow.modelData.mounted === true
+                                name: "eject"
+                                size: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.right: parent.right
+                                anchors.rightMargin: 10
+                                color: ejectHover.containsMouse ? theme.foreground : Style.muted
+                                MouseArea {
+                                    id: ejectHover
+                                    anchors.fill: parent
+                                    anchors.margins: -6
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: backend.unmountLocation(netRow.modelData.path || netRow.modelData.uri)
+                                }
+                            }
+                        }
+
+                        HoverHandler { id: netHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.rightMargin: netRow.modelData.mounted ? 28 : 0
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    netMenu.entry = netRow.modelData;
+                                    netMenu.popup();
+                                } else {
+                                    backend.openNetworkLocation(netRow.modelData.uri, netRow.modelData.path || "");
+                                }
+                            }
+                        }
+
+                        AppMenu {
+                            id: netMenu
+                            property var entry: ({})
+                            AppMenuItem {
+                                text: qsTr("Open")
+                                onTriggered: backend.openNetworkLocation(netMenu.entry.uri || "", netMenu.entry.path || "")
+                            }
+                            AppMenuItem {
+                                visible: netMenu.entry.mounted === true
+                                height: visible ? implicitHeight : 0
+                                text: qsTr("Disconnect")
+                                onTriggered: backend.unmountLocation(netMenu.entry.path || netMenu.entry.uri || "")
+                            }
+                            AppMenuItem {
+                                visible: netMenu.entry.saved === true
+                                height: visible ? implicitHeight : 0
+                                text: qsTr("Remove server")
+                                onTriggered: backend.removeServer(netMenu.entry.uri || "")
+                            }
+                        }
+                    }
+                }
+
+                // Online Tailnet peers (1-click SFTP mount).
+                Repeater {
+                    model: sidebar.hasNetworkSection && sidebar.networkExpanded && backend.tailnetEnabled ? backend.tailnetPeers : []
+
+                    delegate: Item {
+                        id: peerRow
+                        required property var modelData
+                        width: sidebar.width
+                        height: sidebar.rowHeight
+                        opacity: peerRow.modelData.online ? 1 : 0.5
+
+                        Item {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Style.controlRadius
+                                color: peerHover.hovered ? Style.hover : "transparent"
+                            }
+                            Rectangle {
+                                id: peerDot
+                                width: 7; height: 7; radius: 3.5
+                                anchors.left: parent.left; anchors.leftMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: peerRow.modelData.online ? (theme.colors.green || theme.accent) : Style.muted
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: peerDot.right
+                                anchors.leftMargin: 10
+                                anchors.right: peerOs.left
+                                anchors.rightMargin: 6
+                                text: peerRow.modelData.name
+                                elide: Text.ElideMiddle
+                                font.pixelSize: 12
+                                color: Style.secondary
+                            }
+                            Text {
+                                id: peerOs
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.right: parent.right
+                                anchors.rightMargin: 10
+                                text: peerRow.modelData.os || ""
+                                font.pixelSize: 9
+                                color: Style.muted
+                            }
+                        }
+
+                        HoverHandler { id: peerHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.openNetworkLocation(peerRow.modelData.uri, peerRow.modelData.path || "")
+                        }
+                    }
+                }
+
+                // Cloud services (Dropbox, Nextcloud, OneDrive, Google Drive, rclone…).
+                Repeater {
+                    model: sidebar.hasNetworkSection && sidebar.networkExpanded && backend.cloudEnabled ? backend.cloudServices : []
+
+                    delegate: Item {
+                        id: cloudRow
+                        required property var modelData
+                        width: sidebar.width
+                        height: sidebar.rowHeight
+                        readonly property bool active: backend.section === "folder" && modelData.kind === "local" && backend.folder === modelData.target
+
+                        Item {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Style.controlRadius
+                                color: cloudRow.active ? Style.selection
+                                     : cloudHover.hovered ? Style.hover : "transparent"
+                            }
+                            Glyph {
+                                id: cloudGlyph
+                                name: "cloud"
+                                size: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 11
+                                color: cloudRow.active ? theme.accent : Style.categoryColor("music")
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: cloudGlyph.right
+                                anchors.leftMargin: 10
+                                anchors.right: parent.right
+                                anchors.rightMargin: 10
+                                text: cloudRow.modelData.name
+                                elide: Text.ElideMiddle
+                                font.pixelSize: 12
+                                font.weight: cloudRow.active ? Font.DemiBold : Font.Medium
+                                color: cloudRow.active ? theme.foreground : Style.secondary
+                            }
+                        }
+
+                        HoverHandler { id: cloudHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.openCloudService(cloudRow.modelData.kind, cloudRow.modelData.target)
+                        }
+                    }
                 }
 
                 SectionHeading {

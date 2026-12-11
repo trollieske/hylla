@@ -154,6 +154,12 @@ Item {
                                     asynchronous: true
                                 }
 
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: backend.openPath(copy.modelData.path)
+                                }
+
                                 Rectangle {
                                     anchors.top: parent.top
                                     anchors.left: parent.left
@@ -184,9 +190,10 @@ Item {
                             }
                             Text {
                                 Layout.fillWidth: true
-                                text: copy.modelData.sizeText
+                                text: (copy.modelData.folderName ? copy.modelData.folderName + " · " : "") + copy.modelData.sizeText
                                 font.pixelSize: 10
                                 color: view.muted
+                                elide: Text.ElideMiddle
                             }
                             RowLayout {
                                 Layout.fillWidth: true

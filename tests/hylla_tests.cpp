@@ -1470,6 +1470,46 @@ private slots:
         QTRY_VERIFY(split->isVisible());
         root->setProperty("splitOpen", false);
 
+        // Opt-in network, tailnet and cloud integrations stay off by default
+        // so the sidebar has zero extra clutter until enabled.
+        QVERIFY(!backend.networkEnabled());
+        QVERIFY(!backend.tailnetEnabled());
+        QVERIFY(!backend.cloudEnabled());
+        backend.setNetworkEnabled(true);
+        QVERIFY(backend.networkEnabled());
+        backend.setNetworkEnabled(false);
+
+        // Two distinct dark terminal screenshots must NEVER false-match as
+        // look-alike photos (only byte-identical files should group).
+        QTemporaryDir shotDir;
+        QTemporaryDir shotSettings;
+        QImage termA(640, 400, QImage::Format_RGB32);
+        termA.fill(QColor("#14151a"));
+        for (int y = 40; y < 120; y += 14)
+            for (int x = 30; x < 340; ++x)
+                termA.setPixelColor(x, y, QColor("#d0d5e0"));
+        QImage termB(640, 400, QImage::Format_RGB32);
+        termB.fill(QColor("#14151a"));
+        for (int y = 60; y < 320; y += 16)
+            for (int x = 30; x < 520; ++x)
+                termB.setPixelColor(x, y, QColor("#9ece6a"));
+        QVERIFY(termA.save(shotDir.path() + "/Screenshot_2026-01-01.png"));
+        QVERIFY(termB.save(shotDir.path() + "/Screenshot_2026-01-02.png"));
+        // Also two identical files to verify chooseKeep actually persists.
+        makeFile(shotDir.path(), "same-a.bin", 30000);
+        makeFile(shotDir.path(), "same-b.bin", 30000);
+        Backend shotBackend(nullptr, shotSettings.path() + "/settings.ini", {shotDir.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!shotBackend.scanning(), 15000);
+        shotBackend.scanDuplicates();
+        QTRY_VERIFY_WITH_TIMEOUT(!shotBackend.duplicateBusy(), 20000);
+        // Only the 1 identical group should be found — NOT the two terminal screenshots!
+        QCOMPARE(shotBackend.duplicateGroups().size(), 1);
+        QCOMPARE(shotBackend.duplicateGroups().first().toMap().value("kind").toString(), QString("identical"));
+        shotBackend.chooseKeep(0, 1);
+        const QVariantList dupFiles = shotBackend.duplicateGroups().first().toMap().value("files").toList();
+        QCOMPARE(dupFiles.at(0).toMap().value("keep").toBool(), false);
+        QCOMPARE(dupFiles.at(1).toMap().value("keep").toBool(), true);
+
         // A menu opens with only the rows that apply in it: an item that is
         // hidden must take no room, or the menu shows a hole.
         backend.setSection("images");

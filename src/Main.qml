@@ -27,6 +27,7 @@ ApplicationWindow {
     // Files picked out one at a time with Ctrl, or a run of them with Shift.
     property var picked: ({})
     readonly property bool typing: searchField.activeFocus || pathEditField.activeFocus || win.renameRow >= 0
+                                   || connectServerDialog.opened || saveSearchDialog.opened || smartSearchDialog.opened || openWithDialog.opened
     readonly property int selectedCount: Object.keys(picked).length
     // Inline rename, split pane, tabs, editable path bar, and drag state.
     property int renameRow: -1
@@ -62,6 +63,15 @@ ApplicationWindow {
 
     function pathIsPicked(path) {
         return win.picked[path] === true;
+    }
+
+    function setPickedPaths(paths, additive) {
+        let next = additive ? Object.assign({}, win.picked) : ({});
+        for (let i = 0; i < paths.length; ++i) {
+            if (paths[i] !== "")
+                next[paths[i]] = true;
+        }
+        win.picked = next;
     }
 
     function pickRow(row, modifiers) {
@@ -385,6 +395,7 @@ ApplicationWindow {
             }
             onOpenInTab: path => win.newTab(path)
             onOpenInSplit: path => win.openSplitWith(path)
+            onConnectServerAsked: connectServerDialog.open()
         }
 
         // Everything above the section: unified macOS-style toolbar and views.
@@ -1236,6 +1247,7 @@ ApplicationWindow {
                                     placeMenu.place = place;
                                     placeMenu.popup();
                                 }
+                                onConnectServerAsked: connectServerDialog.open()
                             }
                         }
                     }
@@ -1719,6 +1731,7 @@ ApplicationWindow {
                     { keys: "Ctrl+T / Ctrl+W", action: qsTr("New tab or close tab") },
                     { keys: "Ctrl+Alt+N", action: qsTr("Toggle split pane") },
                     { keys: "Ctrl+L", action: qsTr("Type a path") },
+                    { keys: "Ctrl+K", action: qsTr("Connect to server…") },
                     { keys: "Ctrl+P", action: qsTr("Pin this folder") },
                     { keys: "V", action: qsTr("Next view: grid, list, columns") },
                     { keys: "+ / −", action: qsTr("Bigger or smaller cards") },
@@ -1855,6 +1868,61 @@ ApplicationWindow {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Connect to an SMB, SFTP, WebDAV or FTP server (Ctrl+K, like macOS Finder).
+    Dialog {
+        id: connectServerDialog
+        objectName: "connectServerDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(460, win.width - 80)
+        modal: true
+        title: qsTr("Connect to server")
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.width: 1
+            border.color: Style.border
+            radius: Style.radius
+        }
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onOpened: {
+            serverUriField.text = "";
+            serverNameField.text = "";
+            serverUriField.forceActiveFocus();
+        }
+        onAccepted: {
+            if (serverUriField.text.trim() !== "")
+                backend.connectServer(serverUriField.text, serverNameField.text);
+        }
+
+        ColumnLayout {
+            implicitWidth: 380
+            spacing: 10
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Enter a network address such as smb://nas.local/share, sftp://user@host, davs://cloud.example/dav or ftp://server.")
+                font.pixelSize: 11
+                color: Style.secondary
+                wrapMode: Text.Wrap
+            }
+            TextField {
+                id: serverUriField
+                Layout.fillWidth: true
+                placeholderText: "smb://server/share"
+                onAccepted: connectServerDialog.accept()
+            }
+            TextField {
+                id: serverNameField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Optional label")
+                onAccepted: connectServerDialog.accept()
             }
         }
     }
@@ -2311,6 +2379,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+2"; onActivated: backend.setLayout("list") }
     Shortcut { sequence: "Ctrl+3"; onActivated: backend.setLayout("columns") }
     Shortcut { sequence: "Ctrl+L"; onActivated: win.openPathEditor() }
+    Shortcut { sequence: "Ctrl+K"; onActivated: connectServerDialog.open() }
     Shortcut { sequence: "Ctrl+T"; onActivated: win.newTab(backend.section === "folder" ? backend.folder : "") }
     Shortcut { sequence: "Ctrl+W"; enabled: win.tabs.length > 1; onActivated: win.closeTab(win.activeTab) }
     Shortcut { sequence: "Ctrl+Tab"; enabled: win.tabs.length > 1; onActivated: win.switchTab((win.activeTab + 1) % win.tabs.length) }

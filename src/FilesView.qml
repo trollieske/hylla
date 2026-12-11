@@ -18,10 +18,112 @@ Item {
 
     readonly property int columns: Math.max(1, Math.floor((width - 48) / (backend.cardSize + 12)))
 
-    MouseArea {
+    // Background click/rubber-band marquee selection (Windows Explorer / Finder style)
+    // and right-click context menu. Works on any empty space in Grid or List view.
+    Item {
+        id: marqueeOverlay
         anchors.fill: parent
-        acceptedButtons: Qt.RightButton
-        onClicked: view.backgroundContext()
+        z: 30
+        visible: bandArea.dragging
+
+        Rectangle {
+            x: Math.min(bandArea.startX, bandArea.curX)
+            y: Math.min(bandArea.startY, bandArea.curY)
+            width: Math.abs(bandArea.curX - bandArea.startX)
+            height: Math.abs(bandArea.curY - bandArea.startY)
+            radius: 4
+            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.14 : 0.18)
+            border.width: 1.5
+            border.color: theme.accent
+        }
+    }
+
+    MouseArea {
+        id: bandArea
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        preventStealing: true
+
+        property real startX: 0
+        property real startY: 0
+        property real curX: 0
+        property real curY: 0
+        property bool dragging: false
+        property bool additive: false
+
+        function updateSelection() {
+            const rx1 = Math.min(startX, curX);
+            const ry1 = Math.min(startY, curY);
+            const rx2 = Math.max(startX, curX);
+            const ry2 = Math.max(startY, curY);
+            const selected = [];
+
+            if (backend.layout === "grid") {
+                const cols = Math.max(1, view.columns);
+                const cw = grid.cellWidth;
+                const ch = grid.cellHeight;
+                const offsetX = grid.leftMargin;
+                const offsetY = grid.topMargin - grid.contentY;
+                const count = backend.fileCount;
+                for (let i = 0; i < count; ++i) {
+                    const col = i % cols;
+                    const row = Math.floor(i / cols);
+                    const cx1 = offsetX + col * cw + 4;
+                    const cy1 = offsetY + row * ch + 2;
+                    const cx2 = cx1 + Math.min(backend.cardSize, cw - 8);
+                    const cy2 = cy1 + backend.cardSize + 48;
+                    if (cx2 >= rx1 && cx1 <= rx2 && cy2 >= ry1 && cy1 <= ry2) {
+                        const p = backend.pathAt(i);
+                        if (p !== "")
+                            selected.push(p);
+                    }
+                }
+            } else if (backend.layout === "list") {
+                const rowH = 46;
+                const offsetY = 30 + list.topMargin - list.contentY;
+                const count = backend.fileCount;
+                for (let i = 0; i < count; ++i) {
+                    const ryTop = offsetY + i * rowH;
+                    const ryBot = ryTop + rowH;
+                    if (ryBot >= ry1 && ryTop <= ry2) {
+                        const p = backend.pathAt(i);
+                        if (p !== "")
+                            selected.push(p);
+                    }
+                }
+            }
+            win.setPickedPaths(selected, additive);
+        }
+
+        onPressed: mouse => {
+            if (mouse.button === Qt.RightButton) {
+                view.backgroundContext();
+                return;
+            }
+            win.closeSearch();
+            startX = mouse.x;
+            startY = mouse.y;
+            curX = mouse.x;
+            curY = mouse.y;
+            dragging = false;
+            additive = (mouse.modifiers & Qt.ControlModifier) !== 0;
+        }
+        onPositionChanged: mouse => {
+            if (!(mouse.buttons & Qt.LeftButton))
+                return;
+            curX = mouse.x;
+            curY = mouse.y;
+            if (!dragging && (Math.abs(curX - startX) > 6 || Math.abs(curY - startY) > 6))
+                dragging = true;
+            if (dragging)
+                updateSelection();
+        }
+        onReleased: mouse => {
+            if (mouse.button === Qt.LeftButton && !dragging && !additive)
+                win.picked = ({});
+            dragging = false;
+        }
+        onCanceled: dragging = false
     }
 
     // Dropping on the empty space of a folder moves things into it.

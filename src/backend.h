@@ -96,6 +96,14 @@ class Backend : public QObject {
     Q_PROPERTY(bool inTrash READ inTrash NOTIFY viewChanged)
     Q_PROPERTY(qint64 diskTotal READ diskTotal NOTIFY indexChanged)
     Q_PROPERTY(qint64 diskFree READ diskFree NOTIFY indexChanged)
+    // Opt-in Network shares (SMB/SFTP/WebDAV/FTP), Tailnet, and Cloud services.
+    Q_PROPERTY(bool networkEnabled READ networkEnabled NOTIFY networkChanged)
+    Q_PROPERTY(bool tailnetEnabled READ tailnetEnabled NOTIFY networkChanged)
+    Q_PROPERTY(bool cloudEnabled READ cloudEnabled NOTIFY networkChanged)
+    Q_PROPERTY(QVariantList networkLocations READ networkLocations NOTIFY networkChanged)
+    Q_PROPERTY(QVariantList tailnetPeers READ tailnetPeers NOTIFY networkChanged)
+    Q_PROPERTY(QVariantList cloudServices READ cloudServices NOTIFY networkChanged)
+    Q_PROPERTY(bool networkBusy READ networkBusy NOTIFY networkChanged)
 
 public:
     // A test passes its own settings file and the folders it wants scanned, so
@@ -159,6 +167,13 @@ public:
     bool inTrash() const { return m_section == QLatin1String("trash"); }
     qint64 diskTotal() const { return m_diskTotal; }
     qint64 diskFree() const { return m_diskFree; }
+    bool networkEnabled() const { return m_networkEnabled; }
+    bool tailnetEnabled() const { return m_tailnetEnabled; }
+    bool cloudEnabled() const { return m_cloudEnabled; }
+    QVariantList networkLocations() const { return m_networkLocations; }
+    QVariantList tailnetPeers() const { return m_tailnetPeers; }
+    QVariantList cloudServices() const { return m_cloudServices; }
+    bool networkBusy() const { return m_networkBusy; }
     QString duplicatesTotalText() const;
     QVariantList pins() const { return m_pins; }
     QString folder() const { return m_folder; }
@@ -282,6 +297,16 @@ public:
     Q_INVOKABLE void removeSearch(const QString &name);
     Q_INVOKABLE void openSearch(const QString &query);
     Q_INVOKABLE void refreshPlaces();
+    // Opt-in Network shares, Tailnet peers, and Cloud services.
+    Q_INVOKABLE void setNetworkEnabled(bool on);
+    Q_INVOKABLE void setTailnetEnabled(bool on);
+    Q_INVOKABLE void setCloudEnabled(bool on);
+    Q_INVOKABLE void refreshNetwork();
+    Q_INVOKABLE void connectServer(const QString &uri, const QString &label = {});
+    Q_INVOKABLE void removeServer(const QString &uri);
+    Q_INVOKABLE void unmountLocation(const QString &target);
+    Q_INVOKABLE void openNetworkLocation(const QString &uri, const QString &localPath = {});
+    Q_INVOKABLE void openCloudService(const QString &kind, const QString &target);
     Q_INVOKABLE void goToPath(const QString &path);
     Q_INVOKABLE void setShowHidden(bool show);
     Q_INVOKABLE void dismissWelcome();
@@ -335,6 +360,7 @@ signals:
     void searchScopeChanged();
     void taskChanged();
     void columnsChanged();
+    void networkChanged();
 
 private:
     // One step back for the last thing done to the files, the way every file
@@ -399,6 +425,14 @@ private:
     QVariantList m_searches;
     bool m_welcome = false;
     QVariantList m_places;
+    bool m_networkEnabled = false;
+    bool m_tailnetEnabled = false;
+    bool m_cloudEnabled = false;
+    bool m_networkBusy = false;
+    QVariantList m_savedServers;
+    QVariantList m_networkLocations;
+    QVariantList m_tailnetPeers;
+    QVariantList m_cloudServices;
     bool m_showHidden = false;
     QStringList m_clipboard;
     bool m_clipboardCut = false;

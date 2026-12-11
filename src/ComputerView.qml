@@ -18,6 +18,7 @@ Flickable {
 
     readonly property color muted: Style.secondary
     signal context(var place)
+    signal connectServerAsked()
     readonly property int columns: width < 760 ? 1 : 2
 
     Column {
@@ -261,6 +262,179 @@ Flickable {
                                 view.context(place.modelData);
                             else
                                 backend.navigate(place.modelData.path);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Opt-in Network folders, Tailnet & Cloud services — off by default so
+        // nobody gets sidebar clutter they don't use.
+        Rectangle {
+            width: parent.width
+            height: netCardCol.implicitHeight + 28
+            radius: Style.radius
+            color: Style.panel
+            border.width: 1
+            border.color: Style.border
+
+            ColumnLayout {
+                id: netCardCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 16
+                spacing: 12
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Glyph {
+                        name: "network"
+                        size: 16
+                        color: theme.accent
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+
+                        Text {
+                            text: qsTr("Network, Tailnet & Cloud")
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            color: theme.foreground
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr("Optional integrations — enable only what you use; they appear in the sidebar once turned on.")
+                            font.pixelSize: 10
+                            color: Style.muted
+                            wrapMode: Text.Wrap
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.preferredHeight: 30
+                        Layout.preferredWidth: connectBtnText.implicitWidth + 22
+                        radius: Style.controlRadius
+                        color: connectBtnHover.containsMouse ? Style.controlHover : Style.control
+                        border.width: 1
+                        border.color: Style.border
+
+                        Text {
+                            id: connectBtnText
+                            anchors.centerIn: parent
+                            text: qsTr("Connect to server…")
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                            color: theme.foreground
+                        }
+                        MouseArea {
+                            id: connectBtnHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: view.connectServerAsked()
+                        }
+                    }
+                }
+
+                // Three clean opt-in toggle rows.
+                Repeater {
+                    model: [
+                        {
+                            key: "network",
+                            icon: "server",
+                            title: qsTr("Network folders"),
+                            subtitle: qsTr("SMB / Windows shares, SFTP, WebDAV and FTP via GVfs"),
+                            on: backend.networkEnabled
+                        },
+                        {
+                            key: "tailnet",
+                            icon: "network",
+                            title: qsTr("Tailnet (Tailscale)"),
+                            subtitle: qsTr("Browse online machines on your Tailnet over SFTP"),
+                            on: backend.tailnetEnabled
+                        },
+                        {
+                            key: "cloud",
+                            icon: "cloud",
+                            title: qsTr("Cloud storage"),
+                            subtitle: qsTr("Auto-detect Dropbox, Nextcloud, OneDrive, Google Drive, Proton, iCloud & rclone"),
+                            on: backend.cloudEnabled
+                        }
+                    ]
+
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Glyph {
+                            name: modelData.icon
+                            size: 15
+                            color: modelData.on ? theme.accent : Style.secondary
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                text: modelData.title
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                color: theme.foreground
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.subtitle
+                                font.pixelSize: 10
+                                color: Style.muted
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Switch {
+                            checked: modelData.on
+                            focusPolicy: Qt.NoFocus
+                            onToggled: {
+                                if (modelData.key === "network")
+                                    backend.setNetworkEnabled(checked);
+                                else if (modelData.key === "tailnet")
+                                    backend.setTailnetEnabled(checked);
+                                else if (modelData.key === "cloud")
+                                    backend.setCloudEnabled(checked);
+                            }
+                        }
+                    }
+                }
+
+                // Live summary of discovered items when any integration is enabled.
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: backend.networkEnabled || backend.tailnetEnabled || backend.cloudEnabled
+                    spacing: 8
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: backend.networkBusy ? qsTr("Checking network & cloud…")
+                              : qsTr("%1 shares · %2 Tailnet peers · %3 cloud")
+                                  .arg(backend.networkLocations.length)
+                                  .arg(backend.tailnetPeers.length)
+                                  .arg(backend.cloudServices.length)
+                        font.pixelSize: 10
+                        color: Style.secondary
+                    }
+
+                    Text {
+                        text: qsTr("Refresh")
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: theme.accent
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -6
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.refreshNetwork()
                         }
                     }
                 }

@@ -185,11 +185,74 @@ Item {
                     Behavior on color { ColorAnimation { duration: 100 } }
                 }
 
-                // Right-click empty column space for New Folder / Paste / Terminal.
+                // Right-click empty column space for menu, or drag on empty space
+                // for Windows-style rubber-band marquee multi-selection.
                 MouseArea {
+                    id: colBand
                     anchors.fill: parent
-                    acceptedButtons: Qt.RightButton
-                    onClicked: view.backgroundContext()
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    preventStealing: true
+                    property real startX: 0
+                    property real startY: 0
+                    property real curX: 0
+                    property real curY: 0
+                    property bool dragging: false
+                    property bool additive: false
+
+                    function updateColSelection() {
+                        const y1 = Math.min(startY, curY);
+                        const y2 = Math.max(startY, curY);
+                        const baseY = 30 + columnList.topMargin - columnList.contentY;
+                        const rowH = 32;
+                        const rows = column.modelData.rows;
+                        const paths = [];
+                        for (let i = 0; i < rows.length; ++i) {
+                            const top = baseY + i * rowH;
+                            if (top + rowH >= y1 && top <= y2)
+                                paths.push(rows[i].path);
+                        }
+                        win.setPickedPaths(paths, additive);
+                    }
+
+                    onPressed: mouse => {
+                        if (mouse.button === Qt.RightButton) {
+                            view.backgroundContext();
+                            return;
+                        }
+                        win.closeSearch();
+                        startX = mouse.x; startY = mouse.y;
+                        curX = mouse.x; curY = mouse.y;
+                        dragging = false;
+                        additive = (mouse.modifiers & Qt.ControlModifier) !== 0;
+                    }
+                    onPositionChanged: mouse => {
+                        if (!(mouse.buttons & Qt.LeftButton))
+                            return;
+                        curX = mouse.x; curY = mouse.y;
+                        if (!dragging && (Math.abs(curX - startX) > 6 || Math.abs(curY - startY) > 6))
+                            dragging = true;
+                        if (dragging)
+                            updateColSelection();
+                    }
+                    onReleased: mouse => {
+                        if (mouse.button === Qt.LeftButton && !dragging && !additive)
+                            win.picked = ({});
+                        dragging = false;
+                    }
+                    onCanceled: dragging = false
+                }
+
+                Rectangle {
+                    visible: colBand.dragging
+                    z: 25
+                    x: Math.min(colBand.startX, colBand.curX)
+                    y: Math.min(colBand.startY, colBand.curY)
+                    width: Math.abs(colBand.curX - colBand.startX)
+                    height: Math.abs(colBand.curY - colBand.startY)
+                    radius: 4
+                    color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.14 : 0.18)
+                    border.width: 1.5
+                    border.color: theme.accent
                 }
 
                 // Column header.
@@ -285,9 +348,10 @@ Item {
                         width: columnList.width
                         height: 30
                         readonly property bool picked: row.modelData.path === column.leadsTo
+                        readonly property bool multiPicked: win.pathIsPicked(row.modelData.path)
                         // Two-tier macOS Finder highlight: active column uses vibrant
                         // accent pill; ancestor trail columns use calm neutral selection.
-                        readonly property bool activeAccent: row.picked && column.modelData.last
+                        readonly property bool activeAccent: (row.picked && column.modelData.last) || row.multiPicked
                         readonly property string dropPath: row.modelData.isDir ? row.modelData.path : ""
                         readonly property bool isDropTarget: row.modelData.isDir && (win.dropTargetPath === row.modelData.path || rowDrop.containsDrag)
 
@@ -422,13 +486,13 @@ Item {
                             onClicked: mouse => {
                                 const index = backend.rowForPath(row.modelData.path);
                                 if (index >= 0)
-                                    backend.select(index);
+                                    win.pickRow(index, mouse.button === Qt.RightButton ? Qt.NoModifier : mouse.modifiers);
                                 if (mouse.button === Qt.RightButton) {
                                     if (index >= 0)
                                         win.openContextMenu(index);
                                     return;
                                 }
-                                if (row.modelData.isDir)
+                                if (row.modelData.isDir && !(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)))
                                     backend.navigate(row.modelData.path);
                             }
                             onDoubleClicked: {
@@ -812,6 +876,73 @@ Item {
             Layout.fillWidth: backend.inspector
             Layout.fillHeight: true
 
+            MouseArea {
+                id: shelfBand
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                preventStealing: true
+                property real startX: 0
+                property real startY: 0
+                property real curX: 0
+                property real curY: 0
+                property bool dragging: false
+                property bool additive: false
+
+                function updateShelfSelection() {
+                    const y1 = Math.min(startY, curY);
+                    const y2 = Math.max(startY, curY);
+                    const baseY = 30 + entriesList.topMargin - entriesList.contentY;
+                    const rowH = 36;
+                    const paths = [];
+                    for (let i = 0; i < view.shelfEntries.length; ++i) {
+                        const top = baseY + i * rowH;
+                        if (top + rowH >= y1 && top <= y2)
+                            paths.push(view.shelfEntries[i].path);
+                    }
+                    win.setPickedPaths(paths, additive);
+                }
+
+                onPressed: mouse => {
+                    if (mouse.button === Qt.RightButton) {
+                        view.backgroundContext();
+                        return;
+                    }
+                    win.closeSearch();
+                    startX = mouse.x; startY = mouse.y;
+                    curX = mouse.x; curY = mouse.y;
+                    dragging = false;
+                    additive = (mouse.modifiers & Qt.ControlModifier) !== 0;
+                }
+                onPositionChanged: mouse => {
+                    if (!(mouse.buttons & Qt.LeftButton))
+                        return;
+                    curX = mouse.x; curY = mouse.y;
+                    if (!dragging && (Math.abs(curX - startX) > 6 || Math.abs(curY - startY) > 6))
+                        dragging = true;
+                    if (dragging)
+                        updateShelfSelection();
+                }
+                onReleased: mouse => {
+                    if (mouse.button === Qt.LeftButton && !dragging && !additive)
+                        win.picked = ({});
+                    dragging = false;
+                }
+                onCanceled: dragging = false
+            }
+
+            Rectangle {
+                visible: shelfBand.dragging
+                z: 25
+                x: Math.min(shelfBand.startX, shelfBand.curX)
+                y: Math.min(shelfBand.startY, shelfBand.curY)
+                width: Math.abs(shelfBand.curX - shelfBand.startX)
+                height: Math.abs(shelfBand.curY - shelfBand.startY)
+                radius: 4
+                color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.14 : 0.18)
+                border.width: 1.5
+                border.color: theme.accent
+            }
+
             Item {
                 id: entriesHeader
                 anchors.top: parent.top
@@ -882,7 +1013,7 @@ Item {
                     width: entriesList.width
                     height: 34
 
-                    readonly property bool active: itemRow.modelData.row === backend.selectedIndex
+                    readonly property bool active: itemRow.modelData.row === backend.selectedIndex || win.pathIsPicked(itemRow.modelData.path)
                     readonly property string dropPath: itemRow.modelData.isDir ? itemRow.modelData.path : ""
                     readonly property bool isDropTarget: itemRow.modelData.isDir && win.dropTargetPath === itemRow.modelData.path
 
@@ -992,7 +1123,7 @@ Item {
                             backend.setDragPaths([]);
                         }
                         onClicked: mouse => {
-                            backend.select(itemRow.modelData.row);
+                            win.pickRow(itemRow.modelData.row, mouse.button === Qt.RightButton ? Qt.NoModifier : mouse.modifiers);
                             if (mouse.button === Qt.RightButton)
                                 win.openContextMenu(itemRow.modelData.row);
                         }

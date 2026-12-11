@@ -24,11 +24,13 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QStorageInfo>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
 #include <QtConcurrent>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 
 namespace {
@@ -146,26 +148,103 @@ QString readTextPreview(const QString &path) {
     return QString::fromUtf8(data);
 }
 
-quint64 differenceHash(const QString &path) {
+// Perceptual photo signature for look-alike detection: dual-axis (horizontal +
+// vertical) 64-bit difference hashes plus a 32x32 RGB thumbnail and luminance
+// variance check. Flat UI / terminal screenshots are rejected so only real
+// burst or resized photographs match as look-alikes.
+struct ImageSignature {
+    bool valid = false;
+    qreal aspect = 1.0;
+    quint64 hHash = 0;
+    quint64 vHash = 0;
+    QImage rgb32;
+};
+
+int hamming(quint64 left, quint64 right) {
+    return __builtin_popcountll(left ^ right);
+}
+
+ImageSignature computePhotoSignature(const QString &path) {
+    ImageSignature sig;
     QImageReader reader(path);
     reader.setAutoTransform(true);
     const QSize size = reader.size();
-    if (!size.isValid() || size.width() < 32 || size.height() < 32)
-        return 0;
-    reader.setScaledSize(QSize(9, 8));
-    const QImage image = reader.read().convertToFormat(QImage::Format_Grayscale8);
-    if (image.isNull())
-        return 0;
-    quint64 hash = 0;
-    int bit = 0;
-    for (int y = 0; y < 8; ++y) {
-        for (int x = 0; x < 8; ++x) {
-            if (qGray(image.pixel(x, y)) > qGray(image.pixel(x + 1, y)))
-                hash |= quint64(1) << bit;
-            ++bit;
+    if (!size.isValid() || size.width() < 64 || size.height() < 64)
+        return sig;
+    sig.aspect = qreal(size.width()) / qreal(size.height());
+
+    reader.setScaledSize(QSize(32, 32));
+    const QImage rgb = reader.read().convertToFormat(QImage::Format_RGB32);
+    if (rgb.isNull() || rgb.width() < 16 || rgb.height() < 16)
+        return sig;
+    sig.rgb32 = rgb.scaled(32, 32, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+
+    // Reject mostly-uniform dark/light canvases (like terminal windows or slides):
+    // require real photographic tonal variation and avoid single-color dominance.
+    double sum = 0.0, sumSq = 0.0;
+    QHash<int, int> buckets;
+    const int total = 32 * 32;
+    for (int y = 0; y < 32; ++y) {
+        for (int x = 0; x < 32; ++x) {
+            const QRgb p = sig.rgb32.pixel(x, y);
+            const int luma = qGray(p);
+            sum += luma;
+            sumSq += luma * luma;
+            const int key = ((qRed(p) >> 4) << 8) | ((qGreen(p) >> 4) << 4) | (qBlue(p) >> 4);
+            buckets[key] += 1;
         }
     }
-    return hash;
+    const double mean = sum / total;
+    const double variance = qMax(0.0, (sumSq / total) - mean * mean);
+    if (std::sqrt(variance) < 15.0)
+        return sig;
+    int maxBucket = 0;
+    for (auto it = buckets.constBegin(); it != buckets.constEnd(); ++it)
+        maxBucket = qMax(maxBucket, it.value());
+    if (maxBucket > total * 0.62)
+        return sig;
+
+    const QImage hImg = sig.rgb32.scaled(9, 8, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    int bit = 0;
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 8; ++x, ++bit)
+            if (qGray(hImg.pixel(x, y)) > qGray(hImg.pixel(x + 1, y)))
+                sig.hHash |= quint64(1) << bit;
+
+    const QImage vImg = sig.rgb32.scaled(8, 9, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    bit = 0;
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 8; ++x, ++bit)
+            if (qGray(vImg.pixel(x, y)) > qGray(vImg.pixel(x, y + 1)))
+                sig.vHash |= quint64(1) << bit;
+
+    sig.valid = true;
+    return sig;
+}
+
+bool areSimilarPhotos(const ImageSignature &a, const ImageSignature &b) {
+    if (!a.valid || !b.valid)
+        return false;
+    if (qAbs(a.aspect - b.aspect) > 0.08)
+        return false;
+    if (hamming(a.hHash, b.hHash) > 4 || hamming(a.vHash, b.vHash) > 4)
+        return false;
+    double totalDiff = 0.0;
+    int outliers = 0;
+    const int pixels = 32 * 32;
+    for (int y = 0; y < 32; ++y) {
+        for (int x = 0; x < 32; ++x) {
+            const QRgb pa = a.rgb32.pixel(x, y);
+            const QRgb pb = b.rgb32.pixel(x, y);
+            const int dr = qAbs(qRed(pa) - qRed(pb));
+            const int dg = qAbs(qGreen(pa) - qGreen(pb));
+            const int db = qAbs(qBlue(pa) - qBlue(pb));
+            totalDiff += (dr + dg + db) / 3.0;
+            if (qAbs(qGray(pa) - qGray(pb)) > 30)
+                ++outliers;
+        }
+    }
+    return (totalDiff / pixels) <= 12.0 && outliers < int(pixels * 0.08);
 }
 
 // ------------------------------------------------------------------ treemap
@@ -253,10 +332,6 @@ QVector<QRectF> squarify(const QVector<qreal> &areas, const QRectF &area) {
     return placed;
 }
 
-int hamming(quint64 left, quint64 right) {
-    return __builtin_popcountll(left ^ right);
-}
-
 } // namespace
 
 Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList &roots, bool applications,
@@ -267,6 +342,10 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
     m_pins = m_settings.value(QStringLiteral("pins")).toList();
     m_searches = m_settings.value(QStringLiteral("searches")).toList();
     m_welcome = !m_settings.value(QStringLiteral("welcome/done"), false).toBool();
+    m_networkEnabled = m_settings.value(QStringLiteral("network/enabled"), false).toBool();
+    m_tailnetEnabled = m_settings.value(QStringLiteral("network/tailnet"), false).toBool();
+    m_cloudEnabled = m_settings.value(QStringLiteral("network/cloud"), false).toBool();
+    m_savedServers = m_settings.value(QStringLiteral("network/servers")).toList();
     m_layout = m_settings.value(QStringLiteral("layout"), QStringLiteral("columns")).toString();
     m_cardSize = m_settings.value(QStringLiteral("cardSize"), 220).toInt();
     m_sortKey = m_settings.value(QStringLiteral("sort"), QStringLiteral("date")).toString();
@@ -298,6 +377,8 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
         m_diskTotal = storage.bytesTotal();
         m_diskFree = storage.bytesAvailable();
     }
+    if (m_networkEnabled || m_tailnetEnabled || m_cloudEnabled)
+        refreshNetwork();
     startScan();
 }
 
@@ -1716,48 +1797,53 @@ void Backend::scanDuplicates() {
                 byHash[QString::fromLatin1(hash.result().toHex())].append({entry->path, entry->name, entry->size});
             }
         }
+        QSet<QString> identicalPaths;
         for (auto it = byHash.begin(); it != byHash.end(); ++it) {
             if (it.value().size() < 2)
                 continue;
+            for (const DuplicateFile &file : std::as_const(it.value()))
+                identicalPaths.insert(file.path);
             DuplicateGroup group{QStringLiteral("identical"), it.value()};
             groups->append(group);
         }
 
-        // Look-alike photos: the same picture at two sizes, or a burst. A
-        // difference hash survives a resize, so a handful of bits of distance
-        // is the same photograph.
+        // Look-alike photos: real burst or resized photographs only.
+        // Screenshots (terminal captures, UI windows, etc.) are excluded so
+        // they only ever match as byte-identical SHA-256 duplicates.
         struct Hashed {
-            quint64 hash;
+            ImageSignature sig;
             DuplicateFile file;
         };
         QVector<Hashed> photos;
         for (const Entry &entry : entries) {
             if (entry.category != Category::Images || entry.size < 20 * 1000 || entry.size > 40LL * 1000 * 1000)
                 continue;
-            const quint64 hash = differenceHash(entry.path);
-            if (!hash)
+            if (isScreenshot(entry) || identicalPaths.contains(entry.path))
                 continue;
-            photos.append({hash, {entry.path, entry.name, entry.size}});
+            const ImageSignature sig = computePhotoSignature(entry.path);
+            if (!sig.valid)
+                continue;
+            photos.append({sig, {entry.path, entry.name, entry.size}});
             if (photos.size() >= 4000)
                 break;
         }
         QHash<quint64, QVector<int>> buckets;
         for (int i = 0; i < photos.size(); ++i)
-            buckets[photos[i].hash >> 52].append(i);
+            buckets[photos[i].sig.hHash >> 54].append(i);
         QSet<int> used;
         for (int i = 0; i < photos.size(); ++i) {
             if (used.contains(i))
                 continue;
             QVector<DuplicateFile> alike{photos[i].file};
-            const quint64 bucket = photos[i].hash >> 52;
-            for (quint64 near = bucket > 1 ? bucket - 1 : 0; near <= bucket + 1 && near <= 0xfff; ++near) {
+            const quint64 bucket = photos[i].sig.hHash >> 54;
+            for (quint64 near = bucket > 1 ? bucket - 1 : 0; near <= bucket + 1 && near <= 0x3ff; ++near) {
                 const auto found = buckets.constFind(near);
                 if (found == buckets.constEnd())
                     continue;
                 for (int j : *found) {
                     if (j <= i || used.contains(j))
                         continue;
-                    if (hamming(photos[i].hash, photos[j].hash) <= 6) {
+                    if (areSimilarPhotos(photos[i].sig, photos[j].sig)) {
                         alike.append(photos[j].file);
                         used.insert(j);
                     }
@@ -1773,6 +1859,7 @@ void Backend::scanDuplicates() {
     disconnect(&m_dupWatcher, nullptr, this, nullptr);
     connect(&m_dupWatcher, &QFutureWatcher<void>::finished, this, [this] {
         m_duplicates = *m_dupResult;
+        m_keep.assign(m_duplicates.size(), 0);
         m_duplicatesScanned = true;
         m_dupBusy = false;
         recomputeDuplicates();
@@ -1780,23 +1867,28 @@ void Backend::scanDuplicates() {
 }
 
 void Backend::recomputeDuplicates() {
-    m_keep.resize(m_duplicates.size());
-    std::fill(m_keep.begin(), m_keep.end(), 0);
+    if (m_keep.size() != m_duplicates.size())
+        m_keep.resize(m_duplicates.size());
     m_dupGroups.clear();
     m_duplicatesBytes = 0;
     for (int i = 0; i < m_duplicates.size(); ++i) {
         const DuplicateGroup &group = m_duplicates[i];
         if (group.files.size() < 2)
             continue;
+        if (m_keep[i] < 0 || m_keep[i] >= group.files.size())
+            m_keep[i] = 0;
         QVariantList files;
         qint64 freeable = 0;
         for (int j = 0; j < group.files.size(); ++j) {
             const DuplicateFile &file = group.files[j];
             if (j != m_keep[i])
                 freeable += file.size;
+            const QString folderPath = QFileInfo(file.path).absolutePath();
+            const QString folderLabel = QFileInfo(folderPath).fileName();
             files.append(QVariantMap{
                 {QStringLiteral("path"), file.path},
                 {QStringLiteral("name"), file.name},
+                {QStringLiteral("folderName"), folderLabel.isEmpty() ? folderPath : folderLabel},
                 {QStringLiteral("sizeText"), humanSize(file.size)},
                 {QStringLiteral("thumb"), QStringLiteral("image://thumb/") + percentEncoded(file.path)},
                 {QStringLiteral("keep"), j == m_keep[i]},
@@ -2535,7 +2627,7 @@ void Backend::calculateSize(const QString &path) {
     }
     setMessage(tr("Counting what is in %1…").arg(info.fileName()));
     QPointer<Backend> self(this);
-    QtConcurrent::run([self, path] {
+    QThreadPool::globalInstance()->start([self, path] {
         qint64 total = 0;
         QDirIterator walk(path, QDir::Files | QDir::NoSymLinks | QDir::Hidden, QDirIterator::Subdirectories);
         while (walk.hasNext()) {
@@ -2628,7 +2720,7 @@ void Backend::startTransfer(const QStringList &sources, const QString &destinati
 
     QPointer<Backend> self(this);
     const QString dest = target.absoluteFilePath();
-    QtConcurrent::run([self, work, dest, total, moveThem, state] {
+    QThreadPool::globalInstance()->start([self, work, dest, total, moveThem, state] {
         QEventLoopLocker locker;
         qint64 done = 0;
         qint64 lastReport = 0;
@@ -3028,4 +3120,452 @@ void Backend::setPlaying(const QString &path) {
 void Backend::relanguage() {
     refreshIndex();
     applyView();
+}
+
+// --------------------------------------------------- network, tailnet & cloud
+
+namespace {
+
+QString gvfsRoot() {
+    const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    return runtime.isEmpty() ? QString() : runtime + QStringLiteral("/gvfs");
+}
+
+QString prettyMountName(const QString &name) {
+    // Turn GVfs directory names like "smb-share:server=nas.local,share=media"
+    // or "sftp:host=macbook" into clean human labels.
+    QString clean = name;
+    QString host, share;
+    const QStringList parts = name.section(QLatin1Char(':'), 1).split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (const QString &part : parts) {
+        if (part.startsWith(QLatin1String("server=")) || part.startsWith(QLatin1String("host=")))
+            host = part.section(QLatin1Char('='), 1);
+        else if (part.startsWith(QLatin1String("share=")))
+            share = part.section(QLatin1Char('='), 1);
+    }
+    if (!host.isEmpty() && !share.isEmpty())
+        return share + QStringLiteral(" (") + host + QLatin1Char(')');
+    if (!host.isEmpty())
+        return host;
+    return clean;
+}
+
+QString gvfsMountPathForUri(const QString &uri) {
+    const QString root = gvfsRoot();
+    if (root.isEmpty() || !QDir(root).exists())
+        return {};
+    const QUrl parsed(uri);
+    const QString host = parsed.host().toLower();
+    const QString scheme = parsed.scheme().toLower();
+    const QFileInfoList mounts = QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QFileInfo &info : mounts) {
+        const QString name = info.fileName().toLower();
+        if (!host.isEmpty() && name.contains(host)) {
+            if (scheme.isEmpty() || name.startsWith(scheme) || (scheme == QLatin1String("smb") && name.startsWith(QLatin1String("smb-share"))))
+                return info.absoluteFilePath();
+        }
+    }
+    return {};
+}
+
+} // namespace
+
+void Backend::setNetworkEnabled(bool on) {
+    if (m_networkEnabled == on)
+        return;
+    m_networkEnabled = on;
+    m_settings.setValue(QStringLiteral("network/enabled"), on);
+    if (!on)
+        m_networkLocations.clear();
+    emit networkChanged();
+    if (on)
+        refreshNetwork();
+}
+
+void Backend::setTailnetEnabled(bool on) {
+    if (m_tailnetEnabled == on)
+        return;
+    m_tailnetEnabled = on;
+    m_settings.setValue(QStringLiteral("network/tailnet"), on);
+    if (!on)
+        m_tailnetPeers.clear();
+    emit networkChanged();
+    if (on)
+        refreshNetwork();
+}
+
+void Backend::setCloudEnabled(bool on) {
+    if (m_cloudEnabled == on)
+        return;
+    m_cloudEnabled = on;
+    m_settings.setValue(QStringLiteral("network/cloud"), on);
+    if (!on)
+        m_cloudServices.clear();
+    emit networkChanged();
+    if (on)
+        refreshNetwork();
+}
+
+void Backend::refreshNetwork() {
+    if (!m_networkEnabled && !m_tailnetEnabled && !m_cloudEnabled) {
+        m_networkLocations.clear();
+        m_tailnetPeers.clear();
+        m_cloudServices.clear();
+        m_networkBusy = false;
+        emit networkChanged();
+        return;
+    }
+
+    m_networkBusy = true;
+    emit networkChanged();
+
+    const bool wantNet = m_networkEnabled;
+    const bool wantTailnet = m_tailnetEnabled;
+    const bool wantCloud = m_cloudEnabled;
+    const QVariantList savedServers = m_savedServers;
+    QPointer<Backend> self(this);
+
+    QThreadPool::globalInstance()->start([self, wantNet, wantTailnet, wantCloud, savedServers] {
+        QEventLoopLocker locker;
+        QVariantList locations;
+        QVariantList peers;
+        QVariantList clouds;
+
+        const QString gvfs = gvfsRoot();
+
+        // 1. Network shares: live GVfs mounts + user's saved SMB/SFTP/WebDAV/FTP bookmarks.
+        if (wantNet) {
+            QSet<QString> seenPaths;
+            if (!gvfs.isEmpty() && QDir(gvfs).exists()) {
+                for (const QFileInfo &info : QDir(gvfs).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+                    const QString lower = info.fileName().toLower();
+                    if (lower.startsWith(QLatin1String("google-drive:")) || lower.startsWith(QLatin1String("onedrive:")))
+                        continue;
+                    seenPaths.insert(info.absoluteFilePath());
+                    locations.append(QVariantMap{
+                        {QStringLiteral("name"), prettyMountName(info.fileName())},
+                        {QStringLiteral("uri"), info.fileName()},
+                        {QStringLiteral("path"), info.absoluteFilePath()},
+                        {QStringLiteral("mounted"), true},
+                        {QStringLiteral("saved"), false},
+                    });
+                }
+            }
+            for (const QVariant &item : savedServers) {
+                const QVariantMap map = item.toMap();
+                const QString uri = map.value(QStringLiteral("uri")).toString();
+                if (uri.isEmpty())
+                    continue;
+                const QString mountedPath = gvfsMountPathForUri(uri);
+                if (!mountedPath.isEmpty() && seenPaths.contains(mountedPath)) {
+                    // Enrich existing mounted entry with saved flag & URI.
+                    for (QVariant &existing : locations) {
+                        QVariantMap em = existing.toMap();
+                        if (em.value(QStringLiteral("path")).toString() == mountedPath) {
+                            em[QStringLiteral("uri")] = uri;
+                            em[QStringLiteral("saved")] = true;
+                            if (!map.value(QStringLiteral("name")).toString().isEmpty())
+                                em[QStringLiteral("name")] = map.value(QStringLiteral("name")).toString();
+                            existing = em;
+                            break;
+                        }
+                    }
+                    continue;
+                }
+                const QUrl parsed(uri);
+                const QString label = map.value(QStringLiteral("name")).toString().isEmpty()
+                    ? (parsed.host().isEmpty() ? uri : parsed.host())
+                    : map.value(QStringLiteral("name")).toString();
+                locations.append(QVariantMap{
+                    {QStringLiteral("name"), label},
+                    {QStringLiteral("uri"), uri},
+                    {QStringLiteral("path"), mountedPath},
+                    {QStringLiteral("mounted"), !mountedPath.isEmpty()},
+                    {QStringLiteral("saved"), true},
+                });
+            }
+        }
+
+        // 2. Tailnet peers via `tailscale status --json`.
+        if (wantTailnet) {
+            const QString tailscale = QStandardPaths::findExecutable(QStringLiteral("tailscale"));
+            if (!tailscale.isEmpty()) {
+                QProcess proc;
+                proc.start(tailscale, {QStringLiteral("status"), QStringLiteral("--json")});
+                if (proc.waitForFinished(4000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0) {
+                    const QJsonObject root = QJsonDocument::fromJson(proc.readAllStandardOutput()).object();
+                    const QJsonObject peerMap = root.value(QStringLiteral("Peer")).toObject();
+                    for (auto it = peerMap.begin(); it != peerMap.end(); ++it) {
+                        const QJsonObject peer = it.value().toObject();
+                        const QString host = peer.value(QStringLiteral("HostName")).toString();
+                        const QString dns = peer.value(QStringLiteral("DNSName")).toString().section(QLatin1Char('.'), 0, 0);
+                        const QString name = !dns.isEmpty() ? dns : host;
+                        if (name.isEmpty())
+                            continue;
+                        const bool online = peer.value(QStringLiteral("Online")).toBool();
+                        const QJsonArray ips = peer.value(QStringLiteral("TailscaleIPs")).toArray();
+                        const QString ip = ips.isEmpty() ? QString() : ips.first().toString();
+                        const QString os = peer.value(QStringLiteral("OS")).toString();
+                        const QString uri = QStringLiteral("sftp://") + (ip.isEmpty() ? name : ip);
+                        const QString mountedPath = gvfsMountPathForUri(uri);
+                        peers.append(QVariantMap{
+                            {QStringLiteral("name"), name},
+                            {QStringLiteral("ip"), ip},
+                            {QStringLiteral("os"), os},
+                            {QStringLiteral("online"), online},
+                            {QStringLiteral("uri"), uri},
+                            {QStringLiteral("path"), mountedPath},
+                            {QStringLiteral("mounted"), !mountedPath.isEmpty()},
+                        });
+                    }
+                    std::sort(peers.begin(), peers.end(), [](const QVariant &a, const QVariant &b) {
+                        const QVariantMap ma = a.toMap(), mb = b.toMap();
+                        if (ma.value(QStringLiteral("online")).toBool() != mb.value(QStringLiteral("online")).toBool())
+                            return ma.value(QStringLiteral("online")).toBool();
+                        return ma.value(QStringLiteral("name")).toString().compare(mb.value(QStringLiteral("name")).toString(), Qt::CaseInsensitive) < 0;
+                    });
+                }
+            }
+        }
+
+        // 3. Cloud storage: local sync folders + rclone remotes + GVfs cloud drives.
+        if (wantCloud) {
+            const QString home = QDir::homePath();
+            const QList<QPair<QString, QString>> candidates{
+                {QStringLiteral("Dropbox"), home + QStringLiteral("/Dropbox")},
+                {QStringLiteral("Nextcloud"), home + QStringLiteral("/Nextcloud")},
+                {QStringLiteral("OneDrive"), home + QStringLiteral("/OneDrive")},
+                {QStringLiteral("Google Drive"), home + QStringLiteral("/Google Drive")},
+                {QStringLiteral("Google Drive"), home + QStringLiteral("/GoogleDrive")},
+                {QStringLiteral("Proton Drive"), home + QStringLiteral("/Proton Drive")},
+                {QStringLiteral("pCloud"), home + QStringLiteral("/pCloudDrive")},
+                {QStringLiteral("iCloud"), home + QStringLiteral("/iCloud")},
+                {QStringLiteral("Syncthing"), home + QStringLiteral("/Sync")},
+            };
+            QSet<QString> seenCloud;
+            for (const auto &pair : candidates) {
+                if (QFileInfo(pair.second).isDir() && !seenCloud.contains(pair.second)) {
+                    seenCloud.insert(pair.second);
+                    clouds.append(QVariantMap{
+                        {QStringLiteral("name"), pair.first},
+                        {QStringLiteral("kind"), QStringLiteral("local")},
+                        {QStringLiteral("target"), pair.second},
+                        {QStringLiteral("detail"), pair.second},
+                        {QStringLiteral("mounted"), true},
+                    });
+                }
+            }
+            if (!gvfs.isEmpty() && QDir(gvfs).exists()) {
+                for (const QFileInfo &info : QDir(gvfs).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+                    const QString lower = info.fileName().toLower();
+                    if (!lower.startsWith(QLatin1String("google-drive:")) && !lower.startsWith(QLatin1String("onedrive:")))
+                        continue;
+                    const QString label = lower.startsWith(QLatin1String("google-drive:"))
+                        ? QStringLiteral("Google Drive") : QStringLiteral("OneDrive");
+                    clouds.append(QVariantMap{
+                        {QStringLiteral("name"), label},
+                        {QStringLiteral("kind"), QStringLiteral("local")},
+                        {QStringLiteral("target"), info.absoluteFilePath()},
+                        {QStringLiteral("detail"), prettyMountName(info.fileName())},
+                        {QStringLiteral("mounted"), true},
+                    });
+                }
+            }
+            const QString rclone = QStandardPaths::findExecutable(QStringLiteral("rclone"));
+            if (!rclone.isEmpty()) {
+                QProcess proc;
+                proc.start(rclone, {QStringLiteral("listremotes")});
+                if (proc.waitForFinished(3000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0) {
+                    const QStringList lines = QString::fromUtf8(proc.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+                    for (const QString &line : lines) {
+                        const QString remote = line.trimmed();
+                        if (remote.isEmpty())
+                            continue;
+                        const QString name = remote.endsWith(QLatin1Char(':')) ? remote.chopped(1) : remote;
+                        const QString mountPoint = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
+                            + QStringLiteral("/cloud/") + name;
+                        const bool mounted = QFileInfo(mountPoint).isDir() && !QDir(mountPoint).isEmpty();
+                        clouds.append(QVariantMap{
+                            {QStringLiteral("name"), name},
+                            {QStringLiteral("kind"), QStringLiteral("rclone")},
+                            {QStringLiteral("target"), remote},
+                            {QStringLiteral("detail"), mounted ? mountPoint : QStringLiteral("rclone · ") + remote},
+                            {QStringLiteral("mounted"), mounted},
+                        });
+                    }
+                }
+            }
+        }
+
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, locations, peers, clouds] {
+                if (!self)
+                    return;
+                self->m_networkLocations = locations;
+                self->m_tailnetPeers = peers;
+                self->m_cloudServices = clouds;
+                self->m_networkBusy = false;
+                emit self->networkChanged();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Backend::connectServer(const QString &uri, const QString &label) {
+    const QString cleaned = uri.trimmed();
+    if (cleaned.isEmpty())
+        return;
+    if (!m_networkEnabled) {
+        m_networkEnabled = true;
+        m_settings.setValue(QStringLiteral("network/enabled"), true);
+    }
+    bool exists = false;
+    for (const QVariant &item : std::as_const(m_savedServers)) {
+        if (item.toMap().value(QStringLiteral("uri")).toString() == cleaned) {
+            exists = true;
+            break;
+        }
+    }
+    if (!exists) {
+        const QUrl parsed(cleaned);
+        const QString name = label.trimmed().isEmpty()
+            ? (parsed.host().isEmpty() ? cleaned : parsed.host())
+            : label.trimmed();
+        m_savedServers.append(QVariantMap{{QStringLiteral("uri"), cleaned}, {QStringLiteral("name"), name}});
+        m_settings.setValue(QStringLiteral("network/servers"), m_savedServers);
+    }
+    openNetworkLocation(cleaned);
+}
+
+void Backend::removeServer(const QString &uri) {
+    for (int i = 0; i < m_savedServers.size(); ++i) {
+        if (m_savedServers[i].toMap().value(QStringLiteral("uri")).toString() == uri) {
+            m_savedServers.removeAt(i);
+            m_settings.setValue(QStringLiteral("network/servers"), m_savedServers);
+            break;
+        }
+    }
+    refreshNetwork();
+}
+
+void Backend::unmountLocation(const QString &target) {
+    if (target.isEmpty())
+        return;
+    const QString gio = QStandardPaths::findExecutable(QStringLiteral("gio"));
+    if (gio.isEmpty()) {
+        setMessage(tr("gio is not installed"));
+        return;
+    }
+    setMessage(tr("Disconnecting…"));
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, gio, target] {
+        QEventLoopLocker locker;
+        QProcess proc;
+        proc.start(gio, {QStringLiteral("mount"), QStringLiteral("-u"), target});
+        const bool ok = proc.waitForFinished(8000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, ok] {
+                if (!self)
+                    return;
+                self->setMessage(ok ? tr("Disconnected") : tr("Couldn't disconnect"));
+                self->refreshNetwork();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Backend::openNetworkLocation(const QString &uri, const QString &localPath) {
+    if (!localPath.isEmpty() && QFileInfo(localPath).isDir()) {
+        navigate(localPath);
+        return;
+    }
+    const QString existing = gvfsMountPathForUri(uri);
+    if (!existing.isEmpty() && QFileInfo(existing).isDir()) {
+        navigate(existing);
+        return;
+    }
+    const QString gio = QStandardPaths::findExecutable(QStringLiteral("gio"));
+    if (gio.isEmpty()) {
+        setMessage(tr("gio is not installed"));
+        return;
+    }
+    setMessage(tr("Connecting to %1…").arg(uri));
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, gio, uri] {
+        QEventLoopLocker locker;
+        QProcess proc;
+        proc.start(gio, {QStringLiteral("mount"), uri});
+        const bool ok = proc.waitForFinished(15000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+        const QString mounted = gvfsMountPathForUri(uri);
+        const QString err = QString::fromUtf8(proc.readAllStandardError()).trimmed();
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, ok, mounted, err] {
+                if (!self)
+                    return;
+                self->refreshNetwork();
+                if (!mounted.isEmpty() && QFileInfo(mounted).isDir()) {
+                    self->navigate(mounted);
+                } else if (ok) {
+                    self->setMessage(tr("Connected — check Network in the sidebar"));
+                } else {
+                    self->setMessage(err.isEmpty() ? tr("Couldn't connect to server") : err);
+                }
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Backend::openCloudService(const QString &kind, const QString &target) {
+    if (kind == QLatin1String("local")) {
+        if (QFileInfo(target).isDir())
+            navigate(target);
+        return;
+    }
+    if (kind == QLatin1String("rclone")) {
+        const QString name = target.endsWith(QLatin1Char(':')) ? target.chopped(1) : target;
+        const QString mountPoint = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
+            + QStringLiteral("/cloud/") + name;
+        if (QFileInfo(mountPoint).isDir() && !QDir(mountPoint).isEmpty()) {
+            navigate(mountPoint);
+            return;
+        }
+        const QString rclone = QStandardPaths::findExecutable(QStringLiteral("rclone"));
+        if (rclone.isEmpty()) {
+            setMessage(tr("rclone is not installed"));
+            return;
+        }
+        QDir().mkpath(mountPoint);
+        setMessage(tr("Mounting %1…").arg(name));
+        QPointer<Backend> self(this);
+        QThreadPool::globalInstance()->start([self, rclone, target, mountPoint] {
+            QEventLoopLocker locker;
+            QProcess proc;
+            proc.start(rclone, {QStringLiteral("mount"), target, mountPoint, QStringLiteral("--vfs-cache-mode"),
+                                QStringLiteral("writes"), QStringLiteral("--daemon")});
+            const bool ok = proc.waitForFinished(12000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+            if (!self)
+                return;
+            QMetaObject::invokeMethod(
+                self,
+                [self, ok, mountPoint] {
+                    if (!self)
+                        return;
+                    self->refreshNetwork();
+                    if (ok)
+                        self->navigate(mountPoint);
+                    else
+                        self->setMessage(tr("Couldn't mount cloud remote"));
+                },
+                Qt::QueuedConnection);
+        });
+    }
 }
