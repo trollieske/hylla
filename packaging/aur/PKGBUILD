@@ -1,9 +1,9 @@
 # Maintainer: Tom-Erik Larsen <tomeriklarsen1@gmail.com>
 
 pkgname=hylla
-pkgver=1.9.0
+pkgver=2.0.0
 pkgrel=1
-pkgdesc="A file manager for Omarchy and Arch: shelves for every kind of file, plain-English search, a disk mosaic, and clean up that only ever uses the trash"
+pkgdesc="Fast native Qt 6 file manager for Omarchy and Arch: Finder columns, tabs, split panes, cloud/Tailnet mounts, universal archives, instant local search & OCR, and trash-safe clean up"
 arch=('x86_64' 'aarch64')
 url="https://github.com/trollieske/hylla"
 license=('MIT')
@@ -34,7 +34,7 @@ optdepends=(
 makedepends=('cmake' 'gcc' 'make')
 checkdepends=('libarchive' 'unzip' 'zip')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('dca19ac3bf6b286f9a73f69689ddd7ea8180e2e3454cb9aaf38d397c9b7a6cab')
+sha256sums=('ef721654c40327b7980cf05696459af4739534bda3907e1837964b7bbaa690ba')
 
 build() {
   cd "$srcdir/$pkgname-$pkgver"
