@@ -1,5 +1,6 @@
 #include "backend.h"
 
+#include "archives.h"
 #include "textindex.h"
 #include "scanner.h"
 #include "searchquery.h"
@@ -20,6 +21,7 @@
 #include <QJsonObject>
 #include <QMimeData>
 #include <QProcess>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QQuickItem>
@@ -27,6 +29,7 @@
 #include <QStorageInfo>
 #include <QThreadPool>
 #include <QTimer>
+#include <QTransform>
 #include <QUrl>
 #include <QtConcurrent>
 
@@ -342,6 +345,7 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
       m_applications(applications), m_appDirectories(appDirectories) {
     m_pins = m_settings.value(QStringLiteral("pins")).toList();
     m_searches = m_settings.value(QStringLiteral("searches")).toList();
+    m_workspaces = m_settings.value(QStringLiteral("workspaces")).toList();
     m_welcome = !m_settings.value(QStringLiteral("welcome/done"), false).toBool();
     m_networkEnabled = m_settings.value(QStringLiteral("network/enabled"), false).toBool();
     m_tailnetEnabled = m_settings.value(QStringLiteral("network/tailnet"), false).toBool();
@@ -709,7 +713,9 @@ void Backend::applyView() {
     else
         m_subtitle = tr("%n files", "", list->count()) + QStringLiteral(" · ") + humanSize(list->bytes());
 
-    if (m_selected >= list->count())
+    if (m_selected < 0 && list->count() > 0)
+        m_selected = 0;
+    else if (m_selected >= list->count())
         m_selected = qMax(0, list->count() - 1);
     emit viewChanged();
     emit queryChanged();
@@ -879,6 +885,90 @@ void Backend::refreshIndex() {
     emit indexChanged();
 }
 
+namespace {
+
+struct DriveHardware {
+    QString type;  // "nvme", "sata", "hdd", "usb", "sd"
+    QString badge; // "M.2 NVMe", "2.5\" SSD", "SATA HDD", "USB Drive", "SD Card"
+    QString model;
+};
+
+QString stripPartition(const QString &devName) {
+    static const QRegularExpression nvmePart(QStringLiteral("^(nvme\\d+n\\d+)p\\d+$"));
+    if (const auto m = nvmePart.match(devName); m.hasMatch())
+        return m.captured(1);
+    static const QRegularExpression mmcPart(QStringLiteral("^(mmcblk\\d+)p\\d+$"));
+    if (const auto m = mmcPart.match(devName); m.hasMatch())
+        return m.captured(1);
+    static const QRegularExpression sdPart(QStringLiteral("^([a-z]+)\\d+$"));
+    if (const auto m = sdPart.match(devName); m.hasMatch())
+        return m.captured(1);
+    return devName;
+}
+
+QString readSysText(const QString &path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
+}
+
+DriveHardware detectDriveHardware(const QStorageInfo &storage, const QString &kind) {
+    DriveHardware hw;
+    if (kind == QLatin1String("external")) {
+        hw.type = QStringLiteral("usb");
+        hw.badge = QStringLiteral("USB");
+    } else {
+        hw.type = QStringLiteral("sata");
+        hw.badge = QStringLiteral("SSD");
+    }
+    if (!storage.isValid())
+        return hw;
+
+    QString devPath = QString::fromLatin1(storage.device());
+    const QString canonical = QFileInfo(devPath).canonicalFilePath();
+    if (!canonical.isEmpty())
+        devPath = canonical;
+    QString block = stripPartition(QFileInfo(devPath).fileName());
+
+    // Follow dm-crypt / LVM / mdraid slaves down to the real physical disk.
+    for (int hop = 0; hop < 4 && (block.startsWith(QLatin1String("dm-")) || block.startsWith(QLatin1String("md"))); ++hop) {
+        const QDir slavesDir(QStringLiteral("/sys/block/") + block + QStringLiteral("/slaves"));
+        const QStringList entries = slavesDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        if (entries.isEmpty())
+            break;
+        block = stripPartition(entries.first());
+    }
+
+    const QString sysBase = QStringLiteral("/sys/block/") + block;
+    if (!QDir(sysBase).exists())
+        return hw;
+
+    hw.model = readSysText(sysBase + QStringLiteral("/device/model"));
+    const QString devReal = QFileInfo(sysBase).canonicalFilePath();
+    const bool isUsb = devReal.contains(QStringLiteral("/usb"));
+    const bool removable = readSysText(sysBase + QStringLiteral("/removable")) == QLatin1String("1");
+    const bool rotational = readSysText(sysBase + QStringLiteral("/queue/rotational")) == QLatin1String("1");
+
+    if (block.startsWith(QLatin1String("nvme"))) {
+        hw.type = QStringLiteral("nvme");
+        hw.badge = QStringLiteral("M.2 NVMe");
+    } else if (block.startsWith(QLatin1String("mmcblk"))) {
+        hw.type = QStringLiteral("sd");
+        hw.badge = QStringLiteral("SD Card");
+    } else if (isUsb || removable || kind == QLatin1String("external")) {
+        hw.type = QStringLiteral("usb");
+        hw.badge = QStringLiteral("USB Drive");
+    } else if (rotational) {
+        hw.type = QStringLiteral("hdd");
+        hw.badge = QStringLiteral("SATA HDD");
+    } else {
+        hw.type = QStringLiteral("sata");
+        hw.badge = QStringLiteral("2.5\" SSD");
+    }
+    return hw;
+}
+
+} // namespace
+
 void Backend::refreshPlaces() {
     QVariantList places;
     QSet<QString> seen;
@@ -893,10 +983,14 @@ void Backend::refreshPlaces() {
         seen.insert(path);
         const qint64 total = storage.isValid() ? storage.bytesTotal() : 0;
         const qint64 free = storage.isValid() ? storage.bytesAvailable() : 0;
+        const DriveHardware hw = detectDriveHardware(storage, kind);
         places.append(QVariantMap{
             {QStringLiteral("name"), name},
             {QStringLiteral("path"), path},
             {QStringLiteral("kind"), kind},
+            {QStringLiteral("driveType"), hw.type},
+            {QStringLiteral("driveBadge"), hw.badge},
+            {QStringLiteral("driveModel"), hw.model},
             {QStringLiteral("device"), storage.isValid() ? QString::fromLatin1(storage.device()) : QString()},
             {QStringLiteral("type"), storage.isValid() ? QString::fromLatin1(storage.fileSystemType()) : QString()},
             {QStringLiteral("total"), total},
@@ -1410,8 +1504,8 @@ QVariantList Backend::rowsForPaths(const QStringList &paths) const {
 
 void Backend::select(int row) {
     const int count = m_model->count();
-    if (count == 0) {
-        m_selected = 0;
+    if (count == 0 || row < 0) {
+        m_selected = -1;
         m_current.clear();
         emit selectedChanged();
         return;
@@ -1424,7 +1518,10 @@ void Backend::select(int row) {
 void Backend::selectNext(int delta) {
     if (m_model->count() == 0)
         return;
-    select(m_selected + delta);
+    if (m_selected < 0)
+        select(delta >= 0 ? 0 : m_model->count() - 1);
+    else
+        select(m_selected + delta);
 }
 
 void Backend::toggleInspector() {
@@ -2425,59 +2522,345 @@ void Backend::compressPaths(const QStringList &paths) {
     process->start(QStringLiteral("zip"), arguments);
 }
 
+bool Backend::isArchive(const QString &path) const {
+    return isArchiveFile(path);
+}
+
+void Backend::inspectArchive(const QString &path, const QString &password) {
+    if (!isArchiveFile(path)) {
+        m_archiveInfo.clear();
+        m_archiveBusy = false;
+        emit archiveChanged();
+        return;
+    }
+    m_archiveBusy = true;
+    emit archiveChanged();
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, path, password] {
+        QEventLoopLocker locker;
+        const QVariantMap info = listArchiveContents(path, password);
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, info] {
+                if (!self)
+                    return;
+                self->m_archiveInfo = info;
+                self->m_archiveBusy = false;
+                emit self->archiveChanged();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Backend::extractArchiveWithOptions(const QString &path, bool intoSubfolder, const QString &password) {
+    const ArchiveMeta meta = inspectArchiveVolumes(path);
+    if (!meta.isArchive)
+        return;
+    const QFileInfo primary(meta.primaryPath);
+    QString destination = intoSubfolder ? primary.absolutePath() + QLatin1Char('/') + meta.baseName : primary.absolutePath();
+    if (intoSubfolder && QFileInfo::exists(destination)) {
+        for (int n = 2; n < 1000; ++n) {
+            const QString candidate = destination + QStringLiteral(" %1").arg(n);
+            if (!QFileInfo::exists(candidate)) {
+                destination = candidate;
+                break;
+            }
+        }
+    }
+    m_taskRunning = true;
+    m_taskProgress = 25;
+    m_taskLabel = tr("Unpacking %1…").arg(primary.fileName());
+    emit taskChanged();
+
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, primaryPath = meta.primaryPath, destination, password] {
+        QEventLoopLocker locker;
+        QString err;
+        const bool ok = extractArchiveTo(primaryPath, destination, password, &err);
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, ok, destination, err] {
+                if (!self)
+                    return;
+                self->m_taskRunning = false;
+                self->m_taskProgress = ok ? 100 : 0;
+                emit self->taskChanged();
+                if (!ok) {
+                    self->setMessage(err.isEmpty() ? tr("Couldn't unpack it") : err);
+                    return;
+                }
+                self->setMessage(tr("Unpacked into %1").arg(QFileInfo(destination).fileName()));
+                if (self->m_section == QLatin1String("folder"))
+                    self->openFolder(self->m_folder, false);
+                self->startScan();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
 void Backend::extractArchive(const QString &path) {
-    const QFileInfo archive(path);
+    const ArchiveMeta meta = inspectArchiveVolumes(path);
+    if (!meta.isArchive)
+        return;
+    const QFileInfo archive(meta.primaryPath);
     if (!archive.isFile())
         return;
-    const bool sevenZip = QStringList{"7z", "rar", "cab"}.contains(archive.suffix().toLower());
-    const QString program = sevenZip ? QStringLiteral("7z") : QStringLiteral("bsdtar");
 
-    // An archive that holds one folder unpacks beside itself, and the folder
-    // comes out of the archive; one that holds loose files gets a folder named
-    // after the archive, so the folder it came from stays tidy.
-    QString destination = archive.absolutePath() + QLatin1Char('/') + archive.completeBaseName();
-    QProcess listing;
-    listing.start(program, sevenZip ? QStringList{QStringLiteral("l"), QStringLiteral("-ba"), path}
-                                    : QStringList{QStringLiteral("-tf"), path});
-    if (listing.waitForFinished(20000) && listing.exitCode() == 0) {
-        QSet<QString> tops;
-        for (const QString &line : QString::fromUtf8(listing.readAllStandardOutput()).split(QLatin1Char('\n'))) {
-            QString entry = line.trimmed();
-            if (entry.isEmpty())
-                continue;
-            if (sevenZip) {
-                // `7z l -ba` lists "date time attr size compressed name".
-                const QStringList parts = entry.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
-                if (parts.size() < 6)
-                    continue;
-                entry = parts.mid(5).join(QLatin1Char(' '));
+    const QVariantMap listed = listArchiveContents(meta.primaryPath);
+    QSet<QString> tops;
+    for (const QVariant &v : listed.value(QStringLiteral("entries")).toList()) {
+        const QString p = v.toMap().value(QStringLiteral("path")).toString();
+        const QString top = p.section(QLatin1Char('/'), 0, 0);
+        if (!top.isEmpty())
+            tops.insert(top);
+    }
+    const QString destination = tops.size() == 1
+        ? archive.absolutePath()
+        : archive.absolutePath() + QLatin1Char('/') + meta.baseName;
+
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, primaryPath = meta.primaryPath, destination] {
+        QEventLoopLocker locker;
+        QString err;
+        const bool ok = extractArchiveTo(primaryPath, destination, {}, &err);
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, ok, destination, err] {
+                if (!self)
+                    return;
+                if (!ok) {
+                    self->setMessage(err.isEmpty() ? tr("Couldn't unpack it") : err);
+                    return;
+                }
+                self->setMessage(tr("Unpacked into %1").arg(destination.section(QLatin1Char('/'), -1)));
+                if (self->m_section == QLatin1String("folder"))
+                    self->openFolder(self->m_folder, false);
+                self->startScan();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+QVariantList Backend::previewBatchRename(const QStringList &paths, const QString &mode, const QString &a,
+                                         const QString &b, int startNumber, int padWidth, bool useRegex) const {
+    QVariantList rows;
+    QSet<QString> plannedTargets;
+    int seq = startNumber;
+    const int pad = qBound(1, padWidth, 6);
+    const QRegularExpression rx(useRegex ? a : QString());
+
+    for (const QString &path : paths) {
+        const QFileInfo info(path);
+        if (!info.exists())
+            continue;
+        const QString oldName = info.fileName();
+        const QString ext = info.isDir() || info.suffix().isEmpty() ? QString() : QLatin1Char('.') + info.suffix();
+        const QString stem = ext.isEmpty() ? oldName : oldName.chopped(ext.size());
+        QString nextName = oldName;
+
+        if (mode == QLatin1String("replace")) {
+            if (!a.isEmpty()) {
+                if (useRegex && rx.isValid()) {
+                    QString copy = oldName;
+                    copy.replace(rx, b);
+                    nextName = copy;
+                } else {
+                    QString copy = oldName;
+                    copy.replace(a, b);
+                    nextName = copy;
+                }
             }
-            entry.remove(QRegularExpression(QStringLiteral("^\\./")));
-            const QString top = entry.section(QLatin1Char('/'), 0, 0);
-            if (!top.isEmpty())
-                tops.insert(top);
+        } else if (mode == QLatin1String("affix")) {
+            nextName = a + stem + b + ext;
+        } else if (mode == QLatin1String("sequence")) {
+            const QString base = a.trimmed().isEmpty() ? QStringLiteral("File") : a.trimmed();
+            const QString num = QString::number(seq++).rightJustified(pad, QLatin1Char('0'));
+            nextName = base + b + num + ext;
         }
-        if (tops.size() == 1)
-            destination = archive.absolutePath();
+
+        nextName = nextName.trimmed();
+        const bool invalid = nextName.isEmpty() || nextName.contains(QLatin1Char('/'));
+        const QString targetPath = info.absolutePath() + QLatin1Char('/') + nextName;
+        const bool unchanged = nextName == oldName;
+        const bool clash = !unchanged && !invalid && (QFileInfo::exists(targetPath) || plannedTargets.contains(targetPath));
+        if (!invalid && !clash)
+            plannedTargets.insert(targetPath);
+
+        rows.append(QVariantMap{
+            {QStringLiteral("path"), path},
+            {QStringLiteral("oldName"), oldName},
+            {QStringLiteral("newName"), nextName},
+            {QStringLiteral("changed"), !unchanged && !invalid && !clash},
+            {QStringLiteral("clash"), clash || invalid},
+        });
     }
-    if (!QDir().mkpath(destination)) {
-        setMessage(tr("Couldn't make room for the archive"));
+    return rows;
+}
+
+int Backend::applyBatchRename(const QStringList &paths, const QString &mode, const QString &a,
+                              const QString &b, int startNumber, int padWidth, bool useRegex) {
+    const QVariantList plan = previewBatchRename(paths, mode, a, b, startNumber, padWidth, useRegex);
+    int renamed = 0;
+    for (const QVariant &item : plan) {
+        const QVariantMap row = item.toMap();
+        if (!row.value(QStringLiteral("changed")).toBool())
+            continue;
+        if (renamePath(row.value(QStringLiteral("path")).toString(), row.value(QStringLiteral("newName")).toString()))
+            ++renamed;
+    }
+    if (renamed > 0)
+        setMessage(tr("Renamed %n files", "", renamed));
+    else
+        setMessage(tr("Nothing to rename"));
+    return renamed;
+}
+
+void Backend::saveWorkspace(const QString &name, const QVariantMap &state) {
+    const QString label = name.trimmed();
+    if (label.isEmpty())
         return;
-    }
-    const QStringList arguments = sevenZip ? QStringList{QStringLiteral("x"), QStringLiteral("-y"), path,
-                                                         QStringLiteral("-o") + destination}
-                                           : QStringList{QStringLiteral("-xf"), path, QStringLiteral("-C"), destination};
-    auto *process = new QProcess(this);
-    connect(process, &QProcess::finished, this, [this, process, destination](int code, QProcess::ExitStatus status) {
-        process->deleteLater();
-        if (status != QProcess::NormalExit || code != 0) {
-            setMessage(tr("Couldn't unpack it"));
+    QVariantMap entry = state;
+    entry[QStringLiteral("name")] = label;
+    for (int i = 0; i < m_workspaces.size(); ++i) {
+        if (m_workspaces[i].toMap().value(QStringLiteral("name")).toString() == label) {
+            m_workspaces[i] = entry;
+            m_settings.setValue(QStringLiteral("workspaces"), m_workspaces);
+            emit workspacesChanged();
+            setMessage(tr("Saved workspace “%1”").arg(label));
             return;
         }
-        setMessage(tr("Unpacked into %1").arg(destination.section(QLatin1Char('/'), -1)));
-        startScan();
+    }
+    m_workspaces.append(entry);
+    m_settings.setValue(QStringLiteral("workspaces"), m_workspaces);
+    emit workspacesChanged();
+    setMessage(tr("Saved workspace “%1”").arg(label));
+}
+
+void Backend::removeWorkspace(const QString &name) {
+    for (int i = 0; i < m_workspaces.size(); ++i) {
+        if (m_workspaces[i].toMap().value(QStringLiteral("name")).toString() == name) {
+            m_workspaces.removeAt(i);
+            m_settings.setValue(QStringLiteral("workspaces"), m_workspaces);
+            emit workspacesChanged();
+            return;
+        }
+    }
+}
+
+void Backend::convertImage(const QString &path, const QString &format) {
+    const QFileInfo info(path);
+    const QString fmt = format.toLower();
+    if (!info.isFile() || !QStringList{"webp", "png", "jpg"}.contains(fmt))
+        return;
+    QString outPath = info.absolutePath() + QLatin1Char('/') + info.completeBaseName() + QLatin1Char('.') + fmt;
+    if (QFileInfo::exists(outPath)) {
+        for (int n = 2; n < 1000; ++n) {
+            const QString candidate = info.absolutePath() + QLatin1Char('/') + info.completeBaseName()
+                + QStringLiteral("-%1.").arg(n) + fmt;
+            if (!QFileInfo::exists(candidate)) {
+                outPath = candidate;
+                break;
+            }
+        }
+    }
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, path, outPath, fmt] {
+        QEventLoopLocker locker;
+        QImageReader reader(path);
+        reader.setAutoTransform(true);
+        const QImage img = reader.read();
+        bool ok = false;
+        if (!img.isNull()) {
+            QSaveFile out(outPath);
+            out.setDirectWriteFallback(false);
+            const char *qtFmt = fmt == QLatin1String("jpg") ? "JPEG" : fmt == QLatin1String("webp") ? "WEBP" : "PNG";
+            if (out.open(QIODevice::WriteOnly) && img.save(&out, qtFmt, 92))
+                ok = out.commit();
+        }
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, ok, outPath] {
+                if (!self)
+                    return;
+                if (!ok) {
+                    self->setMessage(tr("Couldn't convert image"));
+                    return;
+                }
+                self->setMessage(tr("Saved %1").arg(QFileInfo(outPath).fileName()));
+                if (self->m_section == QLatin1String("folder"))
+                    self->openFolder(self->m_folder, false);
+                self->startScan();
+            },
+            Qt::QueuedConnection);
     });
-    process->start(program, arguments);
+}
+
+void Backend::rotateImage(const QString &path, int degrees) {
+    const QFileInfo info(path);
+    if (!info.isFile())
+        return;
+    const QString ext = info.suffix().isEmpty() ? QStringLiteral("png") : info.suffix().toLower();
+    QString outPath = info.absolutePath() + QLatin1Char('/') + info.completeBaseName() + QStringLiteral("-rotated.") + ext;
+    if (QFileInfo::exists(outPath)) {
+        for (int n = 2; n < 1000; ++n) {
+            const QString candidate = info.absolutePath() + QLatin1Char('/') + info.completeBaseName()
+                + QStringLiteral("-rotated-%1.").arg(n) + ext;
+            if (!QFileInfo::exists(candidate)) {
+                outPath = candidate;
+                break;
+            }
+        }
+    }
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, path, outPath, degrees] {
+        QEventLoopLocker locker;
+        QImageReader reader(path);
+        reader.setAutoTransform(true);
+        const QImage img = reader.read();
+        bool ok = false;
+        if (!img.isNull()) {
+            const QImage rotated = img.transformed(QTransform().rotate(degrees), Qt::SmoothTransformation);
+            QSaveFile out(outPath);
+            out.setDirectWriteFallback(false);
+            if (out.open(QIODevice::WriteOnly) && rotated.save(&out))
+                ok = out.commit();
+        }
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, ok, outPath] {
+                if (!self)
+                    return;
+                if (!ok) {
+                    self->setMessage(tr("Couldn't rotate image"));
+                    return;
+                }
+                self->setMessage(tr("Saved %1").arg(QFileInfo(outPath).fileName()));
+                if (self->m_section == QLatin1String("folder"))
+                    self->openFolder(self->m_folder, false);
+                self->startScan();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Backend::finishChooser(const QString &path) {
+    std::fprintf(stdout, "%s\n", path.toUtf8().constData());
+    std::fflush(stdout);
+    QCoreApplication::exit(0);
+}
+
+void Backend::cancelChooser() {
+    QCoreApplication::exit(1);
 }
 
 void Backend::restorePaths(const QStringList &paths) {

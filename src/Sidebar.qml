@@ -18,6 +18,7 @@ Rectangle {
     signal openInSplit(string path)
     signal connectServerAsked()
     signal openSettingsAsked(int tabIndex)
+    signal workspaceChosen(var workspace)
 
     property bool shelvesExpanded: true
     property bool toolsExpanded: true
@@ -898,6 +899,80 @@ Rectangle {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: backend.openCloudService(cloudRow.modelData.kind, cloudRow.modelData.target)
+                        }
+                    }
+                }
+
+                SectionHeading {
+                    label: qsTr("WORKSPACES")
+                    shown: backend.workspaces.length > 0
+                    collapsible: false
+                }
+
+                Repeater {
+                    model: backend.workspaces
+
+                    delegate: Item {
+                        id: wsRow
+                        required property var modelData
+                        width: sidebar.width
+                        height: sidebar.rowHeight
+
+                        Item {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Style.controlRadius
+                                color: wsHover.hovered ? Style.hover : "transparent"
+                            }
+                            Glyph {
+                                id: wsGlyph
+                                name: "split"
+                                size: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 11
+                                color: theme.accent
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: wsGlyph.right
+                                anchors.leftMargin: 10
+                                anchors.right: parent.right
+                                anchors.rightMargin: 10
+                                text: modelData.name
+                                elide: Text.ElideMiddle
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                color: Style.secondary
+                            }
+                        }
+
+                        HoverHandler { id: wsHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    wsMenu.wsName = wsRow.modelData.name;
+                                    wsMenu.popup();
+                                } else {
+                                    sidebar.workspaceChosen(wsRow.modelData);
+                                }
+                            }
+                        }
+
+                        AppMenu {
+                            id: wsMenu
+                            property string wsName: ""
+                            AppMenuItem {
+                                text: qsTr("Remove workspace")
+                                onTriggered: backend.removeWorkspace(wsMenu.wsName)
+                            }
                         }
                     }
                 }

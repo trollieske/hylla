@@ -1542,6 +1542,62 @@ private slots:
         QMetaObject::invokeMethod(settingsPopup, "close");
         QTRY_VERIFY(!settingsPopup->property("visible").toBool());
 
+        // Lasso / rubber-band selection + click-outside-to-deselect in the real
+        // FilesView window: dragging across cards selects multiple files, and a
+        // plain click on empty space clears both picked and selectedIndex (-1).
+        backend.setSection("documents");
+        backend.setLayout("grid");
+        QTRY_VERIFY(backend.fileCount() >= 1);
+        auto *lasso = item(window->contentItem(), "lassoArea");
+        QVERIFY(lasso != nullptr);
+        QTRY_VERIFY(lasso->isVisible() && lasso->width() > 200 && lasso->height() > 200);
+        const QPointF emptyPt = lasso->mapToScene(QPointF(lasso->width() - 12, lasso->height() - 12));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, emptyPt.toPoint());
+        QTRY_COMPARE(backend.selectedIndex(), -1);
+        QCOMPARE(root->property("selectedCount").toInt(), 0);
+
+        // Drag a lasso rectangle from the top-left corner across the first card.
+        const QPointF startPt = lasso->mapToScene(QPointF(4, 4));
+        const QPointF endPt = lasso->mapToScene(QPointF(260, 260));
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, startPt.toPoint());
+        QTest::mouseMove(window, endPt.toPoint(), 20);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, endPt.toPoint());
+        QTRY_VERIFY(root->property("selectedCount").toInt() >= 1);
+
+        // Multi-part RAR detection (modern .part1.rar and legacy .rar + .r00/.r01),
+        // batch rename, workspaces, and non-destructive image quick actions.
+        QTemporaryDir featDir;
+        makeFile(featDir.path(), "movie.part1.rar", 1024);
+        makeFile(featDir.path(), "movie.part2.rar", 1024);
+        makeFile(featDir.path(), "legacy.rar", 1024);
+        makeFile(featDir.path(), "legacy.r00", 1024);
+        makeFile(featDir.path(), "legacy.r01", 1024);
+        QVERIFY(backend.isArchive(featDir.path() + "/movie.part2.rar"));
+        QVERIFY(backend.isArchive(featDir.path() + "/legacy.r01"));
+        const QString br1 = makeFile(featDir.path(), "draft-alpha.txt", 128);
+        const QString br2 = makeFile(featDir.path(), "draft-beta.txt", 128);
+        const QVariantList preview = backend.previewBatchRename({br1, br2}, "replace", "draft", "final");
+        QCOMPARE(preview.size(), 2);
+        QCOMPARE(preview.at(0).toMap().value("newName").toString(), QString("final-alpha.txt"));
+        QCOMPARE(backend.applyBatchRename({br1, br2}, "sequence", "Doc", "_", 1, 2), 2);
+        QVERIFY(QFileInfo::exists(featDir.path() + "/Doc_01.txt"));
+        QVERIFY(QFileInfo::exists(featDir.path() + "/Doc_02.txt"));
+
+        backend.saveWorkspace("Dev", QVariantMap{{"layout", "columns"}});
+        QCOMPARE(backend.workspaces().size(), 1);
+        backend.removeWorkspace("Dev");
+        QCOMPARE(backend.workspaces().size(), 0);
+
+        QImage sampleImg(80, 60, QImage::Format_RGB32);
+        sampleImg.fill(QColor("#336699"));
+        const QString imgSrc = featDir.path() + "/sample.png";
+        QVERIFY(sampleImg.save(imgSrc));
+        backend.convertImage(imgSrc, "jpg");
+        backend.rotateImage(imgSrc, 90);
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(featDir.path() + "/sample.jpg"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(featDir.path() + "/sample-rotated.png"), 10000);
+        QVERIFY(QFileInfo::exists(imgSrc)); // original untouched
+
         // A menu opens with only the rows that apply in it: an item that is
         // hidden must take no room, or the menu shows a hole.
         backend.setSection("images");

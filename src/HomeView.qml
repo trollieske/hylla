@@ -392,6 +392,8 @@ Flickable {
                         id: place
                         required property var modelData
                         readonly property string dropPath: modelData.path
+                        readonly property string driveType: place.modelData.driveType || "nvme"
+                        readonly property string driveBadge: place.modelData.driveBadge || "SSD"
                         readonly property color driveTint: place.modelData.kind === "home" ? theme.accent
                             : place.modelData.kind === "external" ? Style.categoryColor("documents")
                             : Style.categoryColor("images")
@@ -403,78 +405,90 @@ Flickable {
                         scale: placePointer.containsMouse ? 1.012 : 1
                         Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
 
-                        // === LEFT M.2 M-KEY GOLD EDGE CONNECTOR ===
+                        // === LEFT HARDWARE CONNECTOR (adapts to real drive type) ===
                         Item {
                             id: connector
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 17
+                            width: place.driveType === "nvme" || place.driveType === "usb" ? 17
+                                 : place.driveType === "sata" ? 10 : 0
                             height: parent.height - 26
+                            visible: width > 0
 
-                            // Upper connector tongue (above M-key notch)
-                            Rectangle {
-                                anchors.top: parent.top
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                height: Math.round(parent.height * 0.62)
-                                radius: 4
-                                color: theme.light ? "#2B2F38" : "#16181E"
-                                border.width: 1
-                                border.color: Style.border
+                            // M.2 NVMe M-key gold pins
+                            Item {
+                                anchors.fill: parent
+                                visible: place.driveType === "nvme"
 
-                                Column {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 3
-                                    spacing: 4
-                                    Repeater {
-                                        model: 6
-                                        Rectangle {
-                                            width: 11
-                                            height: 3
-                                            radius: 1
-                                            color: place.pinGold
-                                            opacity: placePointer.containsMouse ? 1.0 : 0.85
+                                Rectangle {
+                                    anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+                                    height: Math.round(parent.height * 0.62); radius: 4
+                                    color: theme.light ? "#2B2F38" : "#16181E"
+                                    border.width: 1; border.color: Style.border
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 3; spacing: 4
+                                        Repeater {
+                                            model: 6
+                                            Rectangle { width: 11; height: 3; radius: 1; color: place.pinGold; opacity: placePointer.containsMouse ? 1.0 : 0.85 }
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                                    height: Math.round(parent.height * 0.24); radius: 4
+                                    color: theme.light ? "#2B2F38" : "#16181E"
+                                    border.width: 1; border.color: Style.border
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 3; spacing: 4
+                                        Repeater {
+                                            model: 2
+                                            Rectangle { width: 11; height: 3; radius: 1; color: place.pinGold; opacity: placePointer.containsMouse ? 1.0 : 0.85 }
                                         }
                                     }
                                 }
                             }
 
-                            // Lower connector tongue (below M-key notch)
+                            // USB anodized metallic plug
                             Rectangle {
-                                anchors.bottom: parent.bottom
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                height: Math.round(parent.height * 0.24)
-                                radius: 4
-                                color: theme.light ? "#2B2F38" : "#16181E"
-                                border.width: 1
-                                border.color: Style.border
-
+                                visible: place.driveType === "usb"
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left; anchors.right: parent.right
+                                height: 36; radius: 4
+                                color: theme.light ? "#B4BAC6" : "#444954"
+                                border.width: 1; border.color: Style.border
                                 Column {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 3
-                                    spacing: 4
-                                    Repeater {
-                                        model: 2
-                                        Rectangle {
-                                            width: 11
-                                            height: 3
-                                            radius: 1
-                                            color: place.pinGold
-                                            opacity: placePointer.containsMouse ? 1.0 : 0.85
-                                        }
-                                    }
+                                    anchors.centerIn: parent; spacing: 6
+                                    Rectangle { width: 7; height: 4; radius: 1; color: theme.background; opacity: 0.7 }
+                                    Rectangle { width: 7; height: 4; radius: 1; color: theme.background; opacity: 0.7 }
+                                }
+                            }
+
+                            // 2.5" SATA L-key connector edge
+                            Rectangle {
+                                visible: place.driveType === "sata"
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left; anchors.right: parent.right
+                                height: 54; radius: 2
+                                color: theme.light ? "#2B2F38" : "#16181E"
+                                border.width: 1; border.color: Style.border
+                                Rectangle {
+                                    anchors.top: parent.top; anchors.topMargin: 5
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: 3; height: 26; radius: 1; color: place.pinGold; opacity: 0.8
+                                }
+                                Rectangle {
+                                    anchors.bottom: parent.bottom; anchors.bottomMargin: 5
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: 3; height: 12; radius: 1; color: place.pinGold; opacity: 0.8
                                 }
                             }
                         }
 
-                        // === MAIN ANODIZED M.2 NVMe HEATSINK BODY ===
+                        // === MAIN HARDWARE CHASSIS BODY ===
                         Rectangle {
                             id: ssdBody
                             anchors.left: connector.right
-                            anchors.leftMargin: -3
+                            anchors.leftMargin: connector.width > 0 ? -3 : 0
                             anchors.right: parent.right
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
@@ -485,55 +499,63 @@ Flickable {
                             clip: true
                             Behavior on border.color { ColorAnimation { duration: 140 } }
 
-                            // Subtle top metallic heatsink sheen + etched cooling groove
+                            // Subtle top metallic sheen + etched groove
                             Rectangle {
-                                anchors.top: parent.top
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                height: 1
-                                color: Style.topHighlight
+                                anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+                                height: 1; color: Style.topHighlight
                             }
                             Rectangle {
-                                anchors.top: parent.top
-                                anchors.topMargin: 6
-                                anchors.left: parent.left
-                                anchors.leftMargin: 18
-                                anchors.right: parent.right
-                                anchors.rightMargin: 28
-                                height: 1
-                                color: Style.hairline
-                                opacity: 0.7
+                                anchors.top: parent.top; anchors.topMargin: 6
+                                anchors.left: parent.left; anchors.leftMargin: 18
+                                anchors.right: parent.right; anchors.rightMargin: 28
+                                height: 1; color: Style.hairline; opacity: 0.7
                             }
 
-                            // Left subtle vertical PCB solder strip
+                            // HDD precision spinning-platter rings etched subtly on right side
+                            Item {
+                                visible: place.driveType === "hdd"
+                                anchors.right: parent.right; anchors.rightMargin: 16
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 64; height: 64
+                                opacity: 0.14
+                                Rectangle { anchors.centerIn: parent; width: 62; height: 62; radius: 31; color: "transparent"; border.width: 1.5; border.color: theme.foreground }
+                                Rectangle { anchors.centerIn: parent; width: 42; height: 42; radius: 21; color: "transparent"; border.width: 1; border.color: theme.foreground }
+                                Rectangle { anchors.centerIn: parent; width: 16; height: 16; radius: 8; color: theme.foreground }
+                            }
+
+                            // SD card gold contact bar on left edge
+                            Column {
+                                visible: place.driveType === "sd"
+                                anchors.left: parent.left; anchors.leftMargin: 5
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 4
+                                Repeater {
+                                    model: 7
+                                    Rectangle { width: 4; height: 7; radius: 1; color: place.pinGold; opacity: 0.8 }
+                                }
+                            }
+
+                            // Left subtle accent stripe
                             Rectangle {
-                                anchors.left: parent.left
-                                anchors.leftMargin: 5
-                                anchors.top: parent.top
-                                anchors.topMargin: 14
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 14
-                                width: 2
-                                radius: 1
+                                visible: place.driveType !== "sd"
+                                anchors.left: parent.left; anchors.leftMargin: 5
+                                anchors.top: parent.top; anchors.topMargin: 14
+                                anchors.bottom: parent.bottom; anchors.bottomMargin: 14
+                                width: 2; radius: 1
                                 color: place.driveTint
                                 opacity: placePointer.containsMouse ? 0.9 : 0.45
                                 Behavior on opacity { NumberAnimation { duration: 140 } }
                             }
 
-                            // Drive identity + NVMe spec header
+                            // Drive identity + hardware spec header
                             RowLayout {
-                                anchors.left: parent.left
-                                anchors.leftMargin: 16
-                                anchors.right: parent.right
-                                anchors.rightMargin: 26
-                                anchors.top: parent.top
-                                anchors.topMargin: 14
+                                anchors.left: parent.left; anchors.leftMargin: 16
+                                anchors.right: parent.right; anchors.rightMargin: place.driveType === "nvme" ? 26 : 16
+                                anchors.top: parent.top; anchors.topMargin: 14
                                 spacing: 10
 
                                 Rectangle {
-                                    Layout.preferredWidth: 34
-                                    Layout.preferredHeight: 34
-                                    radius: 9
+                                    Layout.preferredWidth: 34; Layout.preferredHeight: 34; radius: 9
                                     color: Qt.rgba(place.driveTint.r, place.driveTint.g, place.driveTint.b, 0.16)
                                     border.width: 1
                                     border.color: Qt.rgba(place.driveTint.r, place.driveTint.g, place.driveTint.b, 0.30)
@@ -573,7 +595,7 @@ Flickable {
                                             Text {
                                                 id: specTag
                                                 anchors.centerIn: parent
-                                                text: place.modelData.kind === "external" ? "USB · EXT" : "M.2 NVMe"
+                                                text: place.driveBadge
                                                 font.pixelSize: 8
                                                 font.family: "monospace"
                                                 font.weight: Font.DemiBold
@@ -594,15 +616,12 @@ Flickable {
                                     }
                                 }
 
-                                // Status micro-LED + bold capacity percentage
                                 Row {
                                     spacing: 6
                                     Layout.alignment: Qt.AlignVCenter
 
                                     Rectangle {
-                                        width: 7
-                                        height: 7
-                                        radius: 3.5
+                                        width: 7; height: 7; radius: 3.5
                                         anchors.verticalCenter: parent.verticalCenter
                                         color: place.driveTint
                                         opacity: placePointer.containsMouse ? 1 : 0.78
@@ -618,35 +637,40 @@ Flickable {
                                 }
                             }
 
-                            // === NAND FLASH SEGMENTED CAPACITY DIE ===
+                            // === CAPACITY BAR (segmented NAND cells for SSD/NVMe/USB/SD, smooth bar for HDD) ===
                             ColumnLayout {
-                                anchors.left: parent.left
-                                anchors.leftMargin: 16
-                                anchors.right: parent.right
-                                anchors.rightMargin: 26
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 13
+                                anchors.left: parent.left; anchors.leftMargin: 16
+                                anchors.right: parent.right; anchors.rightMargin: place.driveType === "nvme" ? 26 : 16
+                                anchors.bottom: parent.bottom; anchors.bottomMargin: 13
                                 spacing: 6
 
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 14
-                                    spacing: 3
+                                    Layout.preferredHeight: place.driveType === "hdd" ? 8 : 14
+                                    spacing: place.driveType === "hdd" ? 0 : 3
 
                                     Repeater {
-                                        model: 16
+                                        model: place.driveType === "hdd" ? 1 : 16
 
                                         delegate: Rectangle {
                                             required property int index
                                             readonly property real cellPos: (index + 0.5) / 16.0
-                                            readonly property bool filled: cellPos <= place.usedRatio || (index === 0 && place.usedRatio > 0.005)
+                                            readonly property bool filled: place.driveType !== "hdd" && (cellPos <= place.usedRatio || (index === 0 && place.usedRatio > 0.005))
                                             Layout.fillWidth: true
                                             Layout.fillHeight: true
-                                            radius: 3
+                                            radius: place.driveType === "hdd" ? 4 : 3
                                             color: filled ? place.driveTint
                                                  : Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.08 : 0.07)
                                             opacity: filled ? (placePointer.containsMouse ? 0.96 : 0.84) : 1
-                                            Behavior on opacity { NumberAnimation { duration: 130 } }
+
+                                            Rectangle {
+                                                visible: place.driveType === "hdd"
+                                                anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                                width: Math.max(4, parent.width * place.usedRatio)
+                                                radius: 4
+                                                color: place.driveTint
+                                                opacity: 0.88
+                                            }
                                         }
                                     }
                                 }
@@ -660,38 +684,33 @@ Flickable {
                                     }
                                     Item { Layout.fillWidth: true }
                                     Text {
-                                        text: place.modelData.sizeText
-                                        font.pixelSize: 10
+                                        text: place.modelData.driveModel ? place.modelData.driveModel : place.modelData.sizeText
+                                        font.pixelSize: 9
                                         font.family: "monospace"
                                         font.weight: Font.Medium
                                         color: Style.muted
+                                        elide: Text.ElideRight
+                                        Layout.maximumWidth: 160
                                     }
                                 }
                             }
 
-                            // === RIGHT-EDGE M.2 MOUNTING SCREW CUTOUT ===
+                            // Right-edge M.2 semicircular mounting screw notch (ONLY on M.2 NVMe!)
                             Rectangle {
-                                width: 18
-                                height: 18
-                                radius: 9
+                                visible: place.driveType === "nvme"
+                                width: 18; height: 18; radius: 9
                                 anchors.verticalCenter: parent.verticalCenter
-                                anchors.right: parent.right
-                                anchors.rightMargin: -9
+                                anchors.right: parent.right; anchors.rightMargin: -9
                                 color: theme.background
                                 border.width: 1
                                 border.color: placePointer.containsMouse ? place.driveTint : Style.border
                                 Behavior on border.color { ColorAnimation { duration: 140 } }
 
-                                // Tiny precision M.2 screw head inside the semicircular notch
                                 Rectangle {
-                                    width: 7
-                                    height: 7
-                                    radius: 3.5
+                                    width: 7; height: 7; radius: 3.5
                                     anchors.verticalCenter: parent.verticalCenter
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 3
-                                    color: Style.muted
-                                    opacity: 0.55
+                                    anchors.left: parent.left; anchors.leftMargin: 3
+                                    color: Style.muted; opacity: 0.55
                                 }
                             }
                         }

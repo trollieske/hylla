@@ -189,11 +189,14 @@ Item {
                     Behavior on color { ColorAnimation { duration: 100 } }
                 }
 
-                // Right-click empty column space for menu, or drag on empty space
-                // for Windows-style rubber-band marquee multi-selection.
+                // Lasso / rubber-band selection & click-outside-to-deselect
+                // placed ABOVE columnList (z: 15) so ListView doesn't swallow
+                // empty-space presses; clicks on rows pass cleanly through.
                 MouseArea {
                     id: colBand
                     anchors.fill: parent
+                    anchors.topMargin: 30
+                    z: 15
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     preventStealing: true
                     property real startX: 0
@@ -203,24 +206,52 @@ Item {
                     property bool dragging: false
                     property bool additive: false
 
+                    function hitRow(mx, my) {
+                        if (mx < 10 || mx > width - 10)
+                            return false;
+                        const contentPosY = my + columnList.contentY - columnList.topMargin;
+                        if (contentPosY < 0)
+                            return false;
+                        const idx = Math.floor(contentPosY / 32);
+                        return idx >= 0 && idx < column.modelData.rows.length;
+                    }
+
                     function updateColSelection() {
                         const y1 = Math.min(startY, curY);
                         const y2 = Math.max(startY, curY);
-                        const baseY = 30 + columnList.topMargin - columnList.contentY;
+                        const baseY = columnList.topMargin - columnList.contentY;
                         const rowH = 32;
                         const rows = column.modelData.rows;
                         const paths = [];
+                        let firstRow = -1;
                         for (let i = 0; i < rows.length; ++i) {
                             const top = baseY + i * rowH;
-                            if (top + rowH >= y1 && top <= y2)
+                            if (top + rowH >= y1 && top <= y2) {
                                 paths.push(rows[i].path);
+                                if (firstRow < 0) {
+                                    const r = backend.rowForPath(rows[i].path);
+                                    if (r >= 0) firstRow = r;
+                                }
+                            }
                         }
                         win.setPickedPaths(paths, additive);
+                        if (firstRow >= 0)
+                            backend.select(firstRow);
+                        else if (!additive)
+                            backend.select(-1);
                     }
 
                     onPressed: mouse => {
                         if (mouse.button === Qt.RightButton) {
+                            if (hitRow(mouse.x, mouse.y)) {
+                                mouse.accepted = false;
+                                return;
+                            }
                             view.backgroundContext();
+                            return;
+                        }
+                        if (hitRow(mouse.x, mouse.y) && !(mouse.modifiers & Qt.ShiftModifier)) {
+                            mouse.accepted = false;
                             return;
                         }
                         win.closeSearch();
@@ -233,14 +264,16 @@ Item {
                         if (!(mouse.buttons & Qt.LeftButton))
                             return;
                         curX = mouse.x; curY = mouse.y;
-                        if (!dragging && (Math.abs(curX - startX) > 6 || Math.abs(curY - startY) > 6))
+                        if (!dragging && (Math.abs(curX - startX) > 4 || Math.abs(curY - startY) > 4))
                             dragging = true;
                         if (dragging)
                             updateColSelection();
                     }
                     onReleased: mouse => {
-                        if (mouse.button === Qt.LeftButton && !dragging && !additive)
+                        if (mouse.button === Qt.LeftButton && !dragging && !additive) {
                             win.picked = ({});
+                            backend.select(-1);
+                        }
                         dragging = false;
                     }
                     onCanceled: dragging = false
@@ -250,11 +283,11 @@ Item {
                     visible: colBand.dragging
                     z: 25
                     x: Math.min(colBand.startX, colBand.curX)
-                    y: Math.min(colBand.startY, colBand.curY)
+                    y: 30 + Math.min(colBand.startY, colBand.curY)
                     width: Math.abs(colBand.curX - colBand.startX)
                     height: Math.abs(colBand.curY - colBand.startY)
                     radius: 4
-                    color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.14 : 0.18)
+                    color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.16 : 0.22)
                     border.width: 1.5
                     border.color: theme.accent
                 }
@@ -502,6 +535,8 @@ Item {
                             onDoubleClicked: {
                                 if (row.modelData.isDir)
                                     backend.navigate(row.modelData.path);
+                                else if (backend.isArchive(row.modelData.path))
+                                    win.openArchive(row.modelData.path);
                                 else
                                     backend.openPath(row.modelData.path);
                             }
@@ -883,6 +918,8 @@ Item {
             MouseArea {
                 id: shelfBand
                 anchors.fill: parent
+                anchors.topMargin: 30
+                z: 15
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 preventStealing: true
                 property real startX: 0
@@ -892,23 +929,49 @@ Item {
                 property bool dragging: false
                 property bool additive: false
 
+                function hitShelfRow(mx, my) {
+                    if (mx < 10 || mx > width - 10)
+                        return false;
+                    const contentPosY = my + entriesList.contentY - entriesList.topMargin;
+                    if (contentPosY < 0)
+                        return false;
+                    const idx = Math.floor(contentPosY / 36);
+                    return idx >= 0 && idx < view.shelfEntries.length;
+                }
+
                 function updateShelfSelection() {
                     const y1 = Math.min(startY, curY);
                     const y2 = Math.max(startY, curY);
-                    const baseY = 30 + entriesList.topMargin - entriesList.contentY;
+                    const baseY = entriesList.topMargin - entriesList.contentY;
                     const rowH = 36;
                     const paths = [];
+                    let firstRow = -1;
                     for (let i = 0; i < view.shelfEntries.length; ++i) {
                         const top = baseY + i * rowH;
-                        if (top + rowH >= y1 && top <= y2)
+                        if (top + rowH >= y1 && top <= y2) {
                             paths.push(view.shelfEntries[i].path);
+                            if (firstRow < 0)
+                                firstRow = view.shelfEntries[i].row;
+                        }
                     }
                     win.setPickedPaths(paths, additive);
+                    if (firstRow >= 0)
+                        backend.select(firstRow);
+                    else if (!additive)
+                        backend.select(-1);
                 }
 
                 onPressed: mouse => {
                     if (mouse.button === Qt.RightButton) {
+                        if (hitShelfRow(mouse.x, mouse.y)) {
+                            mouse.accepted = false;
+                            return;
+                        }
                         view.backgroundContext();
+                        return;
+                    }
+                    if (hitShelfRow(mouse.x, mouse.y) && !(mouse.modifiers & Qt.ShiftModifier)) {
+                        mouse.accepted = false;
                         return;
                     }
                     win.closeSearch();
@@ -921,14 +984,16 @@ Item {
                     if (!(mouse.buttons & Qt.LeftButton))
                         return;
                     curX = mouse.x; curY = mouse.y;
-                    if (!dragging && (Math.abs(curX - startX) > 6 || Math.abs(curY - startY) > 6))
+                    if (!dragging && (Math.abs(curX - startX) > 4 || Math.abs(curY - startY) > 4))
                         dragging = true;
                     if (dragging)
                         updateShelfSelection();
                 }
                 onReleased: mouse => {
-                    if (mouse.button === Qt.LeftButton && !dragging && !additive)
+                    if (mouse.button === Qt.LeftButton && !dragging && !additive) {
                         win.picked = ({});
+                        backend.select(-1);
+                    }
                     dragging = false;
                 }
                 onCanceled: dragging = false
@@ -938,11 +1003,11 @@ Item {
                 visible: shelfBand.dragging
                 z: 25
                 x: Math.min(shelfBand.startX, shelfBand.curX)
-                y: Math.min(shelfBand.startY, shelfBand.curY)
+                y: 30 + Math.min(shelfBand.startY, shelfBand.curY)
                 width: Math.abs(shelfBand.curX - shelfBand.startX)
                 height: Math.abs(shelfBand.curY - shelfBand.startY)
                 radius: 4
-                color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.14 : 0.18)
+                color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.16 : 0.22)
                 border.width: 1.5
                 border.color: theme.accent
             }
@@ -1131,7 +1196,12 @@ Item {
                             if (mouse.button === Qt.RightButton)
                                 win.openContextMenu(itemRow.modelData.row);
                         }
-                        onDoubleClicked: backend.open(itemRow.modelData.row)
+                        onDoubleClicked: {
+                            if (backend.isArchive(itemRow.modelData.path))
+                                win.openArchive(itemRow.modelData.path);
+                            else
+                                backend.open(itemRow.modelData.row);
+                        }
                     }
                 }
             }

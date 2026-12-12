@@ -159,6 +159,12 @@ Category categoryForSuffix(const QString &suffix) {
         return Category::Other;
     if (lower == "appimage")
         return Category::Apps;
+    // Legacy split RAR (.r00, .r01, …) and numeric split archives (.001, .z01).
+    if (lower.size() == 3 && (lower[0] == 'r' || lower[0] == 's' || lower[0] == 'z')
+        && lower[1].isDigit() && lower[2].isDigit())
+        return Category::Archives;
+    if (lower.size() == 3 && lower[0].isDigit() && lower[1].isDigit() && lower[2].isDigit())
+        return Category::Archives;
     return suffixMap().value(lower, Category::Other);
 }
 

@@ -15,6 +15,9 @@
         <file alias="SplitPane.qml">SplitPane.qml</file>
         <file alias="SettingsView.qml">SettingsView.qml</file>
         <file alias="HollywoodOverlay.qml">HollywoodOverlay.qml</file>
+        <file alias="ArchiveDialog.qml">ArchiveDialog.qml</file>
+        <file alias="BatchRenameDialog.qml">BatchRenameDialog.qml</file>
+        <file alias="ChooserWindow.qml">ChooserWindow.qml</file>
         <file alias="WelcomeView.qml">WelcomeView.qml</file>
         <file alias="AppMenu.qml">AppMenu.qml</file>
         <file alias="AppMenuItem.qml">AppMenuItem.qml</file>

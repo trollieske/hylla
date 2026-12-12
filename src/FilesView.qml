@@ -18,8 +18,9 @@ Item {
 
     readonly property int columns: Math.max(1, Math.floor((width - 48) / (backend.cardSize + 12)))
 
-    // Background click/rubber-band marquee selection (Windows Explorer / Finder style)
-    // and right-click context menu. Works on any empty space in Grid or List view.
+    // Lasso / rubber-band marquee selection (z: 20 above GridView/ListView so
+    // Flickable never swallows empty-space drags). Presses directly on a file
+    // pass straight through (mouse.accepted = false) unless Shift is held.
     Item {
         id: marqueeOverlay
         anchors.fill: parent
@@ -32,7 +33,7 @@ Item {
             width: Math.abs(bandArea.curX - bandArea.startX)
             height: Math.abs(bandArea.curY - bandArea.startY)
             radius: 4
-            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.14 : 0.18)
+            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.16 : 0.22)
             border.width: 1.5
             border.color: theme.accent
         }
@@ -40,7 +41,9 @@ Item {
 
     MouseArea {
         id: bandArea
+        objectName: "lassoArea"
         anchors.fill: parent
+        z: 20
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         preventStealing: true
 
@@ -51,12 +54,48 @@ Item {
         property bool dragging: false
         property bool additive: false
 
+        function hitFileAt(mx, my) {
+            const count = backend.fileCount;
+            if (backend.layout === "grid") {
+                const cols = Math.max(1, view.columns);
+                const cw = grid.cellWidth;
+                const ch = grid.cellHeight;
+                const offsetX = grid.leftMargin;
+                const offsetY = grid.topMargin - grid.contentY;
+                const cardW = Math.min(backend.cardSize, cw - 8);
+                const cardH = backend.cardSize + 48;
+                const col = Math.floor((mx - offsetX) / cw);
+                const row = Math.floor((my - offsetY) / ch);
+                if (col < 0 || col >= cols || row < 0)
+                    return false;
+                const idx = row * cols + col;
+                if (idx < 0 || idx >= count)
+                    return false;
+                const cellCenterX = offsetX + col * cw + cw / 2;
+                const cx1 = cellCenterX - cardW / 2;
+                const cy1 = offsetY + row * ch;
+                return mx >= cx1 && mx <= cx1 + cardW && my >= cy1 && my <= cy1 + cardH;
+            }
+            if (backend.layout === "list") {
+                if (my < 30)
+                    return true;
+                if (mx < 16 || mx > width - 16)
+                    return false;
+                const rowH = 46;
+                const offsetY = 30 + list.topMargin - list.contentY;
+                const idx = Math.floor((my - offsetY) / rowH);
+                return idx >= 0 && idx < count;
+            }
+            return false;
+        }
+
         function updateSelection() {
             const rx1 = Math.min(startX, curX);
             const ry1 = Math.min(startY, curY);
             const rx2 = Math.max(startX, curX);
             const ry2 = Math.max(startY, curY);
             const selected = [];
+            let firstHit = -1;
 
             if (backend.layout === "grid") {
                 const cols = Math.max(1, view.columns);
@@ -64,18 +103,21 @@ Item {
                 const ch = grid.cellHeight;
                 const offsetX = grid.leftMargin;
                 const offsetY = grid.topMargin - grid.contentY;
+                const cardW = Math.min(backend.cardSize, cw - 8);
+                const cardH = backend.cardSize + 48;
                 const count = backend.fileCount;
                 for (let i = 0; i < count; ++i) {
                     const col = i % cols;
                     const row = Math.floor(i / cols);
-                    const cx1 = offsetX + col * cw + 4;
-                    const cy1 = offsetY + row * ch + 2;
-                    const cx2 = cx1 + Math.min(backend.cardSize, cw - 8);
-                    const cy2 = cy1 + backend.cardSize + 48;
-                    if (cx2 >= rx1 && cx1 <= rx2 && cy2 >= ry1 && cy1 <= ry2) {
+                    const cellCenterX = offsetX + col * cw + cw / 2;
+                    const cx1 = cellCenterX - cardW / 2;
+                    const cy1 = offsetY + row * ch;
+                    if (cx1 + cardW >= rx1 && cx1 <= rx2 && cy1 + cardH >= ry1 && cy1 <= ry2) {
                         const p = backend.pathAt(i);
-                        if (p !== "")
+                        if (p !== "") {
                             selected.push(p);
+                            if (firstHit < 0) firstHit = i;
+                        }
                     }
                 }
             } else if (backend.layout === "list") {
@@ -87,17 +129,31 @@ Item {
                     const ryBot = ryTop + rowH;
                     if (ryBot >= ry1 && ryTop <= ry2) {
                         const p = backend.pathAt(i);
-                        if (p !== "")
+                        if (p !== "") {
                             selected.push(p);
+                            if (firstHit < 0) firstHit = i;
+                        }
                     }
                 }
             }
             win.setPickedPaths(selected, additive);
+            if (firstHit >= 0)
+                backend.select(firstHit);
+            else if (!additive)
+                backend.select(-1);
         }
 
         onPressed: mouse => {
             if (mouse.button === Qt.RightButton) {
+                if (hitFileAt(mouse.x, mouse.y)) {
+                    mouse.accepted = false;
+                    return;
+                }
                 view.backgroundContext();
+                return;
+            }
+            if (hitFileAt(mouse.x, mouse.y) && !(mouse.modifiers & Qt.ShiftModifier)) {
+                mouse.accepted = false;
                 return;
             }
             win.closeSearch();
@@ -113,14 +169,16 @@ Item {
                 return;
             curX = mouse.x;
             curY = mouse.y;
-            if (!dragging && (Math.abs(curX - startX) > 6 || Math.abs(curY - startY) > 6))
+            if (!dragging && (Math.abs(curX - startX) > 4 || Math.abs(curY - startY) > 4))
                 dragging = true;
             if (dragging)
                 updateSelection();
         }
         onReleased: mouse => {
-            if (mouse.button === Qt.LeftButton && !dragging && !additive)
+            if (mouse.button === Qt.LeftButton && !dragging && !additive) {
                 win.picked = ({});
+                backend.select(-1);
+            }
             dragging = false;
         }
         onCanceled: dragging = false
@@ -216,7 +274,7 @@ Item {
         }
 
         // The keyboard moves the grid natively; the backend follows it.
-        onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex !== backend.selectedIndex) backend.select(currentIndex)
+        onCurrentIndexChanged: if (currentIndex >= 0 && backend.selectedIndex >= 0 && currentIndex !== backend.selectedIndex) backend.select(currentIndex)
         onCountChanged: if (currentIndex >= count) currentIndex = Math.max(0, count - 1)
 
         Connections {
@@ -270,7 +328,7 @@ Item {
             }
         }
 
-        onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex !== backend.selectedIndex) backend.select(currentIndex)
+        onCurrentIndexChanged: if (currentIndex >= 0 && backend.selectedIndex >= 0 && currentIndex !== backend.selectedIndex) backend.select(currentIndex)
         onCountChanged: if (currentIndex >= count) currentIndex = Math.max(0, count - 1)
 
         Connections {

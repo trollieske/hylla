@@ -109,6 +109,10 @@ class Backend : public QObject {
     Q_PROPERTY(bool springLoaded READ springLoaded NOTIFY preferencesChanged)
     Q_PROPERTY(bool showSidebarCounts READ showSidebarCounts NOTIFY preferencesChanged)
     Q_PROPERTY(bool hollywoodMode READ hollywoodMode NOTIFY preferencesChanged)
+    // Universal Archive browser & saved Workspaces.
+    Q_PROPERTY(QVariantMap archiveInfo READ archiveInfo NOTIFY archiveChanged)
+    Q_PROPERTY(bool archiveBusy READ archiveBusy NOTIFY archiveChanged)
+    Q_PROPERTY(QVariantList workspaces READ workspaces NOTIFY workspacesChanged)
 
 public:
     // A test passes its own settings file and the folders it wants scanned, so
@@ -183,6 +187,9 @@ public:
     bool springLoaded() const { return m_springLoaded; }
     bool showSidebarCounts() const { return m_showSidebarCounts; }
     bool hollywoodMode() const { return m_hollywoodMode; }
+    QVariantMap archiveInfo() const { return m_archiveInfo; }
+    bool archiveBusy() const { return m_archiveBusy; }
+    QVariantList workspaces() const { return m_workspaces; }
     QString duplicatesTotalText() const;
     QVariantList pins() const { return m_pins; }
     QString folder() const { return m_folder; }
@@ -301,6 +308,25 @@ public:
     Q_INVOKABLE void openTerminal(const QString &folder);
     Q_INVOKABLE void compressPaths(const QStringList &paths);
     Q_INVOKABLE void extractArchive(const QString &path);
+    Q_INVOKABLE bool isArchive(const QString &path) const;
+    Q_INVOKABLE void inspectArchive(const QString &path, const QString &password = {});
+    Q_INVOKABLE void extractArchiveWithOptions(const QString &path, bool intoSubfolder, const QString &password = {});
+    // Batch rename with live preview (replace, affix, sequence).
+    Q_INVOKABLE QVariantList previewBatchRename(const QStringList &paths, const QString &mode, const QString &a,
+                                                const QString &b, int startNumber = 1, int padWidth = 3,
+                                                bool useRegex = false) const;
+    Q_INVOKABLE int applyBatchRename(const QStringList &paths, const QString &mode, const QString &a,
+                                     const QString &b, int startNumber = 1, int padWidth = 3,
+                                     bool useRegex = false);
+    // Saved Workspaces (tabs + split pane + layout presets).
+    Q_INVOKABLE void saveWorkspace(const QString &name, const QVariantMap &state);
+    Q_INVOKABLE void removeWorkspace(const QString &name);
+    // Non-destructive Image Quick Actions (saved atomically beside original).
+    Q_INVOKABLE void convertImage(const QString &path, const QString &format);
+    Q_INVOKABLE void rotateImage(const QString &path, int degrees = 90);
+    // Chooser mode (`hylla --chooser` / `--chooser-save`).
+    Q_INVOKABLE void finishChooser(const QString &path);
+    Q_INVOKABLE void cancelChooser();
     Q_INVOKABLE void restorePaths(const QStringList &paths);
     // What an outside model said a sentence means, applied locally.
     Q_INVOKABLE void applyAssistantFilter(const QVariantMap &filter, const QString &explanation);
@@ -377,6 +403,8 @@ signals:
     void columnsChanged();
     void networkChanged();
     void preferencesChanged();
+    void archiveChanged();
+    void workspacesChanged();
 
 private:
     // One step back for the last thing done to the files, the way every file
@@ -460,6 +488,9 @@ private:
     bool m_springLoaded = true;
     bool m_showSidebarCounts = true;
     bool m_hollywoodMode = false;
+    QVariantMap m_archiveInfo;
+    bool m_archiveBusy = false;
+    QVariantList m_workspaces;
     bool m_showHidden = false;
     QStringList m_clipboard;
     bool m_clipboardCut = false;

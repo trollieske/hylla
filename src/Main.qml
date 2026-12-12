@@ -28,6 +28,7 @@ ApplicationWindow {
     property var picked: ({})
     readonly property bool typing: searchField.activeFocus || pathEditField.activeFocus || win.renameRow >= 0
                                    || connectServerDialog.opened || settingsPopup.opened || commandPalette.opened
+                                   || archivePopup.opened || batchRenamePopup.opened || saveWorkspaceDialog.opened
                                    || saveSearchDialog.opened || openWithDialog.opened
     readonly property int selectedCount: Object.keys(picked).length
     // Inline rename, split pane, tabs, editable path bar, and drag state.
@@ -272,9 +273,43 @@ ApplicationWindow {
     }
 
     function askRename() {
-        if (backend.current.isApp === true || backend.fileCount === 0)
+        if (win.selectedCount > 1) {
+            win.openBatchRename();
+            return;
+        }
+        if (backend.current.isApp === true || backend.fileCount === 0 || backend.selectedIndex < 0)
             return;
         renameRow = backend.selectedIndex;
+    }
+
+    function openArchive(path) {
+        if (!path || !backend.isArchive(path))
+            return;
+        archiveDialog.openArchive(path);
+        archivePopup.open();
+    }
+
+    function openBatchRename() {
+        const paths = win.pickedPaths();
+        if (paths.length === 0)
+            return;
+        batchRenameDialog.load(paths);
+        batchRenamePopup.open();
+    }
+
+    function applyWorkspace(ws) {
+        if (!ws)
+            return;
+        if (ws.layout)
+            backend.setLayout(ws.layout);
+        if (ws.tabs && ws.tabs.length > 0) {
+            win.tabs = ws.tabs.slice();
+            win.activeTab = Math.min(ws.activeTab || 0, win.tabs.length - 1);
+            backend.restoreState(win.tabs[win.activeTab]);
+        }
+        win.splitOpen = ws.splitOpen === true;
+        if (win.splitOpen && ws.splitFolder)
+            splitPane.openFolder(ws.splitFolder);
     }
 
     function focusSearch() {
@@ -409,6 +444,7 @@ ApplicationWindow {
             onOpenInSplit: path => win.openSplitWith(path)
             onConnectServerAsked: connectServerDialog.open()
             onOpenSettingsAsked: tab => win.openSettings(tab)
+            onWorkspaceChosen: ws => win.applyWorkspace(ws)
         }
 
         // Everything above the section: unified macOS-style toolbar and views.
@@ -1214,7 +1250,13 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 visible: backend.layout !== "columns"
                                 picked: win.picked
-                                onActivate: row => backend.open(row)
+                                onActivate: row => {
+                                    const p = backend.pathAt(row);
+                                    if (backend.isArchive(p))
+                                        win.openArchive(p);
+                                    else
+                                        backend.open(row);
+                                }
                                 onPick: (row, modifiers) => win.pickRow(row, modifiers)
                                 onContext: row => win.openContextMenu(row)
                                 onBackgroundContext: backgroundMenu.popup()
@@ -1289,8 +1331,9 @@ ApplicationWindow {
                 objectName: "inspector"
                 Layout.preferredWidth: 296
                 Layout.fillHeight: true
-                visible: backend.inspector && backend.view === "library" && backend.fileCount > 0 && win.width >= (win.splitOpen ? 1380 : 820)
+                visible: backend.inspector && backend.view === "library" && backend.fileCount > 0 && backend.selectedIndex >= 0 && win.width >= (win.splitOpen ? 1380 : 820)
                 onQuickLookAsked: quickLook.open()
+                onBrowseArchiveAsked: path => win.openArchive(path)
             }
         }
 
@@ -1331,6 +1374,13 @@ ApplicationWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             Text { id: mcText; anchors.centerIn: parent; text: qsTr("Copy"); font.pixelSize: 11; color: theme.foreground }
                             MouseArea { id: mcHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.copyToClipboard(win.pickedPaths()) }
+                        }
+                        Rectangle {
+                            height: 24; width: mrText.implicitWidth + 14; radius: Style.chipRadius
+                            color: mrHover.containsMouse ? Style.controlHover : Style.control
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text { id: mrText; anchors.centerIn: parent; text: qsTr("Rename"); font.pixelSize: 11; color: theme.foreground }
+                            MouseArea { id: mrHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.openBatchRename() }
                         }
                         Rectangle {
                             height: 24; width: mzText.implicitWidth + 14; radius: Style.chipRadius
@@ -2174,8 +2224,14 @@ ApplicationWindow {
         AppMenuItem { text: qsTr("Open in terminal"); onTriggered: backend.openTerminal(backend.current.folder || backend.folder) }
         AppMenuSeparator {}
         AppMenuItem {
+            text: qsTr("Browse archive…")
+            visible: backend.isArchive(backend.current.path || "")
+            height: visible ? implicitHeight : 0
+            onTriggered: win.openArchive(backend.current.path || "")
+        }
+        AppMenuItem {
             text: qsTr("Extract here")
-            visible: ["ZIP", "TAR", "GZ", "TGZ", "XZ", "ZST", "7Z", "RAR", "BZ2", "ISO"].indexOf(backend.current.kind) >= 0
+            visible: backend.isArchive(backend.current.path || "")
             height: visible ? implicitHeight : 0
             onTriggered: backend.extractArchive(backend.current.path || "")
         }
@@ -2354,6 +2410,8 @@ ApplicationWindow {
             { id: "settings", icon: "settings", label: qsTr("Open Settings"), keys: "Ctrl+," },
             { id: "path", icon: "edit", label: qsTr("Type a path"), keys: "Ctrl+L" },
             { id: "newfolder", icon: "folder", label: qsTr("New folder here"), keys: "Ctrl+Shift+N" },
+            { id: "batchrename", icon: "edit", label: qsTr("Batch rename…"), keys: "F2" },
+            { id: "savews", icon: "split", label: qsTr("Save workspace…"), keys: "" },
             { id: "terminal", icon: "terminal", label: qsTr("Open in terminal"), keys: "Ctrl+Alt+T" },
             { id: "hidden", icon: "eye", label: qsTr("Show hidden files"), keys: "Ctrl+H" },
             { id: "inspector", icon: "info", label: qsTr("Show or hide the inspector"), keys: "I" },
@@ -2385,6 +2443,8 @@ ApplicationWindow {
             else if (id === "settings") win.openSettings(0);
             else if (id === "path") win.openPathEditor();
             else if (id === "newfolder") backend.newFolder();
+            else if (id === "batchrename") win.openBatchRename();
+            else if (id === "savews") saveWorkspaceDialog.open();
             else if (id === "terminal") backend.openTerminal(backend.current.folder || backend.folder);
             else if (id === "hidden") backend.setShowHidden(!backend.showHidden);
             else if (id === "inspector") backend.toggleInspector();
@@ -2519,6 +2579,153 @@ ApplicationWindow {
                         onEntered: commandPalette.pickedIdx = cmdRow.index
                         onClicked: commandPalette.runCommand(cmdRow.modelData.id)
                     }
+                }
+            }
+        }
+    }
+
+    // Universal Archive Browser & Extractor popup.
+    Popup {
+        id: archivePopup
+        objectName: "archivePopup"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(680, win.width - 64)
+        height: Math.min(540, win.height - 64)
+        padding: 0
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.35 : 0.58) }
+        background: Rectangle {
+            color: theme.background
+            border.width: 1
+            border.color: Style.border
+            radius: Math.max(16, Style.radius)
+            clip: true
+        }
+
+        ArchiveDialog {
+            id: archiveDialog
+            anchors.fill: parent
+            onCloseAsked: archivePopup.close()
+        }
+    }
+
+    // Batch Rename sheet.
+    Popup {
+        id: batchRenamePopup
+        objectName: "batchRenamePopup"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(640, win.width - 64)
+        height: Math.min(520, win.height - 64)
+        padding: 0
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.35 : 0.58) }
+        background: Rectangle {
+            color: theme.background
+            border.width: 1
+            border.color: Style.border
+            radius: Math.max(16, Style.radius)
+            clip: true
+        }
+
+        BatchRenameDialog {
+            id: batchRenameDialog
+            anchors.fill: parent
+            onCloseAsked: batchRenamePopup.close()
+        }
+    }
+
+    // Save current tabs + split pane + layout as a named Workspace.
+    Popup {
+        id: saveWorkspaceDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(420, win.width - 64)
+        height: wsCol.implicitHeight + 48
+        padding: 24
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.35 : 0.58) }
+        background: Rectangle {
+            color: theme.background
+            border.width: 1
+            border.color: Style.border
+            radius: Math.max(16, Style.radius)
+        }
+
+        function submit() {
+            const name = wsNameField.text.trim();
+            if (name === "")
+                return;
+            win.syncActiveTab();
+            backend.saveWorkspace(name, {
+                tabs: win.tabs.slice(),
+                activeTab: win.activeTab,
+                splitOpen: win.splitOpen,
+                splitFolder: splitPane.folderPath,
+                layout: backend.layout
+            });
+            saveWorkspaceDialog.close();
+        }
+
+        onOpened: {
+            wsNameField.text = "";
+            wsNameField.forceActiveFocus();
+        }
+
+        ColumnLayout {
+            id: wsCol
+            width: parent.width
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Text { text: qsTr("Save workspace"); font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.foreground }
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Saves your open tabs, split pane folder and view layout to the sidebar.")
+                font.pixelSize: 11; color: Style.secondary; wrapMode: Text.Wrap
+            }
+            Rectangle {
+                Layout.fillWidth: true; Layout.preferredHeight: 36; radius: Style.controlRadius
+                color: Style.control; border.width: 1.5; border.color: wsNameField.activeFocus ? theme.accent : Style.border
+                TextField {
+                    id: wsNameField
+                    anchors.fill: parent; anchors.leftMargin: 11; anchors.rightMargin: 11
+                    color: theme.foreground
+                    font.pixelSize: 12
+                    background: Item {}
+                    padding: 0
+                    verticalAlignment: TextInput.AlignVCenter
+                    onAccepted: saveWorkspaceDialog.submit()
+                }
+                Text {
+                    anchors.left: parent.left; anchors.leftMargin: 11; anchors.verticalCenter: parent.verticalCenter
+                    visible: wsNameField.text === ""
+                    text: qsTr("e.g. Work, Photos, Media")
+                    font.pixelSize: 12; color: Style.muted
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 8
+                Item { Layout.fillWidth: true }
+                Rectangle {
+                    Layout.preferredHeight: 32; Layout.preferredWidth: cWsT.implicitWidth + 22; radius: Style.controlRadius
+                    color: Style.control; border.width: 1; border.color: Style.border
+                    Text { id: cWsT; anchors.centerIn: parent; text: qsTr("Cancel"); font.pixelSize: 12; color: theme.foreground }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: saveWorkspaceDialog.close() }
+                }
+                Rectangle {
+                    Layout.preferredHeight: 32; Layout.preferredWidth: sWsT.implicitWidth + 26; radius: Style.controlRadius
+                    color: theme.accent
+                    Text { id: sWsT; anchors.centerIn: parent; text: qsTr("Save"); font.pixelSize: 12; font.weight: Font.DemiBold; color: theme.accentForeground }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: saveWorkspaceDialog.submit() }
                 }
             }
         }

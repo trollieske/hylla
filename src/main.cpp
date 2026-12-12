@@ -64,6 +64,8 @@ int main(int argc, char *argv[]) {
                         "                     archives, apps, downloads, screenshots, large,\n"
                         "                     storage, trash, duplicates, cleanup\n"
                         "  --quick            the small search window, over what you are doing\n"
+                        "  --chooser          open a file picker and print the chosen path\n"
+                        "  --chooser-save <f> save-file picker with default filename\n"
                         "  --version, --help  this\n");
             return 0;
         }
@@ -109,7 +111,13 @@ int main(int argc, char *argv[]) {
     // doing: one field, the matches, gone again.
     const QStringList arguments = app.arguments().mid(1);
     const bool quickSearch = arguments.contains(QStringLiteral("--quick"));
-    engine.load(quickSearch ? QUrl("qrc:/QuickWindow.qml") : QUrl("qrc:/Main.qml"));
+    const int saveIdx = arguments.indexOf(QStringLiteral("--chooser-save"));
+    const bool chooserMode = arguments.contains(QStringLiteral("--chooser")) || saveIdx >= 0;
+    const QString chooserDefaultName = (saveIdx >= 0 && saveIdx + 1 < arguments.size()) ? arguments.at(saveIdx + 1) : QString();
+    engine.rootContext()->setContextProperty("chooserSaveMode", saveIdx >= 0);
+    engine.rootContext()->setContextProperty("chooserDefaultName", chooserDefaultName);
+    engine.load(chooserMode ? QUrl("qrc:/ChooserWindow.qml")
+                            : quickSearch ? QUrl("qrc:/QuickWindow.qml") : QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
 

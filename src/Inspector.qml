@@ -12,6 +12,7 @@ Rectangle {
 
     property var file: backend.current
     signal quickLookAsked()
+    signal browseArchiveAsked(string path)
 
     color: Style.sunken
     implicitWidth: 296
@@ -22,7 +23,7 @@ Rectangle {
     readonly property bool hasThumb: thumb !== ""
     readonly property bool isApp: file.isApp === true
     readonly property bool isDir: file.isDir === true
-    readonly property bool isArchive: ["ZIP", "TAR", "GZ", "TGZ", "XZ", "ZST", "7Z", "RAR", "BZ2", "ISO"].indexOf(file.kind || "") >= 0
+    readonly property bool isArchive: backend.isArchive(file.path || "")
 
     // Compact Finder-style Quick Action tile: crisp icon above short label.
     component QuickActionTile: Rectangle {
@@ -309,7 +310,7 @@ Rectangle {
                     border.color: Style.border
                     Text {
                         anchors.centerIn: parent
-                        text: inspector.isArchive ? qsTr("Extract") : qsTr("Compress")
+                        text: inspector.isArchive ? qsTr("Browse") : qsTr("Compress")
                         font.pixelSize: 11
                         font.weight: Font.Medium
                         color: theme.foreground
@@ -321,9 +322,55 @@ Rectangle {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (inspector.isArchive)
-                                backend.extractArchive(inspector.file.path || "");
+                                inspector.browseArchiveAsked(inspector.file.path || "");
                             else
                                 backend.compressPaths([inspector.file.path]);
+                        }
+                    }
+                }
+            }
+
+            // Non-destructive image quick actions (Bloom / Finder style).
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 5
+                visible: inspector.preview === "image" && !inspector.isApp && !backend.inTrash
+
+                Repeater {
+                    model: [
+                        { key: "rotate", label: qsTr("Rotate") },
+                        { key: "webp", label: "WebP" },
+                        { key: "png", label: "PNG" },
+                        { key: "jpg", label: "JPG" }
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 26
+                        radius: Style.smallRadius
+                        color: imgActHover.containsMouse ? Style.controlHover : Style.control
+                        border.width: 1
+                        border.color: Style.border
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            font.pixelSize: 10
+                            font.weight: Font.Medium
+                            color: Style.secondary
+                        }
+                        MouseArea {
+                            id: imgActHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const p = inspector.file.path || "";
+                                if (modelData.key === "rotate")
+                                    backend.rotateImage(p, 90);
+                                else
+                                    backend.convertImage(p, modelData.key);
+                            }
                         }
                     }
                 }
