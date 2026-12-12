@@ -1426,9 +1426,7 @@ ApplicationWindow {
                 readonly property string activePath: backend.section === "folder" && backend.folder !== ""
                     ? backend.folder
                     : ((backend.current && backend.current.folder) ? String(backend.current.folder) : "")
-                readonly property var pathParts: activePath !== ""
-                    ? activePath.split("/").filter(function (part) { return part !== ""; })
-                    : []
+                readonly property var pathCrumbs: backend.pathBreadcrumbs(activePath)
 
                 Rectangle {
                     anchors.top: parent.top
@@ -1482,22 +1480,17 @@ ApplicationWindow {
                     Row {
                         id: pathTrail
                         spacing: 2
-                        visible: !win.pathEditMode && statusBar.pathParts.length > 0
+                        visible: !win.pathEditMode && statusBar.pathCrumbs.length > 0
 
                         Repeater {
-                            model: statusBar.pathParts
+                            model: statusBar.pathCrumbs
 
                             delegate: Item {
                                 id: pCrumb
                                 required property int index
-                                required property string modelData
+                                required property var modelData
 
-                                readonly property string dropPath: {
-                                    let out = "";
-                                    for (let i = 0; i <= pCrumb.index; ++i)
-                                        out += "/" + statusBar.pathParts[i];
-                                    return out;
-                                }
+                                readonly property string dropPath: pCrumb.modelData.path
                                 readonly property bool isDrop: win.dropTargetPath === pCrumb.dropPath || pDrop.containsDrag
 
                                 width: pRow.implicitWidth + 10
@@ -1520,21 +1513,21 @@ ApplicationWindow {
 
                                     Glyph {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        name: pCrumb.index === 0 ? "disk" : "folder"
+                                        name: pCrumb.modelData.icon || "folder"
                                         size: 11
-                                        color: pCrumb.isDrop ? theme.accent : Style.muted
+                                        color: pCrumb.isDrop || pCrumb.modelData.icon === "cloud" ? theme.accent : Style.muted
                                     }
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: pCrumb.modelData
+                                        text: pCrumb.modelData.label
                                         font.pixelSize: 11
-                                        font.weight: pCrumb.index === statusBar.pathParts.length - 1 ? Font.Medium : Font.Normal
+                                        font.weight: pCrumb.index === statusBar.pathCrumbs.length - 1 ? Font.Medium : Font.Normal
                                         color: pCrumb.isDrop || pHover.hovered ? theme.accent
-                                             : pCrumb.index === statusBar.pathParts.length - 1 ? theme.foreground : Style.secondary
+                                             : pCrumb.index === statusBar.pathCrumbs.length - 1 ? theme.foreground : Style.secondary
                                     }
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        visible: pCrumb.index < statusBar.pathParts.length - 1
+                                        visible: pCrumb.index < statusBar.pathCrumbs.length - 1
                                         text: "›"
                                         font.pixelSize: 11
                                         color: Style.muted
@@ -2852,10 +2845,51 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Tab"; enabled: win.tabs.length > 1; onActivated: win.switchTab((win.activeTab + 1) % win.tabs.length) }
     Shortcut { sequence: "Ctrl+Alt+N"; onActivated: win.splitOpen = !win.splitOpen }
     Shortcut { sequence: "Ctrl+P"; enabled: !win.typing; onActivated: backend.addFavorite() }
-    Shortcut { sequence: "Up"; enabled: !win.typing && !quickLook.opened && backend.view === "library" && backend.layout === "columns"; onActivated: backend.selectNext(-1) }
-    Shortcut { sequence: "Down"; enabled: !win.typing && !quickLook.opened && backend.view === "library" && backend.layout === "columns"; onActivated: backend.selectNext(1) }
-    Shortcut { sequence: "Right"; enabled: !win.typing && !quickLook.opened && backend.view === "library" && backend.layout === "columns"; onActivated: millerView.stepRight() }
-    Shortcut { sequence: "Left"; enabled: !win.typing && !quickLook.opened && backend.view === "library" && backend.layout === "columns"; onActivated: millerView.stepLeft() }
+    // Seamless arrow-key navigation across ALL three views (Columns, List & Grid).
+    Shortcut {
+        sequence: "Up"
+        enabled: !win.typing && !quickLook.opened && backend.view === "library"
+        onActivated: {
+            if (backend.layout === "columns")
+                millerView.stepVertical(-1);
+            else if (backend.layout === "grid")
+                backend.selectNext(-filesView.columns);
+            else
+                backend.selectNext(-1);
+        }
+    }
+    Shortcut {
+        sequence: "Down"
+        enabled: !win.typing && !quickLook.opened && backend.view === "library"
+        onActivated: {
+            if (backend.layout === "columns")
+                millerView.stepVertical(1);
+            else if (backend.layout === "grid")
+                backend.selectNext(filesView.columns);
+            else
+                backend.selectNext(1);
+        }
+    }
+    Shortcut {
+        sequence: "Right"
+        enabled: !win.typing && !quickLook.opened && backend.view === "library"
+        onActivated: {
+            if (backend.layout === "columns")
+                millerView.stepRight();
+            else
+                backend.selectNext(1);
+        }
+    }
+    Shortcut {
+        sequence: "Left"
+        enabled: !win.typing && !quickLook.opened && backend.view === "library"
+        onActivated: {
+            if (backend.layout === "columns")
+                millerView.stepLeft();
+            else
+                backend.selectNext(-1);
+        }
+    }
     Shortcut { sequence: "I"; enabled: !win.typing; onActivated: backend.toggleInspector() }
     Shortcut { sequence: "S"; enabled: !win.typing; onActivated: backend.cycleSort() }
     Shortcut { sequence: "+"; enabled: !win.typing; onActivated: backend.zoom(40) }

@@ -355,8 +355,9 @@ QVariant FileModel::data(const QModelIndex &index, int role) const {
     case ThumbRole: {
         if (entry.isApp && !entry.iconName.isEmpty())
             return QStringLiteral("image://app/") + QString::fromLatin1(QUrl::toPercentEncoding(entry.iconName));
-        // Only what can make a picture asks for one; everything else shows its
-        // suffix on a card, which is quicker and reads better than a generic icon.
+        if (entry.path.contains(QStringLiteral("/.cache/hylla/cloud/"))
+            || entry.path.contains(QStringLiteral("/gvfs/")))
+            return QString();
         const bool wanted = entry.category == Category::Images || entry.category == Category::Videos
             || entry.category == Category::Music || entry.suffix == "pdf";
         if (!wanted)

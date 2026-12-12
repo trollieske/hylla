@@ -1,9 +1,10 @@
 import QtQuick
 
-// Optional "Hollywood Mode" (Settings -> General, or Ctrl+Shift+H):
-// Over-the-top movie-hacker HUD, sweeping laser scanline, live hex telemetry,
-// corner targeting reticles and dramatic ACCESS GRANTED flashes. Zero overhead
-// when turned off or unfocused.
+// Hysterical "Hollywood Mode" (Settings -> General, or Ctrl+Shift+H):
+// Over-the-top 90s/2000s movie-hacker HUD with Matrix hex rain, sweeping laser
+// scan beam, CRT scanlines, absurd live mainframe terminal log, corner
+// targeting reticles, ACCESS GRANTED flashes AND synthesized retro PipeWire
+// hacker audio! Zero CPU/GPU/sound when turned off or unfocused.
 Item {
     id: hud
     visible: backend.hollywoodMode
@@ -12,20 +13,34 @@ Item {
 
     readonly property bool activeRun: backend.hollywoodMode && win.active
     readonly property color neon: theme.light ? "#0066FF" : "#00FF88"
-    readonly property color neonSoft: Qt.rgba(neon.r, neon.g, neon.b, theme.light ? 0.14 : 0.16)
     property int tick: 0
     property string flashText: ""
     property real flashOpacity: 0
 
-    function triggerFlash(label) {
+    readonly property var hackerLogs: [
+        "BYPASSING GIBSON MAINFRAME FIREWALL...",
+        "ROUTING PACKETS: OSLO -> TOKYO -> ORBITAL-7",
+        "INJECTING QUANTUM SQL INTO THE MATRIX...",
+        "ENHANCING THUMBNAIL PIXELS 400%...",
+        "DECRYPTING RSA-8192 BY HAND [OK]",
+        "OVERCLOCKING M.2 FLUX CAPACITOR...",
+        "COUNTER-TRACE DEPLOYED :: TRACE 0.00%",
+        "MOUNTING ORBITAL SATELLITE UPLINK...",
+        "COMPILING ZERO-DAY IN REALTIME...",
+        "MAINFRAME STATUS: COMPLETELY OWNED"
+    ]
+
+    function triggerFlash(label, sfx) {
         if (!backend.hollywoodMode)
             return;
         flashText = label;
         flashAnim.restart();
+        if (sfx)
+            backend.playHackerSfx(sfx);
     }
 
     Timer {
-        interval: 160
+        interval: 150
         repeat: true
         running: hud.activeRun
         onTriggered: hud.tick = (hud.tick + 1) % 999999
@@ -35,26 +50,58 @@ Item {
         target: backend
         function onViewChanged() {
             const name = (backend.title !== "" ? backend.title : "MAINFRAME").toUpperCase();
-            hud.triggerFlash("ACCESS GRANTED // SECTOR: " + name);
+            hud.triggerFlash("ACCESS GRANTED // SECTOR: " + name, "breach");
+        }
+        function onSelectedChanged() {
+            if (backend.hollywoodMode && backend.selectedIndex >= 0)
+                backend.playHackerSfx("click");
         }
         function onQueryChanged() {
             if (backend.query !== "")
-                hud.triggerFlash("NEURAL SCAN // MATCHING: " + backend.query.toUpperCase());
+                hud.triggerFlash("NEURAL SCAN // MATCHING: " + backend.query.toUpperCase(), "scan");
         }
         function onMessageChanged() {
-            if (backend.message !== "")
-                hud.triggerFlash("EXEC // " + backend.message.toUpperCase());
+            if (backend.message !== "" && backend.message.indexOf("HOLLYWOOD") < 0)
+                hud.triggerFlash("PAYLOAD // " + backend.message.toUpperCase(), "transfer");
         }
     }
 
     SequentialAnimation {
         id: flashAnim
-        NumberAnimation { target: hud; property: "flashOpacity"; from: 0; to: 1; duration: 110; easing.type: Easing.OutCubic }
-        PauseAnimation { duration: 900 }
-        NumberAnimation { target: hud; property: "flashOpacity"; from: 1; to: 0; duration: 280; easing.type: Easing.InCubic }
+        NumberAnimation { target: hud; property: "flashOpacity"; from: 0; to: 1; duration: 95; easing.type: Easing.OutCubic }
+        PauseAnimation { duration: 850 }
+        NumberAnimation { target: hud; property: "flashOpacity"; from: 1; to: 0; duration: 260; easing.type: Easing.InCubic }
     }
 
-    // Subtle CRT scanline grid (lightweight static repeater, no shaders).
+    // Subtle Matrix hex rain columns along the far left & right edges (keeps content readable).
+    Repeater {
+        model: [10, 26, hud.width - 28, hud.width - 44]
+        delegate: Text {
+            required property real modelData
+            required property int index
+            x: modelData
+            y: 62
+            width: 18
+            height: hud.height - 120
+            clip: true
+            opacity: theme.light ? 0.14 : 0.17
+            color: hud.neon
+            font.family: "monospace"
+            font.pixelSize: 9
+            lineHeight: 1.35
+            text: {
+                let s = "";
+                const hex = "0123456789ABCDEF";
+                for (let r = 0; r < 38; ++r) {
+                    const v = (hud.tick + r * 7 + index * 19) & 255;
+                    s += hex[(v >> 4) & 15] + hex[v & 15] + "\n";
+                }
+                return s;
+            }
+        }
+    }
+
+    // Subtle CRT scanline grid.
     Column {
         anchors.fill: parent
         spacing: 4
@@ -69,18 +116,18 @@ Item {
     Rectangle {
         id: scanBeam
         width: parent.width
-        height: 44
-        y: -44
+        height: 48
+        y: -48
         gradient: Gradient {
             GradientStop { position: 0.0; color: "transparent" }
-            GradientStop { position: 0.85; color: Qt.rgba(hud.neon.r, hud.neon.g, hud.neon.b, 0.08) }
-            GradientStop { position: 1.0; color: Qt.rgba(hud.neon.r, hud.neon.g, hud.neon.b, 0.36) }
+            GradientStop { position: 0.84; color: Qt.rgba(hud.neon.r, hud.neon.g, hud.neon.b, 0.09) }
+            GradientStop { position: 1.0; color: Qt.rgba(hud.neon.r, hud.neon.g, hud.neon.b, 0.40) }
         }
 
         NumberAnimation on y {
-            from: -44
-            to: hud.height + 44
-            duration: 3600
+            from: -48
+            to: hud.height + 48
+            duration: 3200
             loops: Animation.Infinite
             running: hud.activeRun
         }
@@ -90,19 +137,57 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: "transparent"
-        border.width: 1.5
-        border.color: Qt.rgba(hud.neon.r, hud.neon.g, hud.neon.b, 0.35)
+        border.width: 2
+        border.color: Qt.rgba(hud.neon.r, hud.neon.g, hud.neon.b, 0.42)
     }
 
-    // Bottom-center floating cyber telemetry pill (stays clear of toolbar buttons).
+    // Absurd live Hollywood hacker terminal feed (bottom-center-right, stays clear of buttons).
     Rectangle {
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 10
+        anchors.bottomMargin: 36
+        anchors.right: parent.right
+        anchors.rightMargin: 16
+        height: 42
+        width: Math.min(360, hudLogCol.implicitWidth + 22)
+        radius: 5
+        color: Qt.rgba(0, 0, 0, 0.78)
+        border.width: 1
+        border.color: Qt.rgba(hud.neon.r, hud.neon.g, hud.neon.b, 0.75)
+
+        Column {
+            id: hudLogCol
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: 10
+            spacing: 2
+
+            Text {
+                font.family: "monospace"
+                font.pixelSize: 9
+                color: hud.neon
+                opacity: 0.65
+                text: "> " + hud.hackerLogs[Math.floor(hud.tick / 14) % hud.hackerLogs.length]
+            }
+            Text {
+                font.family: "monospace"
+                font.pixelSize: 9
+                font.weight: Font.Bold
+                color: hud.neon
+                text: "> " + hud.hackerLogs[(Math.floor(hud.tick / 14) + 1) % hud.hackerLogs.length]
+                      + ((hud.tick % 4) < 2 ? " ▌" : "")
+            }
+        }
+    }
+
+    // Bottom-center floating cyber telemetry pill.
+    Rectangle {
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 8
         anchors.horizontalCenter: parent.horizontalCenter
         height: 22
         width: telemetryRow.implicitWidth + 18
         radius: 4
-        color: Qt.rgba(0, 0, 0, theme.light ? 0.78 : 0.72)
+        color: Qt.rgba(0, 0, 0, 0.80)
         border.width: 1
         border.color: hud.neon
 
@@ -123,10 +208,10 @@ Item {
                 font.pixelSize: 9
                 font.weight: Font.DemiBold
                 color: hud.neon
-                text: "SYS://HYLLA-OS  |  0x"
+                text: "SYS://HYLLA-MAINFRAME  |  0x"
                       + ((0xA4F0 + hud.tick * 37) & 0xFFFF).toString(16).toUpperCase().padStart(4, "0")
                       + "  |  OBJ:" + backend.fileCount
-                      + "  |  TRACE:0%"
+                      + "  |  ENC:AES-256  |  TRACE:0%"
             }
         }
     }
@@ -147,8 +232,8 @@ Item {
             height: 16
             rotation: modelData.rot
 
-            Rectangle { x: 0; y: 0; width: 12; height: 2; color: hud.neon; opacity: 0.75 }
-            Rectangle { x: 0; y: 0; width: 2; height: 12; color: hud.neon; opacity: 0.75 }
+            Rectangle { x: 0; y: 0; width: 14; height: 2; color: hud.neon; opacity: 0.85 }
+            Rectangle { x: 0; y: 0; width: 2; height: 14; color: hud.neon; opacity: 0.85 }
         }
     }
 
@@ -156,11 +241,11 @@ Item {
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 90
-        width: Math.min(parent.width - 80, flashLabel.implicitWidth + 36)
-        height: 32
+        anchors.topMargin: 66
+        width: Math.min(parent.width - 80, flashLabel.implicitWidth + 38)
+        height: 34
         radius: 6
-        color: Qt.rgba(0, 0, 0, 0.84)
+        color: Qt.rgba(0, 0, 0, 0.88)
         border.width: 1.5
         border.color: hud.neon
         visible: hud.flashOpacity > 0.01
@@ -173,7 +258,7 @@ Item {
             font.family: "monospace"
             font.pixelSize: 11
             font.weight: Font.Bold
-            font.letterSpacing: 1.2
+            font.letterSpacing: 1.3
             color: hud.neon
             elide: Text.ElideRight
         }

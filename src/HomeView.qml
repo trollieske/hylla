@@ -761,6 +761,237 @@ Flickable {
             }
         }
 
+        // ------------------------------------- cloud & network mounted volumes
+        Column {
+            width: parent.width
+            spacing: 10
+            visible: backend.remotePlaces.length > 0
+
+            Text {
+                text: qsTr("Cloud & network volumes")
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                color: theme.foreground
+            }
+
+            Grid {
+                id: remoteGrid
+                width: parent.width
+                columns: home.width < 760 ? 1 : (backend.remotePlaces.length === 1 ? 1 : 2)
+                spacing: 12
+
+                readonly property int cardWidth: Math.floor((width - (columns - 1) * spacing) / columns)
+
+                Repeater {
+                    model: backend.remotePlaces
+
+                    delegate: Rectangle {
+                        id: rPlace
+                        required property var modelData
+                        readonly property string dropPath: modelData.path
+                        readonly property bool isCloud: modelData.driveType === "cloud"
+                        readonly property color tint: isCloud ? Style.categoryColor("music") : Style.categoryColor("images")
+                        readonly property real usedRatio: Math.max(0, Math.min(1, modelData.usedShare || 0))
+
+                        width: remoteGrid.cardWidth
+                        height: 98
+                        radius: Style.radius + 4
+                        color: Style.panel
+                        border.width: 1
+                        border.color: rPointer.containsMouse ? rPlace.tint : Style.border
+                        scale: rPointer.containsMouse ? 1.008 : 1
+                        Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
+                        clip: true
+
+                        // Soft atmospheric cloud aura on the left edge (distinguishes
+                        // cloud/network mounts unmistakably from physical hardware disks).
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            width: 110
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0.0; color: Qt.rgba(rPlace.tint.r, rPlace.tint.g, rPlace.tint.b, theme.light ? 0.14 : 0.16) }
+                                GradientStop { position: 1.0; color: "transparent" }
+                            }
+                        }
+
+                        // Sculpted Cloud / Server emblem on the left
+                        Item {
+                            id: cloudEmblem
+                            anchors.left: parent.left
+                            anchors.leftMargin: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 52
+                            height: 52
+
+                            // Layered translucent cloud halo
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 52; height: 52; radius: 26
+                                color: Qt.rgba(rPlace.tint.r, rPlace.tint.g, rPlace.tint.b, 0.15)
+                                border.width: 1
+                                border.color: Qt.rgba(rPlace.tint.r, rPlace.tint.g, rPlace.tint.b, 0.30)
+                            }
+                            Glyph {
+                                anchors.centerIn: parent
+                                name: rPlace.isCloud ? "cloud" : "server"
+                                size: 24
+                                color: rPlace.tint
+                            }
+                            // Live online sync indicator dot
+                            Rectangle {
+                                width: 10; height: 10; radius: 5
+                                anchors.right: parent.right; anchors.bottom: parent.bottom
+                                anchors.margins: 2
+                                color: theme.colors.green || theme.accent
+                                border.width: 2; border.color: Style.panel
+                            }
+                        }
+
+                        ColumnLayout {
+                            anchors.left: cloudEmblem.right
+                            anchors.leftMargin: 14
+                            anchors.right: parent.right
+                            anchors.rightMargin: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 7
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Text {
+                                    text: rPlace.modelData.name
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                    color: theme.foreground
+                                    elide: Text.ElideRight
+                                }
+
+                                Rectangle {
+                                    Layout.preferredHeight: 18
+                                    Layout.preferredWidth: rBadgeTxt.implicitWidth + 12
+                                    radius: Style.chipRadius
+                                    color: Qt.rgba(rPlace.tint.r, rPlace.tint.g, rPlace.tint.b, 0.18)
+
+                                    Text {
+                                        id: rBadgeTxt
+                                        anchors.centerIn: parent
+                                        text: rPlace.isCloud ? qsTr("Cloud") : qsTr("Network")
+                                        font.pixelSize: 9
+                                        font.weight: Font.DemiBold
+                                        color: rPlace.tint
+                                    }
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                // 1-click Disconnect / Eject button
+                                Rectangle {
+                                    Layout.preferredWidth: 26; Layout.preferredHeight: 26; radius: 13
+                                    color: ejH.containsMouse ? Style.controlHover : Style.control
+                                    border.width: 1; border.color: Style.border
+                                    z: 8
+                                    Glyph { anchors.centerIn: parent; name: "eject"; size: 12; color: Style.secondary }
+                                    ToolTip.visible: ejH.containsMouse
+                                    ToolTip.text: qsTr("Disconnect")
+                                    ToolTip.delay: 350
+                                    MouseArea {
+                                        id: ejH
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (rPlace.isCloud)
+                                                backend.unmountCloudService(rPlace.modelData.name);
+                                            else
+                                                backend.unmountLocation(rPlace.modelData.path);
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Smooth quota bar
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 6
+
+                                Rectangle { anchors.fill: parent; radius: 3; color: Style.hairline }
+                                Rectangle {
+                                    anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                    width: Math.max(4, parent.width * rPlace.usedRatio)
+                                    radius: 3
+                                    color: rPlace.tint
+                                    opacity: 0.9
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: rPlace.modelData.total > 0
+                                          ? qsTr("%1 free of %2").arg(rPlace.modelData.freeText).arg(rPlace.modelData.sizeText)
+                                          : qsTr("Connected")
+                                    font.pixelSize: 10
+                                    color: home.muted
+                                }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    visible: rPlace.modelData.total > 0
+                                    text: Math.round(rPlace.usedRatio * 100) + "%"
+                                    font.pixelSize: 10
+                                    font.family: "monospace"
+                                    font.weight: Font.DemiBold
+                                    color: Style.secondary
+                                }
+                            }
+                        }
+
+                        DropArea {
+                            id: rDrop
+                            anchors.fill: parent
+                            onEntered: drag => {
+                                drag.accept(Qt.MoveAction);
+                                win.dropTargetPath = rPlace.modelData.path;
+                            }
+                            onExited: if (win.dropTargetPath === rPlace.modelData.path)
+                                win.dropTargetPath = "";
+                            onDropped: drop => {
+                                const sources = backend.dropSources(drop.urls);
+                                if (sources.length > 0)
+                                    backend.movePaths(sources, rPlace.modelData.path);
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent; anchors.margins: 1; radius: rPlace.radius
+                            color: Style.dropFill; border.width: 2; border.color: theme.accent
+                            visible: win.dropTargetPath === rPlace.modelData.path || rDrop.containsDrag
+                            z: 5
+                        }
+
+                        MouseArea {
+                            id: rPointer
+                            anchors.fill: parent
+                            anchors.rightMargin: 44
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton)
+                                    home.context(rPlace.modelData);
+                                else
+                                    backend.navigate(rPlace.modelData.path);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // --------------------------------------- cloud, tailnet & network card
         Rectangle {
             width: parent.width

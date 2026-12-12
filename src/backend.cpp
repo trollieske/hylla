@@ -355,6 +355,16 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
     m_springLoaded = m_settings.value(QStringLiteral("ui/springLoaded"), true).toBool();
     m_showSidebarCounts = m_settings.value(QStringLiteral("ui/showSidebarCounts"), true).toBool();
     m_hollywoodMode = m_settings.value(QStringLiteral("ui/hollywoodMode"), false).toBool();
+    m_hollywoodSound = m_settings.value(QStringLiteral("ui/hollywoodSound"), true).toBool();
+    m_hideOfflineTailnet = m_settings.value(QStringLiteral("ui/hideOfflineTailnet"), true).toBool();
+    static const QStringList kDefaultSidebarOrder{
+        QStringLiteral("favorites"), QStringLiteral("network"), QStringLiteral("library"),
+        QStringLiteral("tools"), QStringLiteral("workspaces"), QStringLiteral("searches")};
+    m_sidebarOrder = m_settings.value(QStringLiteral("ui/sidebarOrder"), kDefaultSidebarOrder).toStringList();
+    for (const QString &key : kDefaultSidebarOrder)
+        if (!m_sidebarOrder.contains(key))
+            m_sidebarOrder.append(key);
+    m_hiddenSidebarSections = m_settings.value(QStringLiteral("ui/hiddenSidebarSections")).toStringList();
     m_layout = m_settings.value(QStringLiteral("layout"), QStringLiteral("columns")).toString();
     m_cardSize = m_settings.value(QStringLiteral("cardSize"), 220).toInt();
     m_sortKey = m_settings.value(QStringLiteral("sort"), QStringLiteral("date")).toString();
@@ -981,20 +991,15 @@ DriveHardware detectDriveHardware(const QStorageInfo &storage, const QString &ki
 
 void Backend::refreshPlaces() {
     QVariantList places;
+    QVariantList remotePlaces;
     QSet<QString> seen;
-    // One card per device: a btrfs machine mounts /home, /var and the rest as
-    // subvolumes of the same disk, and listing them all says nothing.
     QSet<QString> seenDevices;
 
-    const auto add = [&places, &seen](const QString &name, const QString &path, const QString &kind,
-                                      const QStorageInfo &storage) {
-        if (path.isEmpty() || seen.contains(path))
-            return;
-        seen.insert(path);
+    const auto makePlace = [](const QString &name, const QString &path, const QString &kind,
+                              const QStorageInfo &storage, const DriveHardware &hw) {
         const qint64 total = storage.isValid() ? storage.bytesTotal() : 0;
         const qint64 free = storage.isValid() ? storage.bytesAvailable() : 0;
-        const DriveHardware hw = detectDriveHardware(storage, kind);
-        places.append(QVariantMap{
+        return QVariantMap{
             {QStringLiteral("name"), name},
             {QStringLiteral("path"), path},
             {QStringLiteral("kind"), kind},
@@ -1008,7 +1013,34 @@ void Backend::refreshPlaces() {
             {QStringLiteral("sizeText"), humanSize(total)},
             {QStringLiteral("freeText"), humanSize(free)},
             {QStringLiteral("usedShare"), total > 0 ? 1.0 - double(free) / double(total) : 0.0},
-        });
+        };
+    };
+
+    const auto add = [&](const QString &name, const QString &path, const QString &kind,
+                         const QStorageInfo &storage) {
+        if (path.isEmpty() || seen.contains(path))
+            return;
+        seen.insert(path);
+        const QString fsType = storage.isValid() ? QString::fromLatin1(storage.fileSystemType()).toLower() : QString();
+        const bool isCloud = fsType == QLatin1String("fuse.rclone")
+            || path.contains(QStringLiteral("/.cache/hylla/cloud/"));
+        const bool isNet = fsType == QLatin1String("cifs") || fsType == QLatin1String("smb3")
+            || fsType == QLatin1String("nfs") || fsType == QLatin1String("nfs4")
+            || fsType == QLatin1String("fuse.sshfs") || path.contains(QStringLiteral("/gvfs/"));
+        if (isCloud) {
+            const QString cleanName = path.section(QLatin1Char('/'), -1);
+            DriveHardware hw{QStringLiteral("cloud"), QStringLiteral("Cloud Drive"),
+                             storage.isValid() ? QString::fromLatin1(storage.device()) : QString()};
+            remotePlaces.append(makePlace(cleanName.isEmpty() ? name : cleanName, path, QStringLiteral("cloud"), storage, hw));
+            return;
+        }
+        if (isNet) {
+            DriveHardware hw{QStringLiteral("network"), QStringLiteral("Network"), fsType.toUpper()};
+            remotePlaces.append(makePlace(name, path, QStringLiteral("network"), storage, hw));
+            return;
+        }
+        const DriveHardware hw = detectDriveHardware(storage, kind);
+        places.append(makePlace(name, path, kind, storage, hw));
     };
 
     // The home folder and the root of the machine first, then every real
@@ -1064,6 +1096,7 @@ void Backend::refreshPlaces() {
     }
 
     m_places = places;
+    m_remotePlaces = remotePlaces;
     emit placesChanged();
 }
 
@@ -1319,6 +1352,44 @@ bool Backend::isRemotePath(const QString &path) const {
     return !remoteMountRoot(path).isEmpty();
 }
 
+bool Backend::isPathLoading(const QString &path) const {
+    const QString clean = QDir::cleanPath(path);
+    return m_listingPending.contains(clean) || (m_folderLoading && QDir::cleanPath(m_folder) == clean);
+}
+
+QVariantList Backend::pathBreadcrumbs(const QString &rawPath) const {
+    QVariantList out;
+    if (rawPath.trimmed().isEmpty())
+        return out;
+    const QString clean = QDir::cleanPath(rawPath);
+    const QString mountRoot = remoteMountRoot(clean);
+    if (!mountRoot.isEmpty()) {
+        out.append(QVariantMap{
+            {QStringLiteral("label"), mountRoot.section(QLatin1Char('/'), -1)},
+            {QStringLiteral("path"), mountRoot},
+            {QStringLiteral("icon"), mountRoot.contains(QStringLiteral("/cloud/")) ? QStringLiteral("cloud") : QStringLiteral("server")},
+        });
+        const QString rel = clean.mid(mountRoot.size());
+        QString cur = mountRoot;
+        for (const QString &seg : rel.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+            cur += QLatin1Char('/') + seg;
+            out.append(QVariantMap{{QStringLiteral("label"), seg}, {QStringLiteral("path"), cur}, {QStringLiteral("icon"), QStringLiteral("folder")}});
+        }
+        return out;
+    }
+    const QStringList parts = clean.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    QString cur;
+    for (int i = 0; i < parts.size(); ++i) {
+        cur += QLatin1Char('/') + parts[i];
+        out.append(QVariantMap{
+            {QStringLiteral("label"), parts[i]},
+            {QStringLiteral("path"), cur},
+            {QStringLiteral("icon"), i == 0 ? QStringLiteral("disk") : QStringLiteral("folder")},
+        });
+    }
+    return out;
+}
+
 void Backend::navigateAndSelect(const QString &folderPath, const QString &itemPath) {
     const QString cleanFolder = QDir::cleanPath(folderPath);
     m_pendingSelectPath = itemPath;
@@ -1535,10 +1606,143 @@ void Backend::setHollywoodMode(bool on) {
     m_hollywoodMode = on;
     m_settings.setValue(QStringLiteral("ui/hollywoodMode"), on);
     emit preferencesChanged();
-    if (on)
+    if (on) {
         setMessage(tr("HOLLYWOOD MODE ENGAGED // ACCESS GRANTED"));
-    else
+        playHackerSfx(QStringLiteral("engage"));
+    } else {
         setMessage(tr("Hollywood Mode off"));
+    }
+}
+
+void Backend::setHollywoodSound(bool on) {
+    if (m_hollywoodSound == on)
+        return;
+    m_hollywoodSound = on;
+    m_settings.setValue(QStringLiteral("ui/hollywoodSound"), on);
+    emit preferencesChanged();
+}
+
+void Backend::setHideOfflineTailnet(bool on) {
+    if (m_hideOfflineTailnet == on)
+        return;
+    m_hideOfflineTailnet = on;
+    m_settings.setValue(QStringLiteral("ui/hideOfflineTailnet"), on);
+    emit preferencesChanged();
+}
+
+void Backend::moveSidebarSection(int from, int to) {
+    if (from < 0 || to < 0 || from >= m_sidebarOrder.size() || to >= m_sidebarOrder.size() || from == to)
+        return;
+    m_sidebarOrder.move(from, to);
+    m_settings.setValue(QStringLiteral("ui/sidebarOrder"), m_sidebarOrder);
+    emit preferencesChanged();
+}
+
+void Backend::toggleSidebarSection(const QString &key) {
+    if (m_hiddenSidebarSections.contains(key))
+        m_hiddenSidebarSections.removeAll(key);
+    else
+        m_hiddenSidebarSections.append(key);
+    m_settings.setValue(QStringLiteral("ui/hiddenSidebarSections"), m_hiddenSidebarSections);
+    emit preferencesChanged();
+}
+
+void Backend::resetSidebarOrder() {
+    m_sidebarOrder = {QStringLiteral("favorites"), QStringLiteral("network"), QStringLiteral("library"),
+                      QStringLiteral("tools"), QStringLiteral("workspaces"), QStringLiteral("searches")};
+    m_hiddenSidebarSections.clear();
+    m_settings.setValue(QStringLiteral("ui/sidebarOrder"), m_sidebarOrder);
+    m_settings.setValue(QStringLiteral("ui/hiddenSidebarSections"), m_hiddenSidebarSections);
+    emit preferencesChanged();
+}
+
+namespace {
+
+// Synthesizes crisp 16-bit mono PCM WAV retro movie-hacker SFX once into the
+// user's cache directory (zero external assets, zero overhead when off).
+QString ensureHackerWav(const QString &kind) {
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/sfx");
+    QDir().mkpath(dir);
+    const QString filePath = dir + QLatin1Char('/') + kind + QStringLiteral(".wav");
+    if (QFileInfo::exists(filePath))
+        return filePath;
+
+    constexpr int sampleRate = 22050;
+    QVector<qint16> pcm;
+    auto appendTone = [&](double fStart, double fEnd, double secs, double amp, bool square = false) {
+        const int n = int(secs * sampleRate);
+        double phase = 0.0;
+        for (int i = 0; i < n; ++i) {
+            const double t = double(i) / double(qMax(1, n - 1));
+            const double freq = fStart + (fEnd - fStart) * t;
+            const double env = (t < 0.08 ? t / 0.08 : 1.0) * (1.0 - t * 0.85);
+            phase += 2.0 * 3.14159265358979323846 * freq / sampleRate;
+            const double wave = square ? (std::sin(phase) >= 0.0 ? 0.65 : -0.65) : std::sin(phase);
+            pcm.append(qint16(qBound(-32000.0, wave * env * amp * 32000.0, 32000.0)));
+        }
+    };
+
+    if (kind == QLatin1String("engage")) {
+        appendTone(220, 220, 0.06, 0.28, true);
+        appendTone(330, 330, 0.06, 0.28, true);
+        appendTone(440, 440, 0.06, 0.30, true);
+        appendTone(660, 880, 0.16, 0.32, false);
+    } else if (kind == QLatin1String("breach")) {
+        appendTone(523.25, 523.25, 0.055, 0.25, true);
+        appendTone(783.99, 1046.5, 0.11, 0.28, false);
+    } else if (kind == QLatin1String("scan")) {
+        appendTone(420, 1480, 0.09, 0.22, false);
+    } else if (kind == QLatin1String("transfer")) {
+        appendTone(900, 1400, 0.04, 0.22, true);
+        appendTone(1400, 700, 0.04, 0.22, true);
+        appendTone(1100, 1760, 0.08, 0.24, false);
+    } else {
+        // Crisp key/cursor chirp.
+        appendTone(1280, 980, 0.028, 0.16, true);
+    }
+
+    const quint32 dataBytes = quint32(pcm.size() * 2);
+    const quint32 riffSize = 36 + dataBytes;
+    QByteArray wav;
+    wav.reserve(44 + int(dataBytes));
+    auto put32 = [&](quint32 v) {
+        char b[4] = {char(v & 0xff), char((v >> 8) & 0xff), char((v >> 16) & 0xff), char((v >> 24) & 0xff)};
+        wav.append(b, 4);
+    };
+    auto put16 = [&](quint16 v) {
+        char b[2] = {char(v & 0xff), char((v >> 8) & 0xff)};
+        wav.append(b, 2);
+    };
+    wav.append("RIFF", 4); put32(riffSize); wav.append("WAVEfmt ", 8);
+    put32(16); put16(1); put16(1); put32(sampleRate); put32(sampleRate * 2); put16(2); put16(16);
+    wav.append("data", 4); put32(dataBytes);
+    wav.append(reinterpret_cast<const char *>(pcm.constData()), int(dataBytes));
+
+    QFile out(filePath);
+    if (out.open(QIODevice::WriteOnly))
+        out.write(wav);
+    return filePath;
+}
+
+} // namespace
+
+void Backend::playHackerSfx(const QString &kind) {
+    if (!m_hollywoodMode || !m_hollywoodSound)
+        return;
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        return;
+    static const QString player = [] {
+        for (const char *cmd : {"pw-play", "paplay", "aplay"}) {
+            const QString found = QStandardPaths::findExecutable(QString::fromLatin1(cmd));
+            if (!found.isEmpty())
+                return found;
+        }
+        return QString();
+    }();
+    if (player.isEmpty())
+        return;
+    const QString wav = ensureHackerWav(kind);
+    QProcess::startDetached(player, {wav});
 }
 
 void Backend::copyEmail(const QString &address) {
@@ -3543,8 +3747,10 @@ QVariantList Backend::listing(const QString &path) const {
     const QString clean = QDir::cleanPath(path);
     const bool remote = !remoteMountRoot(clean).isEmpty();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    const qint64 ttl = remote ? 30000 : 1500;
-    if (const auto it = m_listingCache.constFind(clean); it != m_listingCache.constEnd() && (now - it.value().first) < ttl)
+    const qint64 ttl = remote ? 300000 : 1500;
+    const auto it = m_listingCache.constFind(clean);
+    const bool hasCached = (it != m_listingCache.constEnd());
+    if (hasCached && (now - it.value().first) < ttl)
         return it.value().second;
 
     if (remote) {
@@ -3569,7 +3775,9 @@ QVariantList Backend::listing(const QString &path) const {
                     Qt::QueuedConnection);
             });
         }
-        return {};
+        // Stale-while-revalidate: keep showing last known rows while refreshing
+        // in the background so ancestor cloud columns NEVER flash "Empty"!
+        return hasCached ? it.value().second : QVariantList{};
     }
 
     QVariantList rows = buildListingRows(clean, m_showHidden, false);

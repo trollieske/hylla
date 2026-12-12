@@ -95,7 +95,7 @@ Item {
             asynchronous: true
             cache: true
             smooth: true
-            visible: status === Image.Ready
+            visible: status === Image.Ready && implicitWidth > 0
         }
 
         Column {

@@ -1,291 +1,147 @@
-# Hylla
+# HYLLA ·
 
-**Your files, on shelves you can see.**
+**The file manager Linux deserved — Finder's calm, Windows Explorer's muscle, zero bloat, and a secret Hollywood Hacker Mode.**
 
-Hylla is a file manager for Omarchy that starts from what you *have* rather
-than where you put it. One shelf per kind of file, a search that understands
-plain English, a mosaic of the disk that makes the big files impossible to
-miss, and a clean up that only ever moves things to the trash.
+Hylla (*Norwegian for "the shelf"*) is a native C++ / Qt 6 file manager built for **Omarchy** and **Arch Linux**. It starts from a radical premise: you shouldn't need three different apps, a terminal window, and a PhD in `find` flags just to locate *"that PDF from last week over 2 MB"*, unpack a 1998 split `.r00` RAR archive, see what is eating 40 GB of your NVMe, or browse your Google Drive without freezing your desktop.
 
-![Hylla at home: what the library weighs, what is free on the disk, and a shelf for every kind of file](docs/home.png)
+No Electron. No accounts. No cloud tracking. No permanent deletes. Live Omarchy themes (dark & light), live language switching, and sub-millisecond local search.
 
-## Why another file manager
+![Hylla My Computer: hardware-aware M.2 NVMe & SSD drive cards, sculpted Cloud volumes, and live storage overview](docs/home.png)
 
-Folders answer "where did I put it". Most of the time you don't remember — you
-remember *what* it was: a PDF from last week, the screenshot with the Wi-Fi
-password in it, the .dmg you already installed, the file that is eating 30 GB.
-Hylla is built around those questions, and stays out of the way of the files
-themselves: nothing is moved, renamed or uploaded unless you say so.
+---
 
-It follows the desktop: the theme's whole palette (light or dark), Hyprland's
-window rounding, the Omarchy language, the same `.desktop` entries the launcher
-uses, and the same trash.
+## Why switch to Hylla?
 
-![The welcome, once: what it is for, in four sentences](docs/welcome.png)
+Most Linux file managers make you choose between **"pretty but missing half the features"** and **"looks like a cockpit from 1997"**. Hylla refuses that trade-off:
 
-## What it does
+- **Columns by default — done properly.** macOS Finder-style Miller columns with two-tier selection (quiet trail in parent columns, vibrant accent on the active file), resizable dividers, full arrow-key navigation across every layout, mini thumbnails, and zero clipped panes.
+- **Tabs, Split Panes & Editable Path Bar.** `Ctrl+T` for tabs (hidden when you only need one), `Ctrl+Alt+N` for a side-by-side Split Pane with two-way drag & drop, and `Ctrl+L` to turn the bottom Finder Path Bar into a Windows Explorer-style address bar on the spot.
+- **Real lasso selection & real drag-and-drop.** Drag a marquee box across files in Columns, List, or Grid; click outside to deselect cleanly. Drag onto Favorites, Trash, Downloads, Tabs, Path Bar segments, or Split Panes with crisp glowing drop targets, spring-loaded folders, and seamless `Alt+Drag` (or edge-drag) straight out to browsers, mail, and chat apps.
+- **Hardware-aware Volumes & sculpted Cloud Cards.** Hylla inspects `/sys/block` (even through LUKS/dm-crypt) and renders your actual hardware — M.2 NVMe blades with gold M-key pins and model numbers, 2.5" SATA SSDs, spinning HDD platters, USB sticks, and SD cards — while mounted cloud drives get their own atmospheric Cloud Volume cards so Google Drive never pretends to be a physical SSD.
+- **1-click Cloud, Tailnet & Network (100% opt-in).** Nothing clutters your sidebar until you turn it on. Sign in via browser OAuth to **Google Drive**, **OneDrive**, **Dropbox**, **pCloud**, and **Box**, or connect **Nextcloud / WebDAV**, **Proton Drive**, **Mega**, **iCloud**, **rclone**, **Tailscale Tailnet** peers (offline devices hidden cleanly by default), and **SMB / SFTP / FTP** shares (`Ctrl+K`). Cloud browsing runs asynchronously off the GUI thread with stale-while-revalidate caching — no frozen windows.
+- **Search the way a human talks — locally, in under a millisecond.** Type `pdfs from last week over 2 mb`, `screenshots from i går`, `store videoer`, `faktura`, `from github`, or `"board deck" -draft`. Hylla indexes words **inside** PDFs (`pdftotext`), Office documents (`.docx`, `.odt`, `.pptx`, `.xlsx`), plain text/code, and **screenshots via local Tesseract OCR**, with bilingual English/Norwegian concepts and automatic typo tolerance.
+- **A real Universal Archive Browser & Extractor.** Double-click any archive to peek inside, filter files, unlock passwords, and unpack cleanly into a subfolder. Speaks **ZIP, 7Z, TAR (gz/xz/zst/bz2), ISO, CAB**, modern split **`.part1.rar`**, and even ancient multi-part **`.rar` + `.r00`/`.r01`** archives from the golden era of LAN parties.
+- **Power tools without toolbar clutter.** Press **`Ctrl+Shift+P`** for the Command Palette: **Batch Rename** (Find & Replace, Regex, Prefix/Suffix, Number Sequences with live diff preview), **Saved Workspaces** (tabs + split pane + layout), **non-destructive Image Quick Actions** (Rotate 90°, convert to WebP/PNG/JPG beside the original), and a `--chooser` file-picker mode.
+- **Storage Mosaic, Smart Duplicates & Trash-Safe Clean Up.** Every file drawn as a rectangle sized by its real disk share, SHA-256 + 128-bit perceptual duplicate detection that **never** false-matches your terminal screenshots as "look-alike photos", and a Clean Up view that only ever moves things to the system Trash.
+- **Customizable Sidebar.** Reorder or hide any sidebar section in **Settings → Sidebar** (`Ctrl+,`). Want Cloud & Network right at the top? Two clicks.
+- **🎬 Hollywood Mode (`Ctrl+Shift+H`).** Strictly optional, 0% CPU when off, 1000% unnecessary when on: CRT scanlines, falling Matrix hex rain, sweeping neon laser beam, absurd live mainframe logs (*"ROUTING PACKETS: OSLO → TOKYO → ORBITAL-7"*), `ACCESS GRANTED` flash banners, and synthesized retro PipeWire hacker sound effects. Because organizing spreadsheets should feel like hacking the Gibson.
 
-- **A shelf for every kind of file.** Images, Videos, Music, Documents,
-  Archives and Apps, each with how many and how much space.
-- **Storage, as a mosaic.** Every file a rectangle whose area is its share of
-  the disk, colored by kind, with the biggest files listed and weighed beside
-  it. The file that is eating your disk is impossible to miss. Click to pick
-  one, Ctrl-click to pick several, right-click for the full menu, and pack or
-  trash a whole selection from the bar that appears.
-- **Search the way you would say it.** `pdfs from last week over 5 mb`,
-  `screenshots from i går`, `store videoer`, `writing apps`, `from github`.
-  Hylla reads type, age, size, where a download came from and what word means
-  what, shows what it understood as chips, and lets you take a chip back out.
-- **The words inside a picture.** Screenshots and photos are read on this
-  machine with tesseract, so searching for a word you saw once in an image
-  finds the image. A PDF or an office document is read the same way, through
-  its own text.
-- **Apps are the applications this machine can launch**, read from the same
-  `.desktop` entries the launcher uses (your own, the system's and flatpak's),
-  with their own icons. Opening one starts it; it is never moved to the trash,
-  because it isn't the user's file.
-- **Duplicates.** The same file twice, by its contents (SHA-256), and
-  look-alike photos, by what they look like. One copy is kept; you choose which.
-- **Clean Up.** Old installers, forgotten downloads, old screenshots, big old
-  videos and huge files, each reviewed in a list with what it weighs before
-  anything moves.
-- **A real file manager, and the whole machine.** `Ctrl+E` opens Computer:
-  every mounted volume with its free space, and a field for any path. Folders
-  outside the library open in the same window, with the same search, quick
-  look and menu, and `Ctrl+H` shows hidden files. Backspace goes back to where
-  you were; `Alt+Up` walks up the tree; right-clicking the empty space of a
-  folder gives new folder, paste, a terminal and hidden files.
-- **Favorites, and things you can drop on them.** Drag a folder onto the
-  sidebar to keep it there (or press `+`). Drag one file or fifty onto a
-  favorite, onto a folder card, onto a breadcrumb or onto a volume in Computer
-  and they move there — from this app or from any other, one at a time or all
-  at once. A name that is already there stops the move instead of overwriting.
-- **Three ways to look at a folder** — a grid of cards, a list with columns you
-  can size, and **columns** that step through the tree the way the Finder does:
-  the folders above, this one, and what is picked inside it.
-- **A real file manager's habits.** Grid or list, click-to-sort columns,
-  breadcrumbs that navigate and take drops, back / forward / up, `F5` to read a
-  folder again, multi-select with a count of what is picked, `Ctrl+X` / `Ctrl+C`
-  / `Ctrl+V` for moving and copying (cut files show dimmed until pasted),
-  `Ctrl+Z` to undo the last move, copy, rename, folder or trash, rename, new
-  folder, compress and extract, a terminal here, quick look, an inspector and a
-  music player. Renaming happens in the row (`F2`), columns can be dragged
-  wider and hidden from the header's menu, and a folder has no size of its own
-  until you ask for one (*Calculate size*); the inspector says how many things
-  are in it meanwhile. Big copies and moves show a progress bar with a stop
-  button.
-- **A small window over everything else.** `hylla --quick` is one field, the
-  matches, and gone.
+![Finder-style columns with Inspector and Quick Actions](docs/columns.png)
 
-![Storage as a mosaic: every file's area is its size, in its kind's color](docs/storage.png)
+![Storage as a treemap mosaic — the 30 GB culprit has nowhere to hide](docs/storage.png)
 
-![Computer: every volume, its free space, and any path you type](docs/computer.png)
+![Hollywood Mode: completely unnecessary, deeply satisfying](docs/hollywood.png)
 
-Nothing is ever deleted outright: everything goes to the trash, and the trash
-can be looked through and put back from inside Hylla. Nothing leaves the
-machine: no account, no uploads, no network at all.
+---
 
-## Shortcuts
+## How Hylla compares
 
-| Key | What it does |
-| --- | --- |
-| `↑` `↓` `←` `→` | Move through the shelf |
-| `Space` | Quick look at the file |
-| `Return` | Open it |
-| `Shift+Return` | Show it in its folder |
-| `Delete` | Move it (or everything picked) to the trash |
-| `/` or `Ctrl+F` | Search |
-| `Ctrl+A` | Pick every file in the section |
-| `Ctrl` click / `Shift` click | Pick one / a run of them |
-| `G` / `L` | Grid or list |
-| `+` / `−`, `Ctrl`+wheel, pinch | Bigger or smaller cards |
-| `S` | Change what it is sorted by |
-| `I` | Show or hide the inspector |
-| `H` | Home |
-| `1` … `6` | Images, Videos, Music, Documents, Archives, Apps |
-| `R` | Recents |
-| `T` | Storage |
-| `D` | Duplicates |
-| `C` | Clean Up |
-| `F2` | Rename |
-| `Ctrl+D` | Save this search to the sidebar |
-| `Ctrl+,` | Smart search settings |
-| `Ctrl+E` | Computer: every volume and folder |
-| `Ctrl+H` | Show hidden files |
-| `Shift+F10` | The menu for the selection |
-| `Ctrl+C` / `Ctrl+X` | Copy or cut what is picked |
-| `Ctrl+V` | Paste into this folder |
-| `Ctrl+Z` | Undo the last thing done to a file |
-| `F5` | Read the folder and the library again |
-| `F2` | Rename in place |
-| `Ctrl+Right` / `Alt+Right` | Forward again |
-| `Ctrl+Shift+N` | New folder |
-| `Ctrl+Alt+T` | Open a terminal here |
-| `Backspace` | Back, to where you were |
-| `Alt+Up` | The folder above |
-| `?` | Every shortcut |
-| `Q` | Quit |
+| Capability | **Hylla** | macOS Finder | Windows Explorer | Omarchy Folio | Bloom |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Finder Columns + Tabs + Split Pane | **Yes** | Columns/Tabs | Tabs | Columns/Split | Yes |
+| Natural-language search + PDF/Office/OCR | **Yes** | Spotlight | Slow | No | No |
+| Hardware-aware Disk + Cloud Volume cards | **Yes** | No | No | No | No |
+| 1-click Browser OAuth Cloud + Tailnet + SMB/SFTP | **Yes (opt-in)** | Partial | OneDrive | Partial | Partial |
+| Universal Archive Browser (incl. split `.r00` RAR) | **Yes** | No | Basic | Preview | ZIP |
+| Batch Rename (Regex/Sequence) & Workspaces | **Yes** | Basic | No | No | Yes |
+| Storage Treemap + Screenshot-safe Duplicates | **Yes** | No | No | No | Treemap |
+| Command Palette (`Ctrl+Shift+P`) | **Yes** | No | No | No | No |
+| Native C++ / Qt 6 + Live Omarchy Themes | **Yes** | macOS only | Windows only | Yes | macOS only |
+| Synthesized Retro Hacker Hollywood Mode | **Obviously** | No | No | No | No |
 
-Right-click anything for the rest: quick look, open, show in folder, open a
-terminal here, compress to a .zip, extract here, copy, copy path, pin the
-folder, paste, new folder, put back (in the trash), empty the trash, rename,
-move to the trash.
-
-## Search
-
-| You type | Hylla reads |
-| --- | --- |
-| `pdfs from last week over 5 mb` | PDFs, this week, over 5 MB |
-| `screenshots over 2 mb` | Screenshots, over 2 MB |
-| `bilder fra i fjor` | Images, this year (or last) |
-| `store videoer` | Videos over 100 MB |
-| `from github` | Downloads from github.com |
-| `writing apps` | Applications that write: Write, WordCraft, Hype |
-| `nettleser` | A browser, whatever language the entry speaks |
-| `invoice .pdf` | A name, and a kind of file |
-| `notater eldre enn 30 dager` | Older than 30 days |
-| `3 days ago` | That day |
-| `pdfs not screenshots` | PDFs, never screenshots |
-| `"board deck"` | Those two words together |
-| `largest videos in downloads` | Videos in Downloads, biggest first |
-
-### What the words match
-
-Names, folders, what an entry says about itself (an app's keywords and comment,
-a download's source) and the text inside the file — read once and cached, for
-PDFs, Office documents, plain text and screenshots. Words are matched in
-English, Norwegian and Danish with stemming (`writing` finds `Write`) and
-without caring about accents (`cafe` finds *Café*); names come first in the
-order. If nothing matches as spelled, the search tries once more allowing one
-letter to be wrong, added or missing, so `invoce` still finds *invoice*.
-
-This is all local: no model, no network, nothing uploaded. It is not semantic
-search — a sentence that means "budget" without saying it will not find
-*budsjett* — and that is what the optional model below is for.
-
-![A search understood as chips: over 2 MB, this week, PDFs](docs/search.png)
-
-![With the field empty, a few sentences the search understands](docs/suggestions.png)
-
-### Smart search, if you want one
-
-The grammar and the local text index cover the everyday cases without any
-model. For the sentences they don't — synonyms, moods, "the thing I sent to the
-landlord" — there is an optional model, **off by default**, that turns a
-sentence into those same filters. It
-is given **the words you type and nothing else**: no file names, no paths, no
-text out of any file. It answers with a filter, and Hylla does the matching
-itself. Point it at OpenRouter (your key is kept in
-`~/.config/hylla/settings.ini`, readable by you alone) or at a model running on
-this machine (Ollama, LM Studio, anything with an OpenAI-compatible endpoint).
-The sparkle in the search field opens the settings; while it is on, a sentence
-the grammar found nothing for is offered to the model after a moment.
-
-The same search works from the command line, for an agent or a keybinding:
-
-```bash
-hylla --query "pdfs from last week over 5 mb"
-hylla ~/Downloads          # open a folder, the way a file manager does
-hylla --section storage    # or any section: trash, duplicates, cleanup, apps…
-hylla --quick              # the small search window, over whatever you are doing
-```
-
-For the small window, one line in `~/.config/hypr/bindings.lua` and one window
-rule in `~/.config/hypr/hyprland.lua`:
-
-```lua
-o.bind("SUPER + SLASH", "Quick search", "hylla --quick")
-hl.window_rule({ match = { class = "^(hylla)$", title = "^(Quick Search)$" }, float = true, center = true })
-```
-
-![Hylla's small search window, over whatever you are doing](docs/quick.png)
-
-## Where the library comes from
-
-Files come from the XDG folders — `Downloads`, `Documents`, `Pictures`,
-`Videos`, `Music`, `Desktop` — and any folder you pin from the sidebar. A
-folder pointed at your home directory is skipped, so pointing Desktop at `~`
-does not mean indexing all of it. Folders that belong to a program (`.cache`,
-`node_modules`, `steamapps`, `Snap`, `target`, `build`) are not walked into.
-
-Applications come from `$XDG_DATA_DIRS/applications` (your own entries first),
-plus flatpak's exported entries; an entry with `NoDisplay=true`, one whose
-`Type` isn't `Application`, and one whose `TryExec` isn't installed are left
-out.
-
-Drag a folder onto **Favorites** in the sidebar to keep it, or press the `+`
-beside the heading to pin the folder you are in. Right-click a favorite to
-unpin it, open a terminal there, or copy its path.
+---
 
 ## Install
 
-On Omarchy, once the package is in `omarchy-pkgs`:
+### Arch Linux & Omarchy (1 command from source / PKGBUILD)
 
 ```bash
-omarchy-pkg-add hylla
+git clone https://github.com/trollieske/hylla /tmp/hylla && cd /tmp/hylla/packaging/aur && makepkg -si
 ```
 
-On Arch (or Omarchy, meanwhile), from the AUR recipe in this repository:
+### Build directly from source
 
-```bash
-yay -S hylla
-```
-
-Or from source, which needs nothing that a stock Omarchy install doesn't
-already have:
+Everything Hylla needs is already on a standard Omarchy install:
 
 ```bash
 git clone https://github.com/trollieske/hylla && cd hylla
 bin/build
-sudo cmake --install build --prefix /usr     # or: cmake --install build --prefix ~/.local
+cmake --install build --prefix ~/.local   # or: sudo cmake --install build --prefix /usr
 ```
 
-### What it uses
-
-Everything Hylla calls is a tool Omarchy already carries, and a missing one
-shows up as a card without a picture rather than as a crash.
-
-| Tool | Package | For |
-| --- | --- | --- |
-| Qt 6 (base, declarative, svg, wayland, multimedia) | `qt6-base` `qt6-declarative` `qt6-svg` `qt6-wayland` `qt6-multimedia` | the window itself |
-| `gio` | `glib2` | the trash: moving, restoring, emptying |
-| `ffmpegthumbnailer` | `ffmpegthumbnailer` | video thumbnails |
-| `ffprobe` | `ffmpeg` | duration and dimensions |
-| `pdftoppm` | `poppler` | a PDF's first page |
-| `tesseract` | `tesseract` | the words inside pictures |
-| `zip`, `unzip` | `zip`, `unzip` | compressing and unpacking |
-| `bsdtar` | `libarchive` | unpacking tar and zip |
-| `7z` | `p7zip` | unpacking 7z and rar |
-| `xdg-terminal-exec` | `xdg-terminal-exec` | a terminal in the folder you asked for |
-
-## Building and testing
+### Quick Search Popup (`hylla --quick`) & File Chooser (`hylla --chooser`)
 
 ```bash
-bin/build     # cmake into build/
-bin/test      # builds, then the tests offscreen
+hylla ~/Documents                                    # open a folder
+hylla --query "pdfs from last week over 2 mb"        # jump straight to a search
+hylla --section storage                              # open the disk mosaic
+hylla --quick                                        # Spotlight-style floating search
+hylla --chooser                                      # print selected path to stdout
 ```
 
-The tests cover the index, the search grammar, the treemap, the trash, the
-duplicates, rename, compress/unpack, the theme and translator, and the real
-window loaded offscreen in the Omarchy language and theme — 32 of them, no
-network and no user files.
+![Quick Search popup over whatever you are doing](docs/quick.png)
 
-## Translations
+---
 
-`src/i18n/en.json` lists every string the app translates; `no.json` is
-Norwegian. A language is picked under Omarchy's Setup > Region > Language and
-followed live. After changing a string in the sources:
+## Keyboard shortcuts
+
+Press **`?`** anywhere in Hylla for the full cheat sheet, or **`Ctrl+Shift+P`** to run any command by name.
+
+| Shortcut | Action |
+| --- | --- |
+| `↑` `↓` `←` `→` | Navigate seamlessly across Columns, List, or Grid |
+| `Space` | Quick Look (images, video, audio, PDFs, text) |
+| `Return` | Open file, enter folder, or browse archive |
+| `/` or `Ctrl+F` | Plain-English / Norwegian search |
+| `Ctrl+1` / `Ctrl+2` / `Ctrl+3` | Grid / List / Columns view |
+| `Ctrl+T` / `Ctrl+W` / `Ctrl+Tab` | New tab / Close tab / Next tab |
+| `Ctrl+Alt+N` | Toggle side-by-side Split Pane |
+| `Ctrl+L` | Edit path inline in the bottom Path Bar |
+| `Ctrl+K` | Connect to server (SMB, SFTP, WebDAV, FTP) |
+| `Ctrl+Shift+P` | Command Palette (batch rename, workspaces, actions) |
+| `Ctrl+,` | Settings (General, Network & Cloud, Search, Sidebar, Library) |
+| `F2` | Inline rename (1 file) or Batch Rename (2+ selected) |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / Cut / Paste |
+| `Ctrl+Z` | Undo last move, copy, rename, new folder, or trash |
+| `Delete` | Move selection to Trash (never permanently deletes) |
+| `Ctrl+H` | Toggle hidden dotfiles |
+| `Ctrl+P` | Pin current folder to Favorites |
+| `I` | Toggle Inspector & Quick Actions |
+| `T` / `D` / `C` | Storage Map / Duplicates / Clean Up |
+| `Ctrl+Shift+H` | Toggle **Hollywood Mode** 🎬 |
+| `?` / `Q` | Shortcuts overlay / Quit |
+
+---
+
+## Plain-English & Norwegian Search
+
+| Query | What Hylla understands |
+| --- | --- |
+| `pdfs from last week over 2 mb` | PDFs modified in the last 7 days, > 2 MB |
+| `screenshots over 1 mb` | Screenshots only, > 1 MB |
+| `bilder fra i fjor` | Images from the last year |
+| `faktura` / `leiekontrakt` / `budsjett` | Bilingual concept search (matches invoices, leases, budgets, etc.) |
+| `from github` | Downloads with `user.xdg.origin.url` from `github.com` |
+| `pdfs not screenshots` / `"board deck" -draft` | Quoted exact phrases & exclusions |
+| `oldest pdfs` / `largest videos in downloads` | Filters + automatic sort order |
+
+![Search understood as removable chips](docs/search.png)
+
+---
+
+## Building & Testing
 
 ```bash
-scripts/i18n-sync.py        # updates en.json and fills new keys in every catalog
-scripts/i18n-sync.py --check
+bin/build     # CMake release build into build/
+bin/test      # Builds and runs all 45 automated tests offscreen (zero network, zero user files)
 ```
 
-## Working on it
+---
 
-`docs/HANDOVER.md` is the map: the architecture, the traps this app already paid
-for, how a release is cut and packaged, and what is next.
+## Feedback & Contact
 
-## Licence
+Thank you for trying **Hylla**! If you enjoy it — or have ideas, bug reports, or praise — feel free to send a note to **tomerik@larsendatasupport.no** or open an issue on GitHub.
 
-MIT. See [LICENSE](LICENSE).
+## License
+
+MIT — see [LICENSE](LICENSE).

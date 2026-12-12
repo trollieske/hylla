@@ -99,6 +99,46 @@ Item {
             backend.select(shelfEntries[0].row);
     }
 
+    function stepVertical(delta) {
+        if (folderMode) {
+            if (columns.length === 0)
+                return;
+            const rows = columns[columns.length - 1].rows || [];
+            if (rows.length === 0)
+                return;
+            const curPath = (backend.current && backend.current.path) ? String(backend.current.path) : "";
+            let idx = -1;
+            for (let i = 0; i < rows.length; ++i) {
+                if (rows[i].path === curPath) {
+                    idx = i;
+                    break;
+                }
+            }
+            const next = idx < 0 ? (delta >= 0 ? 0 : rows.length - 1)
+                                 : Math.max(0, Math.min(rows.length - 1, idx + delta));
+            const targetPath = rows[next].path;
+            const rowIdx = backend.rowForPath(targetPath);
+            if (rowIdx >= 0) {
+                win.picked = ({});
+                backend.select(rowIdx);
+            }
+        } else {
+            if (shelfEntries.length === 0)
+                return;
+            let idx = -1;
+            for (let i = 0; i < shelfEntries.length; ++i) {
+                if (shelfEntries[i].row === backend.selectedIndex) {
+                    idx = i;
+                    break;
+                }
+            }
+            const next = idx < 0 ? (delta >= 0 ? 0 : shelfEntries.length - 1)
+                                 : Math.max(0, Math.min(shelfEntries.length - 1, idx + delta));
+            win.picked = ({});
+            backend.select(shelfEntries[next].row);
+        }
+    }
+
     function stepRight() {
         const current = backend.current || ({});
         if (folderMode) {
@@ -450,7 +490,7 @@ Item {
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                         smooth: true
-                                        visible: status === Image.Ready
+                                        visible: status === Image.Ready && implicitWidth > 0
                                     }
                                 }
 
@@ -591,12 +631,63 @@ Item {
                     }
                 }
 
-                // Calm empty-folder or cloud-loading indicator.
+                readonly property bool colLoading: (column.modelData.last && backend.folderLoading) || backend.isPathLoading(column.modelData.path)
+
+                // Prominent cloud/network loading bar at top of column while fetching.
+                Item {
+                    visible: column.colLoading
+                    anchors.top: colHeader.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 3
+                    clip: true
+                    z: 20
+
+                    Rectangle {
+                        id: loadSlide
+                        width: Math.max(48, parent.width * 0.42)
+                        height: 3
+                        radius: 1.5
+                        color: theme.accent
+                        x: -width
+
+                        NumberAnimation on x {
+                            from: -loadSlide.width
+                            to: column.width
+                            duration: 950
+                            loops: Animation.Infinite
+                            running: column.colLoading && view.visible
+                            easing.type: Easing.InOutQuad
+                        }
+                    }
+                }
+
+                // Clear centered cloud-loading pill OR calm empty-folder label.
+                Rectangle {
+                    visible: column.colLoading && column.modelData.rows.length === 0
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: 15
+                    height: 30
+                    width: loadPillRow.implicitWidth + 22
+                    radius: Style.chipRadius
+                    color: Style.accentSoft
+                    border.width: 1
+                    border.color: Style.accentHairline
+
+                    Row {
+                        id: loadPillRow
+                        anchors.centerIn: parent
+                        spacing: 7
+                        Glyph { anchors.verticalCenter: parent.verticalCenter; name: "cloud"; size: 13; color: theme.accent }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Loading from cloud…"); font.pixelSize: 11; font.weight: Font.Medium; color: theme.foreground }
+                    }
+                }
+
                 Text {
                     anchors.centerIn: parent
                     anchors.verticalCenterOffset: 15
-                    visible: column.modelData.rows.length === 0
-                    text: column.modelData.last && backend.folderLoading ? qsTr("Loading…") : qsTr("Empty")
+                    visible: !column.colLoading && column.modelData.rows.length === 0
+                    text: qsTr("Empty")
                     font.pixelSize: 11
                     color: Style.muted
                 }
@@ -1151,7 +1242,7 @@ Item {
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
                                 smooth: true
-                                visible: status === Image.Ready
+                                visible: status === Image.Ready && implicitWidth > 0
                             }
                             Glyph {
                                 anchors.centerIn: parent

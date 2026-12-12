@@ -151,6 +151,7 @@ Item {
                         { icon: "columns", label: qsTr("General") },
                         { icon: "network", label: qsTr("Network & Cloud") },
                         { icon: "sparkle", label: qsTr("Search & AI") },
+                        { icon: "list", label: qsTr("Sidebar") },
                         { icon: "storage", label: qsTr("Library") }
                     ]
 
@@ -238,6 +239,7 @@ Item {
                         text: settingsView.tabIndex === 0 ? qsTr("General")
                             : settingsView.tabIndex === 1 ? qsTr("Network, Tailnet & Cloud")
                             : settingsView.tabIndex === 2 ? qsTr("Search & AI")
+                            : settingsView.tabIndex === 3 ? qsTr("Sidebar")
                             : qsTr("Library")
                         font.pixelSize: 15
                         font.weight: Font.DemiBold
@@ -376,11 +378,22 @@ Item {
 
                         SettingRow {
                             title: qsTr("Hollywood Mode")
-                            subtitle: qsTr("Over-the-top movie-hacker scanlines, neon telemetry & ACCESS GRANTED flashes (Ctrl+Shift+H)")
+                            subtitle: qsTr("Over-the-top movie-hacker scanlines, Matrix rain, neon telemetry & ACCESS GRANTED flashes (Ctrl+Shift+H)")
                             Switch {
                                 checked: backend.hollywoodMode
                                 focusPolicy: Qt.NoFocus
                                 onToggled: backend.setHollywoodMode(checked)
+                            }
+                        }
+
+                        SettingRow {
+                            visible: backend.hollywoodMode
+                            title: qsTr("Hollywood sound effects")
+                            subtitle: qsTr("Synthesized retro terminal chirps and ACCESS GRANTED chimes via PipeWire")
+                            Switch {
+                                checked: backend.hollywoodSound
+                                focusPolicy: Qt.NoFocus
+                                onToggled: backend.setHollywoodSound(checked)
                             }
                         }
 
@@ -449,6 +462,17 @@ Item {
                                 checked: backend.tailnetEnabled
                                 focusPolicy: Qt.NoFocus
                                 onToggled: backend.setTailnetEnabled(checked)
+                            }
+                        }
+
+                        SettingRow {
+                            visible: backend.tailnetEnabled
+                            title: qsTr("Hide offline Tailnet devices")
+                            subtitle: qsTr("Keep the sidebar clean by showing only online Tailnet machines")
+                            Switch {
+                                checked: backend.hideOfflineTailnet
+                                focusPolicy: Qt.NoFocus
+                                onToggled: backend.setHideOfflineTailnet(checked)
                             }
                         }
 
@@ -698,7 +722,94 @@ Item {
                     }
                 }
 
-                // ------------------------------------------ Tab 3: Library
+                // ------------------------------------------ Tab 3: Sidebar
+                Flickable {
+                    clip: true
+                    contentHeight: sbCol.implicitHeight + 36
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                    ColumnLayout {
+                        id: sbCol
+                        x: 22
+                        y: 14
+                        width: parent.width - 44
+                        spacing: 6
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr("Choose the order and visibility of sections in your sidebar. Changes apply immediately.")
+                            font.pixelSize: 11
+                            color: Style.secondary
+                            wrapMode: Text.Wrap
+                            Layout.bottomMargin: 6
+                        }
+
+                        Repeater {
+                            model: backend.sidebarOrder
+
+                            delegate: Item {
+                                id: ordRow
+                                required property string modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                implicitHeight: 44
+
+                                readonly property string labelText: modelData === "favorites" ? qsTr("Favorites")
+                                    : modelData === "network" ? qsTr("Network & Cloud")
+                                    : modelData === "library" ? qsTr("Library")
+                                    : modelData === "tools" ? qsTr("Tools")
+                                    : modelData === "workspaces" ? qsTr("Workspaces")
+                                    : qsTr("Saved searches")
+                                readonly property bool isShown: backend.hiddenSidebarSections.indexOf(modelData) < 0
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    spacing: 8
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: ordRow.labelText
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        color: ordRow.isShown ? theme.foreground : Style.muted
+                                    }
+
+                                    ChoicePill {
+                                        label: "↑"
+                                        selected: false
+                                        opacity: ordRow.index > 0 ? 1 : 0.35
+                                        onClicked: if (ordRow.index > 0) backend.moveSidebarSection(ordRow.index, ordRow.index - 1)
+                                    }
+                                    ChoicePill {
+                                        label: "↓"
+                                        selected: false
+                                        opacity: ordRow.index < backend.sidebarOrder.length - 1 ? 1 : 0.35
+                                        onClicked: if (ordRow.index < backend.sidebarOrder.length - 1) backend.moveSidebarSection(ordRow.index, ordRow.index + 1)
+                                    }
+                                    Switch {
+                                        checked: ordRow.isShown
+                                        focusPolicy: Qt.NoFocus
+                                        onToggled: backend.toggleSidebarSection(ordRow.modelData)
+                                    }
+                                }
+
+                                Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: Style.hairline; opacity: 0.7 }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.topMargin: 10
+                            ChoicePill {
+                                label: qsTr("Reset order")
+                                selected: false
+                                onClicked: backend.resetSidebarOrder()
+                            }
+                        }
+                    }
+                }
+
+                // ------------------------------------------ Tab 4: Library
                 Flickable {
                     clip: true
                     contentHeight: libCol.implicitHeight + 36

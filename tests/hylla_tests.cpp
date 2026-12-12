@@ -1404,6 +1404,17 @@ private slots:
         root->setProperty("dragActive", false);
         QTRY_VERIFY(!ghost->property("visible").toBool());
 
+        // Sidebar section ordering and clean cloud path breadcrumbs.
+        QVERIFY(backend.hideOfflineTailnet());
+        QVERIFY(backend.sidebarOrder().size() >= 6);
+        const QString firstSec = backend.sidebarOrder().first();
+        backend.moveSidebarSection(0, 1);
+        QCOMPARE(backend.sidebarOrder().at(1), firstSec);
+        backend.resetSidebarOrder();
+        const QVariantList cloudCrumbs = backend.pathBreadcrumbs("/home/user/.cache/hylla/cloud/Google-Drive/Projects/2026");
+        QCOMPARE(cloudCrumbs.size(), 3);
+        QCOMPARE(cloudCrumbs.first().toMap().value("label").toString(), QString("Google-Drive"));
+
         // Clicking a file in an ancestor column returns to that folder and selects it.
         backend.navigate(dir.path());
         QTRY_VERIFY(backend.fileCount() > 0);

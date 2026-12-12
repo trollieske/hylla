@@ -115,6 +115,11 @@ class Backend : public QObject {
     Q_PROPERTY(bool springLoaded READ springLoaded NOTIFY preferencesChanged)
     Q_PROPERTY(bool showSidebarCounts READ showSidebarCounts NOTIFY preferencesChanged)
     Q_PROPERTY(bool hollywoodMode READ hollywoodMode NOTIFY preferencesChanged)
+    Q_PROPERTY(bool hollywoodSound READ hollywoodSound NOTIFY preferencesChanged)
+    Q_PROPERTY(bool hideOfflineTailnet READ hideOfflineTailnet NOTIFY preferencesChanged)
+    Q_PROPERTY(QStringList sidebarOrder READ sidebarOrder NOTIFY preferencesChanged)
+    Q_PROPERTY(QStringList hiddenSidebarSections READ hiddenSidebarSections NOTIFY preferencesChanged)
+    Q_PROPERTY(QVariantList remotePlaces READ remotePlaces NOTIFY placesChanged)
     // Universal Archive browser & saved Workspaces.
     Q_PROPERTY(QVariantMap archiveInfo READ archiveInfo NOTIFY archiveChanged)
     Q_PROPERTY(bool archiveBusy READ archiveBusy NOTIFY archiveChanged)
@@ -197,6 +202,11 @@ public:
     bool springLoaded() const { return m_springLoaded; }
     bool showSidebarCounts() const { return m_showSidebarCounts; }
     bool hollywoodMode() const { return m_hollywoodMode; }
+    bool hollywoodSound() const { return m_hollywoodSound; }
+    bool hideOfflineTailnet() const { return m_hideOfflineTailnet; }
+    QStringList sidebarOrder() const { return m_sidebarOrder; }
+    QStringList hiddenSidebarSections() const { return m_hiddenSidebarSections; }
+    QVariantList remotePlaces() const { return m_remotePlaces; }
     QVariantMap archiveInfo() const { return m_archiveInfo; }
     bool archiveBusy() const { return m_archiveBusy; }
     QVariantList workspaces() const { return m_workspaces; }
@@ -222,6 +232,8 @@ public:
     Q_INVOKABLE void navigate(const QString &path);
     Q_INVOKABLE void navigateAndSelect(const QString &folderPath, const QString &itemPath);
     Q_INVOKABLE bool isRemotePath(const QString &path) const;
+    Q_INVOKABLE bool isPathLoading(const QString &path) const;
+    Q_INVOKABLE QVariantList pathBreadcrumbs(const QString &path) const;
     void openFolder(const QString &path, bool remember);
     Q_INVOKABLE void setQuery(const QString &query);
     Q_INVOKABLE void removeChip(int index);
@@ -234,6 +246,12 @@ public:
     Q_INVOKABLE void setSpringLoaded(bool on);
     Q_INVOKABLE void setShowSidebarCounts(bool on);
     Q_INVOKABLE void setHollywoodMode(bool on);
+    Q_INVOKABLE void setHollywoodSound(bool on);
+    Q_INVOKABLE void setHideOfflineTailnet(bool on);
+    Q_INVOKABLE void moveSidebarSection(int from, int to);
+    Q_INVOKABLE void toggleSidebarSection(const QString &key);
+    Q_INVOKABLE void resetSidebarOrder();
+    Q_INVOKABLE void playHackerSfx(const QString &kind);
     Q_INVOKABLE void copyEmail(const QString &address);
     Q_INVOKABLE void cycleSort();
     Q_INVOKABLE void setSort(const QString &key);
@@ -505,6 +523,7 @@ private:
     QVariantList m_searches;
     bool m_welcome = false;
     QVariantList m_places;
+    QVariantList m_remotePlaces;
     bool m_networkEnabled = false;
     bool m_tailnetEnabled = false;
     bool m_cloudEnabled = false;
@@ -520,6 +539,10 @@ private:
     bool m_springLoaded = true;
     bool m_showSidebarCounts = true;
     bool m_hollywoodMode = false;
+    bool m_hollywoodSound = true;
+    bool m_hideOfflineTailnet = true;
+    QStringList m_sidebarOrder;
+    QStringList m_hiddenSidebarSections;
     QVariantMap m_archiveInfo;
     bool m_archiveBusy = false;
     QVariantList m_workspaces;

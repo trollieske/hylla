@@ -95,7 +95,7 @@ Item {
                     fillMode: Image.PreserveAspectFit
                     asynchronous: true
                     smooth: true
-                    visible: status === Image.Ready
+                    visible: status === Image.Ready && implicitWidth > 0
                 }
 
                 Glyph {
