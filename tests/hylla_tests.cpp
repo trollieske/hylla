@@ -952,7 +952,7 @@ private slots:
 
         // The volumes the machine has: the root, and the home folder.
         backend.refreshPlaces();
-        QVERIFY(backend.places().size() >= 2);
+        QTRY_VERIFY_WITH_TIMEOUT(backend.places().size() >= 2, 10000);
         bool root = false;
         bool home = false;
         for (const QVariant &place : backend.places()) {

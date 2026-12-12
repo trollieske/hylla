@@ -396,9 +396,14 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
         m_diskTotal = storage.bytesTotal();
         m_diskFree = storage.bytesAvailable();
     }
-    refreshPlaces();
-    if (m_networkEnabled || m_tailnetEnabled || m_cloudEnabled)
-        refreshNetwork();
+    // Kick off volume probing, network/cloud discovery, and library scan
+    // asynchronously on the next event-loop tick so the window opens immediately
+    // even if a cloud or network FUSE mount is sleeping or slow to respond.
+    QTimer::singleShot(0, this, [this] {
+        refreshPlaces();
+        if (m_networkEnabled || m_tailnetEnabled || m_cloudEnabled)
+            refreshNetwork();
+    });
     startScan();
 }
 
@@ -990,114 +995,128 @@ DriveHardware detectDriveHardware(const QStorageInfo &storage, const QString &ki
 } // namespace
 
 void Backend::refreshPlaces() {
-    QVariantList places;
-    QVariantList remotePlaces;
-    QSet<QString> seen;
-    QSet<QString> seenDevices;
+    // Run QStorageInfo::mountedVolumes() off the GUI thread: statvfs() on an
+    // idle or offline rclone / SMB / GVfs FUSE mount can block for several
+    // seconds, which must never stall window startup or navigation.
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self] {
+        QEventLoopLocker locker;
+        QVariantList places;
+        QVariantList remotePlaces;
+        QSet<QString> seen;
+        QSet<QString> seenDevices;
 
-    const auto makePlace = [](const QString &name, const QString &path, const QString &kind,
-                              const QStorageInfo &storage, const DriveHardware &hw) {
-        const qint64 total = storage.isValid() ? storage.bytesTotal() : 0;
-        const qint64 free = storage.isValid() ? storage.bytesAvailable() : 0;
-        return QVariantMap{
-            {QStringLiteral("name"), name},
-            {QStringLiteral("path"), path},
-            {QStringLiteral("kind"), kind},
-            {QStringLiteral("driveType"), hw.type},
-            {QStringLiteral("driveBadge"), hw.badge},
-            {QStringLiteral("driveModel"), hw.model},
-            {QStringLiteral("device"), storage.isValid() ? QString::fromLatin1(storage.device()) : QString()},
-            {QStringLiteral("type"), storage.isValid() ? QString::fromLatin1(storage.fileSystemType()) : QString()},
-            {QStringLiteral("total"), total},
-            {QStringLiteral("free"), free},
-            {QStringLiteral("sizeText"), humanSize(total)},
-            {QStringLiteral("freeText"), humanSize(free)},
-            {QStringLiteral("usedShare"), total > 0 ? 1.0 - double(free) / double(total) : 0.0},
+        const auto makePlace = [](const QString &name, const QString &path, const QString &kind,
+                                  const QStorageInfo &storage, const DriveHardware &hw) {
+            const qint64 total = storage.isValid() ? storage.bytesTotal() : 0;
+            const qint64 free = storage.isValid() ? storage.bytesAvailable() : 0;
+            return QVariantMap{
+                {QStringLiteral("name"), name},
+                {QStringLiteral("path"), path},
+                {QStringLiteral("kind"), kind},
+                {QStringLiteral("driveType"), hw.type},
+                {QStringLiteral("driveBadge"), hw.badge},
+                {QStringLiteral("driveModel"), hw.model},
+                {QStringLiteral("device"), storage.isValid() ? QString::fromLatin1(storage.device()) : QString()},
+                {QStringLiteral("type"), storage.isValid() ? QString::fromLatin1(storage.fileSystemType()) : QString()},
+                {QStringLiteral("total"), total},
+                {QStringLiteral("free"), free},
+                {QStringLiteral("sizeText"), humanSize(total)},
+                {QStringLiteral("freeText"), humanSize(free)},
+                {QStringLiteral("usedShare"), total > 0 ? 1.0 - double(free) / double(total) : 0.0},
+            };
         };
-    };
 
-    const auto add = [&](const QString &name, const QString &path, const QString &kind,
-                         const QStorageInfo &storage) {
-        if (path.isEmpty() || seen.contains(path))
-            return;
-        seen.insert(path);
-        const QString fsType = storage.isValid() ? QString::fromLatin1(storage.fileSystemType()).toLower() : QString();
-        const bool isCloud = fsType == QLatin1String("fuse.rclone")
-            || path.contains(QStringLiteral("/.cache/hylla/cloud/"));
-        const bool isNet = fsType == QLatin1String("cifs") || fsType == QLatin1String("smb3")
-            || fsType == QLatin1String("nfs") || fsType == QLatin1String("nfs4")
-            || fsType == QLatin1String("fuse.sshfs") || path.contains(QStringLiteral("/gvfs/"));
-        if (isCloud) {
-            const QString cleanName = path.section(QLatin1Char('/'), -1);
-            DriveHardware hw{QStringLiteral("cloud"), QStringLiteral("Cloud Drive"),
-                             storage.isValid() ? QString::fromLatin1(storage.device()) : QString()};
-            remotePlaces.append(makePlace(cleanName.isEmpty() ? name : cleanName, path, QStringLiteral("cloud"), storage, hw));
-            return;
+        const auto add = [&](const QString &name, const QString &path, const QString &kind,
+                             const QStorageInfo &storage) {
+            if (path.isEmpty() || seen.contains(path))
+                return;
+            seen.insert(path);
+            const QString fsType = storage.isValid() ? QString::fromLatin1(storage.fileSystemType()).toLower() : QString();
+            const bool isCloud = fsType == QLatin1String("fuse.rclone")
+                || path.contains(QStringLiteral("/.cache/hylla/cloud/"));
+            const bool isNet = fsType == QLatin1String("cifs") || fsType == QLatin1String("smb3")
+                || fsType == QLatin1String("nfs") || fsType == QLatin1String("nfs4")
+                || fsType == QLatin1String("fuse.sshfs") || path.contains(QStringLiteral("/gvfs/"));
+            if (isCloud) {
+                const QString cleanName = path.section(QLatin1Char('/'), -1);
+                DriveHardware hw{QStringLiteral("cloud"), QStringLiteral("Cloud Drive"),
+                                 storage.isValid() ? QString::fromLatin1(storage.device()) : QString()};
+                remotePlaces.append(makePlace(cleanName.isEmpty() ? name : cleanName, path, QStringLiteral("cloud"), storage, hw));
+                return;
+            }
+            if (isNet) {
+                DriveHardware hw{QStringLiteral("network"), QStringLiteral("Network"), fsType.toUpper()};
+                remotePlaces.append(makePlace(name, path, QStringLiteral("network"), storage, hw));
+                return;
+            }
+            const DriveHardware hw = detectDriveHardware(storage, kind);
+            places.append(makePlace(name, path, kind, storage, hw));
+        };
+
+        const QStorageInfo home(QDir::homePath());
+        add(tr("Home"), QDir::homePath(), QStringLiteral("home"), home);
+
+        static const QSet<QString> pretend{
+            "tmpfs", "devtmpfs", "proc", "sysfs", "cgroup", "cgroup2", "devpts", "mqueue", "securityfs", "debugfs",
+            "tracefs", "fusectl", "configfs", "pstore", "bpf", "autofs", "overlay", "squashfs", "ramfs", "efivarfs",
+            "binfmt_misc", "rpc_pipefs", "nsfs", "fuse.gvfsd-fuse", "fuse.portal", "hugetlbfs", "zfs",
+        };
+        QVector<QStorageInfo> volumes = QStorageInfo::mountedVolumes();
+        std::sort(volumes.begin(), volumes.end(), [](const QStorageInfo &a, const QStorageInfo &b) {
+            if (a.rootPath() == QLatin1String("/"))
+                return true;
+            if (b.rootPath() == QLatin1String("/"))
+                return false;
+            return a.rootPath() < b.rootPath();
+        });
+        for (const QStorageInfo &storage : std::as_const(volumes)) {
+            if (!storage.isValid() || !storage.isReady() || storage.bytesTotal() == 0)
+                continue;
+            const QString type = QString::fromLatin1(storage.fileSystemType()).toLower();
+            if (pretend.contains(type))
+                continue;
+            const QString path = storage.rootPath();
+            const QString device = QString::fromLatin1(storage.device());
+            if (!device.isEmpty() && seenDevices.contains(device))
+                continue;
+            if (path.startsWith(QLatin1String("/proc")) || path.startsWith(QLatin1String("/sys"))
+                || path.startsWith(QLatin1String("/dev")) || path.startsWith(QLatin1String("/snap"))
+                || path == QLatin1String("/boot") || path.startsWith(QLatin1String("/boot/"))
+                || path == QLatin1String("/efi") || path.startsWith(QLatin1String("/efi/"))
+                || path.startsWith(QLatin1String("/recovery"))
+                || (path.startsWith(QLatin1String("/run")) && !path.startsWith(QLatin1String("/run/media")))
+                || path.startsWith(QLatin1String("/var/lib/docker")) || path.startsWith(QLatin1String("/var/lib/flatpak")))
+                continue;
+            QString name;
+            if (path == QLatin1String("/"))
+                name = tr("File system");
+            else if (path == QDir::homePath())
+                name = tr("Home");
+            else if (!storage.displayName().isEmpty())
+                name = storage.displayName();
+            else
+                name = path.section(QLatin1Char('/'), -1);
+            const bool external = path.startsWith(QLatin1String("/run/media")) || path.startsWith(QLatin1String("/media"))
+                || path.startsWith(QLatin1String("/mnt"));
+            add(name, path, external ? QStringLiteral("external") : QStringLiteral("system"), storage);
+            if (!device.isEmpty())
+                seenDevices.insert(device);
         }
-        if (isNet) {
-            DriveHardware hw{QStringLiteral("network"), QStringLiteral("Network"), fsType.toUpper()};
-            remotePlaces.append(makePlace(name, path, QStringLiteral("network"), storage, hw));
+
+        if (!self)
             return;
-        }
-        const DriveHardware hw = detectDriveHardware(storage, kind);
-        places.append(makePlace(name, path, kind, storage, hw));
-    };
-
-    // The home folder and the root of the machine first, then every real
-    // volume that is mounted: the whole file system, not only the library.
-    const QStorageInfo home(QDir::homePath());
-    add(tr("Home"), QDir::homePath(), QStringLiteral("home"), home);
-
-    static const QSet<QString> pretend{
-        "tmpfs", "devtmpfs", "proc", "sysfs", "cgroup", "cgroup2", "devpts", "mqueue", "securityfs", "debugfs",
-        "tracefs", "fusectl", "configfs", "pstore", "bpf", "autofs", "overlay", "squashfs", "ramfs", "efivarfs",
-        "binfmt_misc", "rpc_pipefs", "nsfs", "fuse.gvfsd-fuse", "fuse.portal", "hugetlbfs", "zfs",
-    };
-    QVector<QStorageInfo> volumes = QStorageInfo::mountedVolumes();
-    std::sort(volumes.begin(), volumes.end(), [](const QStorageInfo &a, const QStorageInfo &b) {
-        if (a.rootPath() == QLatin1String("/"))
-            return true;
-        if (b.rootPath() == QLatin1String("/"))
-            return false;
-        return a.rootPath() < b.rootPath();
+        QMetaObject::invokeMethod(
+            self,
+            [self, places = std::move(places), remotePlaces = std::move(remotePlaces)]() mutable {
+                if (!self)
+                    return;
+                self->m_places = std::move(places);
+                self->m_remotePlaces = std::move(remotePlaces);
+                emit self->placesChanged();
+            },
+            Qt::QueuedConnection);
     });
-    for (const QStorageInfo &storage : std::as_const(volumes)) {
-        if (!storage.isValid() || !storage.isReady() || storage.bytesTotal() == 0)
-            continue;
-        const QString type = QString::fromLatin1(storage.fileSystemType()).toLower();
-        if (pretend.contains(type))
-            continue;
-        const QString path = storage.rootPath();
-        const QString device = QString::fromLatin1(storage.device());
-        if (!device.isEmpty() && seenDevices.contains(device))
-            continue;
-        if (path.startsWith(QLatin1String("/proc")) || path.startsWith(QLatin1String("/sys"))
-            || path.startsWith(QLatin1String("/dev")) || path.startsWith(QLatin1String("/snap"))
-            || path == QLatin1String("/boot") || path.startsWith(QLatin1String("/boot/"))
-            || path == QLatin1String("/efi") || path.startsWith(QLatin1String("/efi/"))
-            || path.startsWith(QLatin1String("/recovery"))
-            || (path.startsWith(QLatin1String("/run")) && !path.startsWith(QLatin1String("/run/media")))
-            || path.startsWith(QLatin1String("/var/lib/docker")) || path.startsWith(QLatin1String("/var/lib/flatpak")))
-            continue;
-        QString name;
-        if (path == QLatin1String("/"))
-            name = tr("File system");
-        else if (path == QDir::homePath())
-            name = tr("Home");
-        else if (!storage.displayName().isEmpty())
-            name = storage.displayName();
-        else
-            name = path.section(QLatin1Char('/'), -1);
-        const bool external = path.startsWith(QLatin1String("/run/media")) || path.startsWith(QLatin1String("/media"))
-            || path.startsWith(QLatin1String("/mnt"));
-        add(name, path, external ? QStringLiteral("external") : QStringLiteral("system"), storage);
-        if (!device.isEmpty())
-            seenDevices.insert(device);
-    }
-
-    m_places = places;
-    m_remotePlaces = remotePlaces;
-    emit placesChanged();
 }
 
 void Backend::goToPath(const QString &path) {
