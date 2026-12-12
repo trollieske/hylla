@@ -27,7 +27,8 @@ ApplicationWindow {
     // Files picked out one at a time with Ctrl, or a run of them with Shift.
     property var picked: ({})
     readonly property bool typing: searchField.activeFocus || pathEditField.activeFocus || win.renameRow >= 0
-                                   || connectServerDialog.opened || settingsPopup.opened || saveSearchDialog.opened || openWithDialog.opened
+                                   || connectServerDialog.opened || settingsPopup.opened || commandPalette.opened
+                                   || saveSearchDialog.opened || openWithDialog.opened
     readonly property int selectedCount: Object.keys(picked).length
     // Inline rename, split pane, tabs, editable path bar, and drag state.
     property int renameRow: -1
@@ -301,6 +302,11 @@ ApplicationWindow {
             win.pathEditMode = false;
             win.syncActiveTab();
         }
+    }
+
+    // Optional over-the-top Hollywood movie-hacker HUD (off by default, 0% cost).
+    HollywoodOverlay {
+        anchors.fill: parent
     }
 
     // The card can't follow the pointer — the grid owns where it is — so this
@@ -1750,6 +1756,8 @@ ApplicationWindow {
                     { keys: "Ctrl+Alt+N", action: qsTr("Toggle split pane") },
                     { keys: "Ctrl+L", action: qsTr("Type a path") },
                     { keys: "Ctrl+K", action: qsTr("Connect to server…") },
+                    { keys: "Ctrl+Shift+P", action: qsTr("Command palette") },
+                    { keys: "Ctrl+Shift+H", action: qsTr("Toggle Hollywood Mode") },
                     { keys: "Ctrl+P", action: qsTr("Pin this folder") },
                     { keys: "V", action: qsTr("Next view: grid, list, columns") },
                     { keys: "+ / −", action: qsTr("Bigger or smaller cards") },
@@ -2311,6 +2319,211 @@ ApplicationWindow {
         function onFailed(message) { backend.showMessage(message); }
     }
 
+    // Marta / Raycast-style Command Palette (Ctrl+Shift+P): type any action
+    // without touching the mouse or cluttering the toolbar.
+    Popup {
+        id: commandPalette
+        objectName: "commandPalette"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(520, win.width - 64)
+        height: Math.min(420, win.height - 80)
+        padding: 0
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.35 : 0.58) }
+        background: Rectangle {
+            color: theme.background
+            border.width: 1
+            border.color: Style.border
+            radius: Math.max(16, Style.radius)
+            clip: true
+        }
+
+        property string queryText: ""
+        property int pickedIdx: 0
+
+        readonly property var allCommands: [
+            { id: "columns", icon: "columns", label: qsTr("Switch to Columns view"), keys: "Ctrl+3" },
+            { id: "grid", icon: "grid", label: qsTr("Switch to Grid view"), keys: "Ctrl+1" },
+            { id: "list", icon: "list", label: qsTr("Switch to List view"), keys: "Ctrl+2" },
+            { id: "newtab", icon: "add", label: qsTr("Open new tab"), keys: "Ctrl+T" },
+            { id: "split", icon: "split", label: qsTr("Toggle split pane"), keys: "Ctrl+Alt+N" },
+            { id: "connect", icon: "server", label: qsTr("Connect to server…"), keys: "Ctrl+K" },
+            { id: "settings", icon: "settings", label: qsTr("Open Settings"), keys: "Ctrl+," },
+            { id: "path", icon: "edit", label: qsTr("Type a path"), keys: "Ctrl+L" },
+            { id: "newfolder", icon: "folder", label: qsTr("New folder here"), keys: "Ctrl+Shift+N" },
+            { id: "terminal", icon: "terminal", label: qsTr("Open in terminal"), keys: "Ctrl+Alt+T" },
+            { id: "hidden", icon: "eye", label: qsTr("Show hidden files"), keys: "Ctrl+H" },
+            { id: "inspector", icon: "info", label: qsTr("Show or hide the inspector"), keys: "I" },
+            { id: "storage", icon: "storage", label: qsTr("Storage"), keys: "T" },
+            { id: "duplicates", icon: "duplicates", label: qsTr("Duplicates"), keys: "D" },
+            { id: "cleanup", icon: "cleanup", label: qsTr("Clean Up"), keys: "C" },
+            { id: "hollywood", icon: "sparkle", label: qsTr("Toggle Hollywood Mode"), keys: "Ctrl+Shift+H" },
+            { id: "welcome", icon: "home", label: qsTr("Show the welcome again"), keys: "" },
+            { id: "shortcuts", icon: "keyboard", label: qsTr("Shortcuts"), keys: "?" }
+        ]
+
+        readonly property var filteredCommands: {
+            const q = queryText.trim().toLowerCase();
+            if (q === "")
+                return allCommands;
+            return allCommands.filter(function (c) {
+                return c.label.toLowerCase().indexOf(q) >= 0 || c.id.indexOf(q) >= 0;
+            });
+        }
+
+        function runCommand(id) {
+            commandPalette.close();
+            if (id === "columns") backend.setLayout("columns");
+            else if (id === "grid") backend.setLayout("grid");
+            else if (id === "list") backend.setLayout("list");
+            else if (id === "newtab") win.newTab(backend.section === "folder" ? backend.folder : "");
+            else if (id === "split") win.splitOpen = !win.splitOpen;
+            else if (id === "connect") connectServerDialog.open();
+            else if (id === "settings") win.openSettings(0);
+            else if (id === "path") win.openPathEditor();
+            else if (id === "newfolder") backend.newFolder();
+            else if (id === "terminal") backend.openTerminal(backend.current.folder || backend.folder);
+            else if (id === "hidden") backend.setShowHidden(!backend.showHidden);
+            else if (id === "inspector") backend.toggleInspector();
+            else if (id === "storage") backend.setSection("storage");
+            else if (id === "duplicates") backend.setSection("duplicates");
+            else if (id === "cleanup") backend.setSection("cleanup");
+            else if (id === "hollywood") backend.setHollywoodMode(!backend.hollywoodMode);
+            else if (id === "welcome") backend.showWelcome();
+            else if (id === "shortcuts") help.open();
+        }
+
+        onOpened: {
+            queryText = "";
+            pickedIdx = 0;
+            cmdField.text = "";
+            cmdField.forceActiveFocus();
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 50
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 16
+                    spacing: 10
+
+                    Glyph { name: "search"; size: 16; color: theme.accent }
+                    TextField {
+                        id: cmdField
+                        Layout.fillWidth: true
+                        color: theme.foreground
+                        font.pixelSize: 13
+                        background: Item {}
+                        padding: 0
+                        selectByMouse: true
+                        onTextEdited: {
+                            commandPalette.queryText = text;
+                            commandPalette.pickedIdx = 0;
+                        }
+                        onAccepted: {
+                            if (commandPalette.filteredCommands.length > 0) {
+                                const idx = Math.min(commandPalette.pickedIdx, commandPalette.filteredCommands.length - 1);
+                                commandPalette.runCommand(commandPalette.filteredCommands[idx].id);
+                            }
+                        }
+                        Keys.onDownPressed: commandPalette.pickedIdx = Math.min(commandPalette.filteredCommands.length - 1, commandPalette.pickedIdx + 1)
+                        Keys.onUpPressed: commandPalette.pickedIdx = Math.max(0, commandPalette.pickedIdx - 1)
+                    }
+                }
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 42
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: cmdField.text === ""
+                    text: qsTr("Type a command…")
+                    font.pixelSize: 13
+                    color: Style.muted
+                }
+                Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: Style.hairline }
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                topMargin: 6
+                bottomMargin: 6
+                spacing: 2
+                model: commandPalette.filteredCommands
+                boundsBehavior: Flickable.StopAtBounds
+
+                delegate: Item {
+                    id: cmdRow
+                    required property var modelData
+                    required property int index
+                    width: ListView.view ? ListView.view.width : 0
+                    height: 36
+
+                    readonly property bool active: cmdRow.index === commandPalette.pickedIdx
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        radius: Style.smallRadius
+                        color: cmdRow.active ? theme.accent
+                             : cmdMouse.containsMouse ? Style.hover : "transparent"
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 10
+
+                            Glyph {
+                                name: cmdRow.modelData.icon
+                                size: 14
+                                color: cmdRow.active ? theme.accentForeground : Style.secondary
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: cmdRow.modelData.label
+                                font.pixelSize: 12
+                                font.weight: cmdRow.active ? Font.DemiBold : Font.Normal
+                                color: cmdRow.active ? theme.accentForeground : theme.foreground
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                visible: cmdRow.modelData.keys !== ""
+                                text: cmdRow.modelData.keys
+                                font.pixelSize: 10
+                                font.family: "monospace"
+                                color: cmdRow.active ? theme.accentForeground : Style.muted
+                                opacity: cmdRow.active ? 0.85 : 1
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: cmdMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: commandPalette.pickedIdx = cmdRow.index
+                        onClicked: commandPalette.runCommand(cmdRow.modelData.id)
+                    }
+                }
+            }
+        }
+    }
+
     // Full Settings panel (Ctrl+,): General, Network & Cloud, Search & AI, Library.
     Popup {
         id: settingsPopup
@@ -2390,6 +2603,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+3"; onActivated: backend.setLayout("columns") }
     Shortcut { sequence: "Ctrl+L"; onActivated: win.openPathEditor() }
     Shortcut { sequence: "Ctrl+K"; onActivated: connectServerDialog.open() }
+    Shortcut { sequence: "Ctrl+Shift+P"; onActivated: commandPalette.opened ? commandPalette.close() : commandPalette.open() }
+    Shortcut { sequence: "Ctrl+Shift+H"; onActivated: backend.setHollywoodMode(!backend.hollywoodMode) }
     Shortcut { sequence: "Ctrl+T"; onActivated: win.newTab(backend.section === "folder" ? backend.folder : "") }
     Shortcut { sequence: "Ctrl+W"; enabled: win.tabs.length > 1; onActivated: win.closeTab(win.activeTab) }
     Shortcut { sequence: "Ctrl+Tab"; enabled: win.tabs.length > 1; onActivated: win.switchTab((win.activeTab + 1) % win.tabs.length) }

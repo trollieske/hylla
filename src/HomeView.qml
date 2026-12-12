@@ -741,49 +741,91 @@ Flickable {
             }
         }
 
-        // --------------------------------------- compact network & cloud strip
+        // --------------------------------------- cloud, tailnet & network card
         Rectangle {
             width: parent.width
-            height: 48
+            height: netStripCol.implicitHeight + 28
             radius: Style.radius
             color: Style.panel
             border.width: 1
             border.color: Style.border
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 14
+            ColumnLayout {
+                id: netStripCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 14
                 spacing: 10
 
-                Glyph {
-                    name: "network"
-                    size: 16
-                    color: home.anyNetworkOn ? theme.accent : Style.secondary
-                }
-                Text {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: home.anyNetworkOn
-                          ? (backend.networkBusy ? qsTr("Checking network & cloud…")
-                             : qsTr("%1 shares · %2 Tailnet peers · %3 cloud")
-                                 .arg(backend.networkLocations.length)
-                                 .arg(backend.tailnetPeers.length)
-                                 .arg(backend.cloudServices.length))
-                          : qsTr("Network shares, Tailnet & Cloud are off — enable only what you use in Settings.")
-                    font.pixelSize: 11
-                    color: home.anyNetworkOn ? theme.foreground : Style.secondary
-                    elide: Text.ElideRight
+                    spacing: 10
+
+                    Glyph {
+                        name: "cloud"
+                        size: 16
+                        color: home.anyNetworkOn ? theme.accent : Style.secondary
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: home.anyNetworkOn
+                              ? (backend.networkBusy ? qsTr("Checking network & cloud…")
+                                 : qsTr("%1 shares · %2 Tailnet peers · %3 cloud")
+                                     .arg(backend.networkLocations.length)
+                                     .arg(backend.tailnetPeers.length)
+                                     .arg(backend.cloudServices.length))
+                              : qsTr("Network, Tailnet & Cloud — optional, enable only what you use")
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        color: theme.foreground
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        text: qsTr("Configure →")
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: theme.accent
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: home.openSettingsAsked(1)
+                        }
+                    }
                 }
-                Text {
-                    text: qsTr("Configure →")
-                    font.pixelSize: 11
-                    font.weight: Font.Medium
-                    color: theme.accent
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -8
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: home.openSettingsAsked(1)
+
+                // Clear, calm badges showing every supported cloud & network provider.
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Repeater {
+                        model: ["SMB", "SFTP", "WebDAV", "Tailscale", "Dropbox", "Nextcloud", "OneDrive", "Google Drive", "Proton Drive", "iCloud", "pCloud", "rclone"]
+
+                        delegate: Rectangle {
+                            required property string modelData
+                            height: 22
+                            width: provTxt.implicitWidth + 14
+                            radius: Style.chipRadius
+                            color: home.anyNetworkOn ? Style.accentSoft : Style.control
+                            border.width: 1
+                            border.color: home.anyNetworkOn ? Style.accentHairline : Style.hairline
+
+                            Text {
+                                id: provTxt
+                                anchors.centerIn: parent
+                                text: modelData
+                                font.pixelSize: 10
+                                font.weight: Font.Medium
+                                color: home.anyNetworkOn ? theme.foreground : Style.secondary
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: home.openSettingsAsked(1)
+                            }
+                        }
                     }
                 }
             }

@@ -214,25 +214,38 @@ Rectangle {
 
             RowLayout {
                 anchors.left: parent.left
-                anchors.leftMargin: 18
+                anchors.leftMargin: 16
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 9
+                spacing: 10
 
                 Image {
                     source: "qrc:/hylla.svg"
-                    sourceSize.width: 40
-                    sourceSize.height: 40
-                    Layout.preferredWidth: 19
-                    Layout.preferredHeight: 19
+                    sourceSize.width: 48
+                    sourceSize.height: 48
+                    Layout.preferredWidth: 23
+                    Layout.preferredHeight: 23
                     fillMode: Image.PreserveAspectFit
                     smooth: true
                 }
-                Text {
-                    text: qsTr("Hylla")
-                    font.pixelSize: 14
-                    font.weight: Font.DemiBold
-                    font.letterSpacing: 0.3
-                    color: theme.foreground
+                Row {
+                    spacing: 4
+                    Layout.alignment: Qt.AlignVCenter
+
+                    Text {
+                        text: "HYLLA"
+                        font.pixelSize: 13
+                        font.weight: Font.Bold
+                        font.letterSpacing: 2.6
+                        color: theme.foreground
+                    }
+                    Rectangle {
+                        width: 4
+                        height: 4
+                        radius: 2
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 3
+                        color: backend.hollywoodMode ? (theme.light ? "#0066FF" : "#00FF88") : theme.accent
+                    }
                 }
             }
 

@@ -1,92 +1,97 @@
 <svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <!-- Anodized obsidian-titanium macOS squircle base -->
-    <linearGradient id="bg" x1="256" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2B2E36"/>
-      <stop offset="55%" stop-color="#1B1D23"/>
-      <stop offset="100%" stop-color="#121318"/>
+    <!-- Matte anodized obsidian squircle -->
+    <linearGradient id="squircleBg" x1="256" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#282B32"/>
+      <stop offset="55%" stop-color="#181A20"/>
+      <stop offset="100%" stop-color="#101216"/>
     </linearGradient>
 
-    <!-- Soft top studio sheen -->
-    <radialGradient id="sheen" cx="50%" cy="14%" r="68%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+    <radialGradient id="topGlow" cx="50%" cy="10%" r="70%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.12"/>
       <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </radialGradient>
 
-    <!-- Delicate metallic rim stroke -->
-    <linearGradient id="rim" x1="256" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24"/>
-      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.07"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+    <linearGradient id="rimStroke" x1="256" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.02"/>
     </linearGradient>
 
-    <!-- Brushed aluminum shelf plank -->
-    <linearGradient id="plank" x1="96" y1="0" x2="416" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#D4D8E0"/>
-      <stop offset="50%" stop-color="#F6F7FA"/>
-      <stop offset="100%" stop-color="#C5CBD6"/>
+    <!-- Brushed titanium folder back & tab -->
+    <linearGradient id="folderBack" x1="96" y1="110" x2="416" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4A4F5C"/>
+      <stop offset="100%" stop-color="#2D313B"/>
     </linearGradient>
 
-    <!-- Warm Scandinavian gold hero folio -->
-    <linearGradient id="goldFolio" x1="112" y1="114" x2="188" y2="210" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFD466"/>
-      <stop offset="100%" stop-color="#E5A229"/>
+    <!-- Brushed aluminum folder front plate -->
+    <linearGradient id="folderFront" x1="256" y1="168" x2="256" y2="398" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E5E8EE"/>
+      <stop offset="48%" stop-color="#C8CDD8"/>
+      <stop offset="100%" stop-color="#A6AEBC"/>
     </linearGradient>
 
-    <!-- Cool Apple sky folio -->
-    <linearGradient id="skyFolio" x1="204" y1="128" x2="286" y2="210" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#7CB7FF"/>
-      <stop offset="100%" stop-color="#4A85E8"/>
+    <!-- Recessed stealth M.2 NVMe blade inside the folder -->
+    <linearGradient id="nvmeBlade" x1="146" y1="226" x2="384" y2="346" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#23262E"/>
+      <stop offset="100%" stop-color="#14161B"/>
     </linearGradient>
 
-    <!-- Satin frost folio -->
-    <linearGradient id="frostFolio" x1="302" y1="140" x2="394" y2="210" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E8ECF2"/>
-      <stop offset="100%" stop-color="#B9C1CE"/>
-    </linearGradient>
-
-    <!-- Middle shelf cards -->
-    <linearGradient id="midCardA" x1="112" y1="262" x2="254" y2="336" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#4A5060"/>
-      <stop offset="100%" stop-color="#353A47"/>
-    </linearGradient>
-    <linearGradient id="midCardB" x1="270" y1="274" x2="394" y2="336" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6DD5B0"/>
-      <stop offset="100%" stop-color="#3BA885"/>
+    <!-- Warm champagne/gold M.2 pins & status accent (the ONE accent color) -->
+    <linearGradient id="goldPin" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F2C864"/>
+      <stop offset="100%" stop-color="#C9962B"/>
     </linearGradient>
   </defs>
 
-  <!-- Squircle app container -->
-  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bg)"/>
-  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#sheen)"/>
-  <rect x="26" y="26" width="460" height="460" rx="106" stroke="url(#rim)" stroke-width="4"/>
+  <!-- App squircle container -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#squircleBg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#topGlow)"/>
+  <rect x="26" y="26" width="460" height="460" rx="106" stroke="url(#rimStroke)" stroke-width="4"/>
 
-  <!-- === TOP SHELF: organized folios resting on a floating shelf === -->
-  <!-- Subtle shadow behind top folios -->
-  <rect x="116" y="122" width="76" height="92" rx="16" fill="#000000" opacity="0.28"/>
-  <rect x="208" y="138" width="84" height="76" rx="16" fill="#000000" opacity="0.26"/>
-  <rect x="308" y="150" width="88" height="64" rx="16" fill="#000000" opacity="0.24"/>
+  <!-- Drop shadow behind folder -->
+  <rect x="92" y="168" width="328" height="238" rx="34" fill="#000000" opacity="0.42"/>
 
-  <!-- Top folios -->
-  <rect x="112" y="114" width="76" height="96" rx="16" fill="url(#goldFolio)"/>
-  <rect x="204" y="130" width="84" height="80" rx="16" fill="url(#skyFolio)"/>
-  <rect x="304" y="142" width="92" height="68" rx="16" fill="url(#frostFolio)"/>
+  <!-- Back folder shell with clean architectural tab -->
+  <path d="M92 146C92 127.222 107.222 112 126 112H208C220.4 112 231.8 118.4 238.4 128.8L250 147H386C404.778 147 420 162.222 420 181V362C420 380.778 404.778 396 386 396H126C107.222 396 92 380.778 92 362V146Z" fill="url(#folderBack)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="3"/>
 
-  <!-- Top shelf plank + underside shadow -->
-  <rect x="96" y="220" width="320" height="10" rx="5" fill="#000000" opacity="0.35"/>
-  <rect x="92" y="210" width="328" height="18" rx="9" fill="url(#plank)"/>
+  <!-- Front brushed-aluminum folder cover -->
+  <rect x="92" y="168" width="328" height="228" rx="34" fill="url(#folderFront)"/>
+  <rect x="93.5" y="169.5" width="325" height="225" rx="32.5" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="3"/>
 
-  <!-- === BOTTOM SHELF: wide organized documents resting on lower shelf === -->
-  <rect x="116" y="270" width="142" height="72" rx="16" fill="#000000" opacity="0.28"/>
-  <rect x="276" y="280" width="120" height="62" rx="16" fill="#000000" opacity="0.26"/>
+  <!-- === M.2 NVMe DRIVE BLADE EMBEDDED IN THE FOLDER === -->
+  <!-- M.2 left gold M-key connector tongues -->
+  <rect x="116" y="240" width="24" height="58" rx="5" fill="#181A20"/>
+  <rect x="116" y="308" width="24" height="24" rx="5" fill="#181A20"/>
+  <!-- Gold pins (upper tongue) -->
+  <rect x="120" y="247" width="16" height="6" rx="2" fill="url(#goldPin)"/>
+  <rect x="120" y="259" width="16" height="6" rx="2" fill="url(#goldPin)"/>
+  <rect x="120" y="271" width="16" height="6" rx="2" fill="url(#goldPin)"/>
+  <rect x="120" y="283" width="16" height="6" rx="2" fill="url(#goldPin)"/>
+  <!-- Gold pins (lower tongue below M-key notch) -->
+  <rect x="120" y="313" width="16" height="6" rx="2" fill="url(#goldPin)"/>
+  <rect x="120" y="323" width="16" height="6" rx="2" fill="url(#goldPin)"/>
 
-  <rect x="112" y="262" width="142" height="76" rx="16" fill="url(#midCardA)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/>
-  <rect x="272" y="274" width="124" height="64" rx="16" fill="url(#midCardB)"/>
+  <!-- Stealth matte-black M.2 heatsink blade -->
+  <rect x="136" y="226" width="256" height="120" rx="18" fill="url(#nvmeBlade)"/>
+  <rect x="137.5" y="227.5" width="253" height="117" rx="16.5" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
 
-  <!-- Lower shelf plank + underside shadow -->
-  <rect x="96" y="348" width="320" height="10" rx="5" fill="#000000" opacity="0.35"/>
-  <rect x="92" y="338" width="328" height="18" rx="9" fill="url(#plank)"/>
+  <!-- Precision cooling groove + subtle accent bar -->
+  <rect x="156" y="246" width="194" height="4" rx="2" fill="#FFFFFF" opacity="0.10"/>
+  <rect x="156" y="270" width="94" height="12" rx="6" fill="#FFFFFF" opacity="0.88"/>
+  <rect x="156" y="294" width="144" height="8" rx="4" fill="#FFFFFF" opacity="0.22"/>
 
-  <!-- Subtle architectural base bar -->
-  <rect x="156" y="388" width="200" height="10" rx="5" fill="#FFFFFF" opacity="0.16"/>
+  <!-- 5 minimal NAND storage segments at bottom of M.2 blade -->
+  <rect x="156" y="316" width="32" height="12" rx="4" fill="url(#goldPin)"/>
+  <rect x="194" y="316" width="32" height="12" rx="4" fill="url(#goldPin)"/>
+  <rect x="232" y="316" width="32" height="12" rx="4" fill="#FFFFFF" opacity="0.16"/>
+  <rect x="270" y="316" width="32" height="12" rx="4" fill="#FFFFFF" opacity="0.16"/>
+  <rect x="308" y="316" width="32" height="12" rx="4" fill="#FFFFFF" opacity="0.16"/>
+
+  <!-- Single luminous activity micro-LED -->
+  <circle cx="358" cy="276" r="8" fill="url(#goldPin)"/>
+
+  <!-- Iconic M.2 semicircular mounting screw notch on right edge -->
+  <circle cx="392" cy="286" r="14" fill="#C4C9D4"/>
+  <circle cx="389" cy="286" r="5" fill="#7D8494"/>
 </svg>

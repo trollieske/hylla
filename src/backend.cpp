@@ -4,6 +4,7 @@
 #include "scanner.h"
 #include "searchquery.h"
 
+#include <QClipboard>
 #include <QCollator>
 #include <QCryptographicHash>
 #include <QDesktopServices>
@@ -349,6 +350,7 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
     m_showPathBar = m_settings.value(QStringLiteral("ui/showPathBar"), true).toBool();
     m_springLoaded = m_settings.value(QStringLiteral("ui/springLoaded"), true).toBool();
     m_showSidebarCounts = m_settings.value(QStringLiteral("ui/showSidebarCounts"), true).toBool();
+    m_hollywoodMode = m_settings.value(QStringLiteral("ui/hollywoodMode"), false).toBool();
     m_layout = m_settings.value(QStringLiteral("layout"), QStringLiteral("columns")).toString();
     m_cardSize = m_settings.value(QStringLiteral("cardSize"), 220).toInt();
     m_sortKey = m_settings.value(QStringLiteral("sort"), QStringLiteral("date")).toString();
@@ -1259,6 +1261,26 @@ void Backend::setShowSidebarCounts(bool on) {
     m_showSidebarCounts = on;
     m_settings.setValue(QStringLiteral("ui/showSidebarCounts"), on);
     emit preferencesChanged();
+}
+
+void Backend::setHollywoodMode(bool on) {
+    if (m_hollywoodMode == on)
+        return;
+    m_hollywoodMode = on;
+    m_settings.setValue(QStringLiteral("ui/hollywoodMode"), on);
+    emit preferencesChanged();
+    if (on)
+        setMessage(tr("HOLLYWOOD MODE ENGAGED // ACCESS GRANTED"));
+    else
+        setMessage(tr("Hollywood Mode off"));
+}
+
+void Backend::copyEmail(const QString &address) {
+    if (address.isEmpty())
+        return;
+    if (auto *clipboard = QGuiApplication::clipboard())
+        clipboard->setText(address);
+    setMessage(tr("Copied %1").arg(address));
 }
 
 void Backend::cycleSort() {

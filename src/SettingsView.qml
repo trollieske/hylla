@@ -373,6 +373,16 @@ Item {
                             }
                         }
 
+                        SettingRow {
+                            title: qsTr("Hollywood Mode")
+                            subtitle: qsTr("Over-the-top movie-hacker scanlines, neon telemetry & ACCESS GRANTED flashes (Ctrl+Shift+H)")
+                            Switch {
+                                checked: backend.hollywoodMode
+                                focusPolicy: Qt.NoFocus
+                                onToggled: backend.setHollywoodMode(checked)
+                            }
+                        }
+
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.topMargin: 14
@@ -448,6 +458,32 @@ Item {
                                 checked: backend.cloudEnabled
                                 focusPolicy: Qt.NoFocus
                                 onToggled: backend.setCloudEnabled(checked)
+                            }
+                        }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 8
+                            spacing: 6
+
+                            Repeater {
+                                model: ["Dropbox", "Nextcloud", "OneDrive", "Google Drive", "Proton Drive", "iCloud", "pCloud", "Syncthing", "rclone", "Tailscale", "SMB", "SFTP", "WebDAV", "FTP"]
+                                delegate: Rectangle {
+                                    required property string modelData
+                                    height: 22
+                                    width: spTxt.implicitWidth + 14
+                                    radius: Style.chipRadius
+                                    color: Style.control
+                                    border.width: 1
+                                    border.color: Style.hairline
+                                    Text {
+                                        id: spTxt
+                                        anchors.centerIn: parent
+                                        text: modelData
+                                        font.pixelSize: 10
+                                        color: Style.secondary
+                                    }
+                                }
                             }
                         }
 
@@ -722,6 +758,70 @@ Item {
                                 onClicked: {
                                     settingsView.closeAsked();
                                     backend.setSection("duplicates");
+                                }
+                            }
+                        }
+
+                        // Warm thank-you & feedback card.
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 8
+                            Layout.preferredHeight: thanksCol.implicitHeight + 24
+                            radius: Style.radius
+                            color: Style.panel
+                            border.width: 1
+                            border.color: Style.border
+
+                            ColumnLayout {
+                                id: thanksCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                spacing: 6
+
+                                Text {
+                                    text: qsTr("Thank you for using Hylla")
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    color: theme.foreground
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Enjoying Hylla? Ideas, feedback and kind words are always welcome — click below to copy the address.")
+                                    font.pixelSize: 11
+                                    color: Style.secondary
+                                    wrapMode: Text.Wrap
+                                }
+                                Rectangle {
+                                    Layout.topMargin: 2
+                                    Layout.preferredHeight: 28
+                                    Layout.preferredWidth: mailRow.implicitWidth + 18
+                                    radius: Style.controlRadius
+                                    color: mailHover.containsMouse ? Style.controlHover : Style.control
+                                    border.width: 1
+                                    border.color: Style.accentHairline
+
+                                    Row {
+                                        id: mailRow
+                                        anchors.centerIn: parent
+                                        spacing: 6
+                                        Glyph { anchors.verticalCenter: parent.verticalCenter; name: "copy"; size: 12; color: theme.accent }
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "tomerik@larsendatasupport.no"
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                            color: theme.accent
+                                        }
+                                    }
+                                    MouseArea {
+                                        id: mailHover
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: backend.copyEmail("tomerik@larsendatasupport.no")
+                                    }
                                 }
                             }
                         }

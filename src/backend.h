@@ -108,6 +108,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool showPathBar READ showPathBar NOTIFY preferencesChanged)
     Q_PROPERTY(bool springLoaded READ springLoaded NOTIFY preferencesChanged)
     Q_PROPERTY(bool showSidebarCounts READ showSidebarCounts NOTIFY preferencesChanged)
+    Q_PROPERTY(bool hollywoodMode READ hollywoodMode NOTIFY preferencesChanged)
 
 public:
     // A test passes its own settings file and the folders it wants scanned, so
@@ -181,6 +182,7 @@ public:
     bool showPathBar() const { return m_showPathBar; }
     bool springLoaded() const { return m_springLoaded; }
     bool showSidebarCounts() const { return m_showSidebarCounts; }
+    bool hollywoodMode() const { return m_hollywoodMode; }
     QString duplicatesTotalText() const;
     QVariantList pins() const { return m_pins; }
     QString folder() const { return m_folder; }
@@ -212,6 +214,8 @@ public:
     Q_INVOKABLE void setShowPathBar(bool on);
     Q_INVOKABLE void setSpringLoaded(bool on);
     Q_INVOKABLE void setShowSidebarCounts(bool on);
+    Q_INVOKABLE void setHollywoodMode(bool on);
+    Q_INVOKABLE void copyEmail(const QString &address);
     Q_INVOKABLE void cycleSort();
     Q_INVOKABLE void setSort(const QString &key);
     Q_INVOKABLE void setSortDescending(bool descending);
@@ -455,6 +459,7 @@ private:
     bool m_showPathBar = true;
     bool m_springLoaded = true;
     bool m_showSidebarCounts = true;
+    bool m_hollywoodMode = false;
     bool m_showHidden = false;
     QStringList m_clipboard;
     bool m_clipboardCut = false;
