@@ -47,7 +47,9 @@ Rectangle {
         height: shown ? sidebar.rowHeight : 0
         visible: shown
 
-        readonly property bool active: sidebar.current === sectionKey || (sectionKey === "home" && sidebar.current === "computer")
+        readonly property bool active: sidebar.current === sectionKey
+            || (sectionKey === "home" && sidebar.current === "computer")
+            || (sectionKey === "downloads" && backend.section === "folder" && backend.folder === backend.downloadsPath)
         readonly property bool isDropTarget: row.dropPath !== "" && (win.dropTargetPath === row.dropPath || navDrop.containsDrag)
 
         Item {
@@ -145,7 +147,12 @@ Rectangle {
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: sidebar.chosen(row.sectionKey)
+            onClicked: {
+                if (row.sectionKey === "downloads" && backend.downloadsPath !== "")
+                    backend.navigate(backend.downloadsPath);
+                else
+                    sidebar.chosen(row.sectionKey);
+            }
         }
     }
 
@@ -300,6 +307,12 @@ Rectangle {
                     sectionKey: "recents"
                     label: qsTr("Recents")
                     icon: "clock"
+                }
+                NavRow {
+                    sectionKey: "downloads"
+                    label: qsTr("Downloads")
+                    icon: "download"
+                    dropPath: backend.downloadsPath
                 }
 
                 // FAVORITES right near the top (macOS Finder / Windows Quick Access).
@@ -583,32 +596,13 @@ Rectangle {
                     }
                 }
 
-                // SMART PLACES & CLEAN UP (collapsible, cleanly grouped).
+                // TOOLS (collapsible, focused on Hylla's real utilities + Trash).
                 SectionHeading {
-                    label: qsTr("SMART")
+                    label: qsTr("TOOLS")
                     expanded: sidebar.toolsExpanded
                     onToggled: sidebar.toolsExpanded = !sidebar.toolsExpanded
                 }
 
-                NavRow {
-                    shown: sidebar.toolsExpanded
-                    sectionKey: "downloads"
-                    label: qsTr("Downloads")
-                    icon: "download"
-                    dropPath: backend.downloadsPath
-                }
-                NavRow {
-                    shown: sidebar.toolsExpanded
-                    sectionKey: "screenshots"
-                    label: qsTr("Screenshots")
-                    icon: "screenshot"
-                }
-                NavRow {
-                    shown: sidebar.toolsExpanded
-                    sectionKey: "large"
-                    label: qsTr("Large files")
-                    icon: "archive"
-                }
                 NavRow {
                     shown: sidebar.toolsExpanded
                     sectionKey: "storage"

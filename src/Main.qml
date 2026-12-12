@@ -1725,10 +1725,6 @@ ApplicationWindow {
         WelcomeView {
             anchors.fill: parent
             onStart: backend.dismissWelcome()
-            onOpenFolder: {
-                backend.dismissWelcome();
-                backend.navigate(backend.homePath);
-            }
         }
     }
 

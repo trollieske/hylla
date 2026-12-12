@@ -10,7 +10,6 @@ Item {
     id: welcome
 
     signal start()
-    signal openFolder()
 
     Rectangle {
         id: sheet
@@ -234,26 +233,16 @@ Item {
                     spacing: 14
 
                     Text {
-                        text: qsTr("Open Home folder")
-                        font.pixelSize: 12
-                        font.weight: Font.Medium
-                        color: homeLinkHover.containsMouse ? theme.foreground : Style.secondary
-                        Behavior on color { ColorAnimation { duration: 100 } }
-                        MouseArea {
-                            id: homeLinkHover
-                            anchors.fill: parent
-                            anchors.margins: -6
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: welcome.openFolder()
-                        }
+                        text: qsTr("Press ? anytime for all shortcuts")
+                        font.pixelSize: 11
+                        color: Style.muted
                     }
 
                     Item { Layout.fillWidth: true }
 
                     Rectangle {
                         Layout.preferredHeight: 34
-                        Layout.preferredWidth: startTxt.implicitWidth + 30
+                        Layout.preferredWidth: startTxt.implicitWidth + 32
                         radius: Style.controlRadius
                         color: startHover.containsMouse ? Qt.lighter(theme.accent, 1.07) : theme.accent
                         scale: startHover.pressed ? 0.97 : 1
@@ -262,7 +251,7 @@ Item {
                         Text {
                             id: startTxt
                             anchors.centerIn: parent
-                            text: qsTr("Start looking")
+                            text: qsTr("Get started")
                             font.pixelSize: 12
                             font.weight: Font.DemiBold
                             color: theme.accentForeground
