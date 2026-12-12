@@ -4,6 +4,8 @@
 #include <QDateTime>
 #include <QFutureWatcher>
 #include <QObject>
+#include <QPointer>
+#include <QProcess>
 #include <QSettings>
 #include <QTimer>
 #include <QSharedPointer>
@@ -104,6 +106,9 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList tailnetPeers READ tailnetPeers NOTIFY networkChanged)
     Q_PROPERTY(QVariantList cloudServices READ cloudServices NOTIFY networkChanged)
     Q_PROPERTY(bool networkBusy READ networkBusy NOTIFY networkChanged)
+    Q_PROPERTY(bool rcloneAvailable READ rcloneAvailable NOTIFY networkChanged)
+    Q_PROPERTY(bool cloudAuthRunning READ cloudAuthRunning NOTIFY cloudAuthChanged)
+    Q_PROPERTY(QString cloudAuthStatus READ cloudAuthStatus NOTIFY cloudAuthChanged)
     // User UI preferences exposed in Settings.
     Q_PROPERTY(bool showPathBar READ showPathBar NOTIFY preferencesChanged)
     Q_PROPERTY(bool springLoaded READ springLoaded NOTIFY preferencesChanged)
@@ -183,6 +188,9 @@ public:
     QVariantList tailnetPeers() const { return m_tailnetPeers; }
     QVariantList cloudServices() const { return m_cloudServices; }
     bool networkBusy() const { return m_networkBusy; }
+    bool rcloneAvailable() const;
+    bool cloudAuthRunning() const { return m_cloudAuthRunning; }
+    QString cloudAuthStatus() const { return m_cloudAuthStatus; }
     bool showPathBar() const { return m_showPathBar; }
     bool springLoaded() const { return m_springLoaded; }
     bool showSidebarCounts() const { return m_showSidebarCounts; }
@@ -348,6 +356,14 @@ public:
     Q_INVOKABLE void unmountLocation(const QString &target);
     Q_INVOKABLE void openNetworkLocation(const QString &uri, const QString &localPath = {});
     Q_INVOKABLE void openCloudService(const QString &kind, const QString &target);
+    // One-click Cloud Drive setup via rclone (browser OAuth or credentials).
+    Q_INVOKABLE void connectCloudOAuth(const QString &label, const QString &provider);
+    Q_INVOKABLE void connectCloudCredentials(const QString &label, const QString &provider, const QString &url,
+                                             const QString &user, const QString &password, const QString &otp = {});
+    Q_INVOKABLE void cancelCloudAuth();
+    Q_INVOKABLE void unmountCloudService(const QString &name);
+    Q_INVOKABLE void removeCloudService(const QString &target);
+    Q_INVOKABLE void installRcloneInTerminal();
     Q_INVOKABLE void goToPath(const QString &path);
     Q_INVOKABLE void setShowHidden(bool show);
     Q_INVOKABLE void dismissWelcome();
@@ -402,6 +418,7 @@ signals:
     void taskChanged();
     void columnsChanged();
     void networkChanged();
+    void cloudAuthChanged();
     void preferencesChanged();
     void archiveChanged();
     void workspacesChanged();
@@ -480,6 +497,9 @@ private:
     bool m_tailnetEnabled = false;
     bool m_cloudEnabled = false;
     bool m_networkBusy = false;
+    bool m_cloudAuthRunning = false;
+    QString m_cloudAuthStatus;
+    QPointer<QProcess> m_cloudAuthProcess;
     QVariantList m_savedServers;
     QVariantList m_networkLocations;
     QVariantList m_tailnetPeers;

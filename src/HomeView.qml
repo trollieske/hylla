@@ -18,6 +18,7 @@ Flickable {
 
     signal context(var place)
     signal connectServerAsked()
+    signal addCloudAsked(string providerKey)
     signal openSettingsAsked(int tabIndex)
 
     readonly property color muted: Style.secondary
@@ -801,10 +802,27 @@ Flickable {
                         elide: Text.ElideRight
                     }
                     Text {
-                        text: qsTr("Configure →")
+                        text: qsTr("Add cloud…")
                         font.pixelSize: 11
                         font.weight: Font.Medium
                         color: theme.accent
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: home.addCloudAsked("drive")
+                        }
+                    }
+                    Text {
+                        text: "·"
+                        font.pixelSize: 11
+                        color: Style.muted
+                    }
+                    Text {
+                        text: qsTr("Configure →")
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: Style.secondary
                         MouseArea {
                             anchors.fill: parent
                             anchors.margins: -8
@@ -814,35 +832,56 @@ Flickable {
                     }
                 }
 
-                // Clear, calm badges showing every supported cloud & network provider.
+                // Clear, calm badges — click any cloud provider to sign in directly!
                 Flow {
                     Layout.fillWidth: true
                     spacing: 6
 
                     Repeater {
-                        model: ["SMB", "SFTP", "WebDAV", "Tailscale", "Dropbox", "Nextcloud", "OneDrive", "Google Drive", "Proton Drive", "iCloud", "pCloud", "rclone"]
+                        model: [
+                            { label: "Google Drive", action: "cloud", key: "drive" },
+                            { label: "OneDrive",     action: "cloud", key: "onedrive" },
+                            { label: "Dropbox",      action: "cloud", key: "dropbox" },
+                            { label: "Nextcloud",    action: "cloud", key: "webdav" },
+                            { label: "Proton Drive", action: "cloud", key: "protondrive" },
+                            { label: "pCloud",       action: "cloud", key: "pcloud" },
+                            { label: "Box",          action: "cloud", key: "box" },
+                            { label: "Mega",         action: "cloud", key: "mega" },
+                            { label: "iCloud",       action: "settings", key: "" },
+                            { label: "Tailscale",    action: "settings", key: "" },
+                            { label: "SMB / SFTP",   action: "server", key: "" }
+                        ]
 
                         delegate: Rectangle {
-                            required property string modelData
+                            required property var modelData
                             height: 22
                             width: provTxt.implicitWidth + 14
                             radius: Style.chipRadius
-                            color: home.anyNetworkOn ? Style.accentSoft : Style.control
+                            color: provHover.containsMouse ? Style.accentSoft : (home.anyNetworkOn ? Style.accentSoft : Style.control)
                             border.width: 1
-                            border.color: home.anyNetworkOn ? Style.accentHairline : Style.hairline
+                            border.color: provHover.containsMouse || home.anyNetworkOn ? Style.accentHairline : Style.hairline
 
                             Text {
                                 id: provTxt
                                 anchors.centerIn: parent
-                                text: modelData
+                                text: modelData.label
                                 font.pixelSize: 10
                                 font.weight: Font.Medium
-                                color: home.anyNetworkOn ? theme.foreground : Style.secondary
+                                color: provHover.containsMouse || home.anyNetworkOn ? theme.foreground : Style.secondary
                             }
                             MouseArea {
+                                id: provHover
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: home.openSettingsAsked(1)
+                                onClicked: {
+                                    if (modelData.action === "cloud")
+                                        home.addCloudAsked(modelData.key);
+                                    else if (modelData.action === "server")
+                                        home.connectServerAsked();
+                                    else
+                                        home.openSettingsAsked(1);
+                                }
                             }
                         }
                     }

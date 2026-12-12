@@ -29,7 +29,7 @@ ApplicationWindow {
     readonly property bool typing: searchField.activeFocus || pathEditField.activeFocus || win.renameRow >= 0
                                    || connectServerDialog.opened || settingsPopup.opened || commandPalette.opened
                                    || archivePopup.opened || batchRenamePopup.opened || saveWorkspaceDialog.opened
-                                   || saveSearchDialog.opened || openWithDialog.opened
+                                   || cloudConnectPopup.opened || saveSearchDialog.opened || openWithDialog.opened
     readonly property int selectedCount: Object.keys(picked).length
     // Inline rename, split pane, tabs, editable path bar, and drag state.
     property int renameRow: -1
@@ -259,6 +259,11 @@ ApplicationWindow {
         settingsView.tabIndex = tabIdx !== undefined ? tabIdx : 0;
         settingsView.syncAssistantFields();
         settingsPopup.open();
+    }
+
+    function openCloudConnect(providerKey) {
+        cloudConnectDialog.openFor(providerKey || "drive");
+        cloudConnectPopup.open();
     }
 
     function openPathEditor() {
@@ -1226,6 +1231,7 @@ ApplicationWindow {
                                     placeMenu.popup();
                                 }
                                 onConnectServerAsked: connectServerDialog.open()
+                                onAddCloudAsked: provider => win.openCloudConnect(provider)
                                 onOpenSettingsAsked: tab => win.openSettings(tab)
                             }
                         }
@@ -2403,6 +2409,7 @@ ApplicationWindow {
             { id: "newtab", icon: "add", label: qsTr("Open new tab"), keys: "Ctrl+T" },
             { id: "split", icon: "split", label: qsTr("Toggle split pane"), keys: "Ctrl+Alt+N" },
             { id: "connect", icon: "server", label: qsTr("Connect to server…"), keys: "Ctrl+K" },
+            { id: "addcloud", icon: "cloud", label: qsTr("Add cloud drive…"), keys: "" },
             { id: "settings", icon: "settings", label: qsTr("Open Settings"), keys: "Ctrl+," },
             { id: "path", icon: "edit", label: qsTr("Type a path"), keys: "Ctrl+L" },
             { id: "newfolder", icon: "folder", label: qsTr("New folder here"), keys: "Ctrl+Shift+N" },
@@ -2436,6 +2443,7 @@ ApplicationWindow {
             else if (id === "newtab") win.newTab(backend.section === "folder" ? backend.folder : "");
             else if (id === "split") win.splitOpen = !win.splitOpen;
             else if (id === "connect") connectServerDialog.open();
+            else if (id === "addcloud") win.openCloudConnect("drive");
             else if (id === "settings") win.openSettings(0);
             else if (id === "path") win.openPathEditor();
             else if (id === "newfolder") backend.newFolder();
@@ -2727,6 +2735,35 @@ ApplicationWindow {
         }
     }
 
+    // One-click Cloud Drive setup popup (Google Drive, OneDrive, Dropbox, Nextcloud…).
+    Popup {
+        id: cloudConnectPopup
+        objectName: "cloudConnectPopup"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(580, win.width - 64)
+        height: Math.min(590, win.height - 64)
+        padding: 0
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.35 : 0.58) }
+        background: Rectangle {
+            color: theme.background
+            border.width: 1
+            border.color: Style.border
+            radius: Math.max(16, Style.radius)
+            clip: true
+        }
+        onClosed: backend.cancelCloudAuth()
+
+        CloudConnectDialog {
+            id: cloudConnectDialog
+            anchors.fill: parent
+            onCloseAsked: cloudConnectPopup.close()
+        }
+    }
+
     // Full Settings panel (Ctrl+,): General, Network & Cloud, Search & AI, Library.
     Popup {
         id: settingsPopup
@@ -2753,6 +2790,7 @@ ApplicationWindow {
             anchors.fill: parent
             onCloseAsked: settingsPopup.close()
             onConnectServerAsked: connectServerDialog.open()
+            onAddCloudAsked: provider => win.openCloudConnect(provider)
             onShowWelcomeAsked: backend.showWelcome()
             onShowShortcutsAsked: help.open()
         }

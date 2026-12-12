@@ -878,21 +878,69 @@ Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.left: cloudGlyph.right
                                 anchors.leftMargin: 10
-                                anchors.right: parent.right
-                                anchors.rightMargin: 10
+                                anchors.right: cloudEject.visible ? cloudEject.left : parent.right
+                                anchors.rightMargin: cloudEject.visible ? 6 : 10
                                 text: cloudRow.modelData.name
                                 elide: Text.ElideMiddle
                                 font.pixelSize: 12
                                 font.weight: cloudRow.active ? Font.DemiBold : Font.Medium
                                 color: cloudRow.active ? theme.foreground : Style.secondary
                             }
+                            Glyph {
+                                id: cloudEject
+                                visible: cloudRow.modelData.kind === "rclone" && cloudRow.modelData.mounted === true
+                                name: "eject"
+                                size: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.right: parent.right
+                                anchors.rightMargin: 10
+                                color: ceHover.containsMouse ? theme.foreground : Style.muted
+                                MouseArea {
+                                    id: ceHover
+                                    anchors.fill: parent
+                                    anchors.margins: -6
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: backend.unmountCloudService(cloudRow.modelData.name)
+                                }
+                            }
                         }
 
                         HoverHandler { id: cloudHover }
                         MouseArea {
                             anchors.fill: parent
+                            anchors.rightMargin: cloudRow.modelData.kind === "rclone" && cloudRow.modelData.mounted ? 28 : 0
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: backend.openCloudService(cloudRow.modelData.kind, cloudRow.modelData.target)
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    cloudMenu.entry = cloudRow.modelData;
+                                    cloudMenu.popup();
+                                } else {
+                                    backend.openCloudService(cloudRow.modelData.kind, cloudRow.modelData.target);
+                                }
+                            }
+                        }
+
+                        AppMenu {
+                            id: cloudMenu
+                            property var entry: ({})
+                            AppMenuItem {
+                                text: qsTr("Open")
+                                onTriggered: backend.openCloudService(cloudMenu.entry.kind || "", cloudMenu.entry.target || "")
+                            }
+                            AppMenuItem {
+                                visible: cloudMenu.entry.kind === "rclone" && cloudMenu.entry.mounted === true
+                                height: visible ? implicitHeight : 0
+                                text: qsTr("Disconnect")
+                                onTriggered: backend.unmountCloudService(cloudMenu.entry.name || "")
+                            }
+                            AppMenuItem {
+                                visible: cloudMenu.entry.kind === "rclone"
+                                height: visible ? implicitHeight : 0
+                                text: qsTr("Remove cloud drive")
+                                onTriggered: backend.removeCloudService(cloudMenu.entry.target || "")
+                            }
                         }
                     }
                 }

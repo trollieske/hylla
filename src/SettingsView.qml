@@ -14,6 +14,7 @@ Item {
     property int tabIndex: 0
     signal closeAsked()
     signal connectServerAsked()
+    signal addCloudAsked(string providerKey)
     signal showWelcomeAsked()
     signal showShortcutsAsked()
 
@@ -453,7 +454,7 @@ Item {
 
                         SettingRow {
                             title: qsTr("Cloud storage")
-                            subtitle: qsTr("Auto-detect Dropbox, Nextcloud, OneDrive, Google Drive, Proton, iCloud & rclone")
+                            subtitle: qsTr("Sign in in browser (Google Drive, OneDrive, Dropbox, pCloud, Box) or auto-detect local folders")
                             Switch {
                                 checked: backend.cloudEnabled
                                 focusPolicy: Qt.NoFocus
@@ -490,11 +491,19 @@ Item {
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.topMargin: 10
-                            spacing: 10
+                            spacing: 8
 
                             ChoicePill {
-                                label: qsTr("Connect to server…")
+                                label: qsTr("Add cloud drive…")
                                 selected: true
+                                onClicked: {
+                                    settingsView.closeAsked();
+                                    settingsView.addCloudAsked("drive");
+                                }
+                            }
+                            ChoicePill {
+                                label: qsTr("Connect to server…")
+                                selected: false
                                 onClicked: {
                                     settingsView.closeAsked();
                                     settingsView.connectServerAsked();

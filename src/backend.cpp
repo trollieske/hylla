@@ -393,6 +393,10 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
 }
 
 Backend::~Backend() {
+    if (m_cloudAuthProcess) {
+        m_cloudAuthProcess->kill();
+        m_cloudAuthProcess->waitForFinished(1000);
+    }
     m_scanWatcher.waitForFinished();
     m_dupWatcher.waitForFinished();
     m_textWatcher.waitForFinished();
@@ -4049,13 +4053,244 @@ void Backend::openCloudService(const QString &kind, const QString &target) {
                 [self, ok, mountPoint] {
                     if (!self)
                         return;
-                    self->refreshNetwork();
-                    if (ok)
-                        self->navigate(mountPoint);
-                    else
-                        self->setMessage(tr("Couldn't mount cloud remote"));
-                },
-                Qt::QueuedConnection);
+                self->refreshNetwork();
+                if (ok)
+                    self->navigate(mountPoint);
+                else
+                    self->setMessage(tr("Couldn't mount cloud remote"));
+            },
+            Qt::QueuedConnection);
         });
     }
+}
+
+bool Backend::rcloneAvailable() const {
+    return !QStandardPaths::findExecutable(QStringLiteral("rclone")).isEmpty();
+}
+
+namespace {
+
+QString sanitizeRemoteName(const QString &label, const QString &fallback) {
+    QString out;
+    for (const QChar ch : label.trimmed()) {
+        if (ch.isLetterOrNumber() || ch == QLatin1Char('-') || ch == QLatin1Char('_'))
+            out.append(ch);
+        else if (ch.isSpace() && !out.isEmpty() && !out.endsWith(QLatin1Char('-')))
+            out.append(QLatin1Char('-'));
+    }
+    while (out.endsWith(QLatin1Char('-')))
+        out.chop(1);
+    return out.isEmpty() ? fallback : out;
+}
+
+} // namespace
+
+void Backend::connectCloudOAuth(const QString &label, const QString &provider) {
+    const QString rclone = QStandardPaths::findExecutable(QStringLiteral("rclone"));
+    if (rclone.isEmpty()) {
+        setMessage(tr("rclone is not installed"));
+        emit networkChanged();
+        return;
+    }
+    cancelCloudAuth();
+
+    const QString remoteName = sanitizeRemoteName(label, provider);
+    QStringList args{QStringLiteral("config"), QStringLiteral("create"), remoteName, provider,
+                     QStringLiteral("config_is_local=true")};
+    if (provider == QLatin1String("onedrive"))
+        args << QStringLiteral("config_type=onedrive");
+
+    auto *proc = new QProcess(this);
+    m_cloudAuthProcess = proc;
+    m_cloudAuthRunning = true;
+    m_cloudAuthStatus = tr("Complete sign-in in your browser, then return to Hylla…");
+    emit cloudAuthChanged();
+
+    connect(proc, &QProcess::finished, this, [this, proc, remoteName](int code, QProcess::ExitStatus status) {
+        const QString err = QString::fromUtf8(proc->readAllStandardError()).trimmed();
+        const bool wasCancelled = (m_cloudAuthProcess != proc);
+        if (m_cloudAuthProcess == proc)
+            m_cloudAuthProcess = nullptr;
+        proc->deleteLater();
+        m_cloudAuthRunning = false;
+        if (wasCancelled) {
+            m_cloudAuthStatus.clear();
+            emit cloudAuthChanged();
+            return;
+        }
+        if (status != QProcess::NormalExit || code != 0) {
+            m_cloudAuthStatus = err.isEmpty() ? tr("Sign-in didn't finish") : err.section(QLatin1Char('\n'), -1);
+            emit cloudAuthChanged();
+            setMessage(m_cloudAuthStatus);
+            return;
+        }
+        m_cloudAuthStatus.clear();
+        emit cloudAuthChanged();
+        if (!m_cloudEnabled) {
+            m_cloudEnabled = true;
+            m_settings.setValue(QStringLiteral("network/cloud"), true);
+            emit networkChanged();
+        }
+        setMessage(tr("Connected %1 — mounting…").arg(remoteName));
+        openCloudService(QStringLiteral("rclone"), remoteName + QLatin1Char(':'));
+    });
+
+    proc->start(rclone, args);
+    proc->closeWriteChannel();
+}
+
+void Backend::connectCloudCredentials(const QString &label, const QString &provider, const QString &url,
+                                      const QString &user, const QString &password, const QString &otp) {
+    const QString rclone = QStandardPaths::findExecutable(QStringLiteral("rclone"));
+    if (rclone.isEmpty()) {
+        setMessage(tr("rclone is not installed"));
+        emit networkChanged();
+        return;
+    }
+    cancelCloudAuth();
+
+    const QString remoteName = sanitizeRemoteName(label, provider);
+    QStringList args{QStringLiteral("config"), QStringLiteral("create"), remoteName, provider};
+    if (provider == QLatin1String("webdav")) {
+        if (!url.trimmed().isEmpty())
+            args << (QStringLiteral("url=") + url.trimmed());
+        args << QStringLiteral("vendor=nextcloud");
+        if (!user.trimmed().isEmpty())
+            args << (QStringLiteral("user=") + user.trimmed());
+        if (!password.isEmpty())
+            args << (QStringLiteral("pass=") + password);
+    } else if (provider == QLatin1String("protondrive")) {
+        if (!user.trimmed().isEmpty())
+            args << (QStringLiteral("username=") + user.trimmed());
+        if (!password.isEmpty())
+            args << (QStringLiteral("password=") + password);
+        if (!otp.trimmed().isEmpty())
+            args << (QStringLiteral("2fa=") + otp.trimmed());
+    } else if (provider == QLatin1String("mega")) {
+        if (!user.trimmed().isEmpty())
+            args << (QStringLiteral("user=") + user.trimmed());
+        if (!password.isEmpty())
+            args << (QStringLiteral("pass=") + password);
+    }
+
+    auto *proc = new QProcess(this);
+    m_cloudAuthProcess = proc;
+    m_cloudAuthRunning = true;
+    m_cloudAuthStatus = tr("Connecting %1…").arg(remoteName);
+    emit cloudAuthChanged();
+
+    connect(proc, &QProcess::finished, this, [this, proc, remoteName](int code, QProcess::ExitStatus status) {
+        const QString err = QString::fromUtf8(proc->readAllStandardError()).trimmed();
+        const bool wasCancelled = (m_cloudAuthProcess != proc);
+        if (m_cloudAuthProcess == proc)
+            m_cloudAuthProcess = nullptr;
+        proc->deleteLater();
+        m_cloudAuthRunning = false;
+        if (wasCancelled) {
+            m_cloudAuthStatus.clear();
+            emit cloudAuthChanged();
+            return;
+        }
+        if (status != QProcess::NormalExit || code != 0) {
+            m_cloudAuthStatus = err.isEmpty() ? tr("Couldn't connect cloud drive") : err.section(QLatin1Char('\n'), -1);
+            emit cloudAuthChanged();
+            setMessage(m_cloudAuthStatus);
+            return;
+        }
+        m_cloudAuthStatus.clear();
+        emit cloudAuthChanged();
+        if (!m_cloudEnabled) {
+            m_cloudEnabled = true;
+            m_settings.setValue(QStringLiteral("network/cloud"), true);
+            emit networkChanged();
+        }
+        setMessage(tr("Connected %1 — mounting…").arg(remoteName));
+        openCloudService(QStringLiteral("rclone"), remoteName + QLatin1Char(':'));
+    });
+
+    proc->start(rclone, args);
+    proc->closeWriteChannel();
+}
+
+void Backend::cancelCloudAuth() {
+    if (m_cloudAuthProcess) {
+        QProcess *proc = m_cloudAuthProcess;
+        m_cloudAuthProcess = nullptr;
+        proc->kill();
+    }
+    if (m_cloudAuthRunning || !m_cloudAuthStatus.isEmpty()) {
+        m_cloudAuthRunning = false;
+        m_cloudAuthStatus.clear();
+        emit cloudAuthChanged();
+    }
+}
+
+void Backend::unmountCloudService(const QString &name) {
+    const QString cleanName = name.endsWith(QLatin1Char(':')) ? name.chopped(1) : name;
+    const QString mountPoint = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
+        + QStringLiteral("/cloud/") + cleanName;
+    QString fusermount = QStandardPaths::findExecutable(QStringLiteral("fusermount3"));
+    if (fusermount.isEmpty())
+        fusermount = QStandardPaths::findExecutable(QStringLiteral("fusermount"));
+    if (fusermount.isEmpty()) {
+        setMessage(tr("Couldn't disconnect"));
+        return;
+    }
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, fusermount, mountPoint] {
+        QEventLoopLocker locker;
+        QProcess proc;
+        proc.start(fusermount, {QStringLiteral("-u"), mountPoint});
+        const bool ok = proc.waitForFinished(8000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, ok] {
+                if (!self)
+                    return;
+                self->setMessage(ok ? tr("Disconnected") : tr("Couldn't disconnect"));
+                self->refreshNetwork();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Backend::removeCloudService(const QString &target) {
+    const QString cleanName = target.endsWith(QLatin1Char(':')) ? target.chopped(1) : target;
+    const QString rclone = QStandardPaths::findExecutable(QStringLiteral("rclone"));
+    if (rclone.isEmpty() || cleanName.isEmpty())
+        return;
+    unmountCloudService(cleanName);
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, rclone, cleanName] {
+        QEventLoopLocker locker;
+        QProcess proc;
+        proc.start(rclone, {QStringLiteral("config"), QStringLiteral("delete"), cleanName});
+        proc.waitForFinished(8000);
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, cleanName] {
+                if (!self)
+                    return;
+                self->setMessage(tr("Removed %1").arg(cleanName));
+                self->refreshNetwork();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Backend::installRcloneInTerminal() {
+    const QString term = QStandardPaths::findExecutable(QStringLiteral("xdg-terminal-exec"));
+    const QString cmd = QStringLiteral("echo 'Installing rclone for Hylla cloud drives…' && "
+                                       "(command -v omarchy-pkg-add >/dev/null && omarchy-pkg-add rclone || sudo pacman -S --needed rclone) && "
+                                       "echo 'Done! Return to Hylla and click Check again.' && read -n 1 -s -r -p 'Press any key to close…'");
+    if (!term.isEmpty()) {
+        QProcess::startDetached(term, {QStringLiteral("bash"), QStringLiteral("-c"), cmd});
+        setMessage(tr("Opening terminal to install rclone…"));
+        return;
+    }
+    setMessage(tr("Run: omarchy-pkg-add rclone"));
 }
