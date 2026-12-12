@@ -63,7 +63,17 @@ Item {
                     last: i === chain.length - 1
                 });
             }
-            columns = made;
+            // Avoid tearing down column ListViews (and resetting scroll position)
+            // when the folder chain and row counts have not actually changed.
+            let same = made.length === columns.length;
+            for (let i = 0; same && i < made.length; ++i) {
+                if (made[i].path !== columns[i].path || made[i].rows.length !== columns[i].rows.length)
+                    same = false;
+                else if (made[i].rows.length > 0 && made[i].rows[0].path !== columns[i].rows[0].path)
+                    same = false;
+            }
+            if (!same)
+                columns = made;
             updatePreview();
         } else {
             const nextGroups = backend.columnGroups();
@@ -119,7 +129,9 @@ Item {
             return;
         const current = backend.current || ({});
         const picked = current.path || "";
-        if (current.isDir === true && picked !== "") {
+        // On remote/cloud FUSE mounts, don't speculatively open an empty 4th
+        // preview column before the user explicitly clicks into that subfolder.
+        if (current.isDir === true && picked !== "" && !backend.isRemotePath(picked)) {
             preview = { path: picked, name: current.name || "", rows: backend.listing(picked) };
         } else {
             preview = { path: "", name: "", rows: [] };
@@ -194,13 +206,15 @@ Item {
                 }
 
                 // Lasso / rubber-band selection & click-outside-to-deselect
-                // placed ABOVE columnList (z: 15) so ListView doesn't swallow
-                // empty-space presses; clicks on rows pass cleanly through.
+                // active ONLY on the rightmost active column (never blocks
+                // ancestor column clicks or the vertical scrollbar!).
                 MouseArea {
                     id: colBand
                     anchors.fill: parent
                     anchors.topMargin: 30
+                    anchors.rightMargin: 14
                     z: 15
+                    enabled: column.modelData.last
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     preventStealing: true
                     property real startX: 0
@@ -525,6 +539,18 @@ Item {
                                 backend.setDragPaths([]);
                             }
                             onClicked: mouse => {
+                                if (!column.modelData.last) {
+                                    // Clicking inside an ancestor column:
+                                    // - folder -> step into that folder
+                                    // - file -> return to that ancestor folder and select the file cleanly!
+                                    if (row.modelData.isDir) {
+                                        backend.navigate(row.modelData.path);
+                                    } else {
+                                        win.picked = ({});
+                                        backend.navigateAndSelect(column.modelData.path, row.modelData.path);
+                                    }
+                                    return;
+                                }
                                 const index = backend.rowForPath(row.modelData.path);
                                 if (index >= 0)
                                     win.pickRow(index, mouse.button === Qt.RightButton ? Qt.NoModifier : mouse.modifiers);
@@ -923,6 +949,7 @@ Item {
                 id: shelfBand
                 anchors.fill: parent
                 anchors.topMargin: 30
+                anchors.rightMargin: 14
                 z: 15
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 preventStealing: true

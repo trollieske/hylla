@@ -1404,6 +1404,13 @@ private slots:
         root->setProperty("dragActive", false);
         QTRY_VERIFY(!ghost->property("visible").toBool());
 
+        // Clicking a file in an ancestor column returns to that folder and selects it.
+        backend.navigate(dir.path());
+        QTRY_VERIFY(backend.fileCount() > 0);
+        const QString reportPath = dir.path() + "/report.pdf";
+        backend.navigateAndSelect(dir.path(), reportPath);
+        QTRY_COMPARE(backend.current().value("path").toString(), reportPath);
+
         // Columns: a folder opens as columns of folders, and switching to it
         // from another layout does not leave it blank.
         backend.navigate(dir.path());

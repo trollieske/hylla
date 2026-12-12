@@ -220,6 +220,8 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE int childCount(const QString &path) const;
     Q_INVOKABLE void navigate(const QString &path);
+    Q_INVOKABLE void navigateAndSelect(const QString &folderPath, const QString &itemPath);
+    Q_INVOKABLE bool isRemotePath(const QString &path) const;
     void openFolder(const QString &path, bool remember);
     Q_INVOKABLE void setQuery(const QString &query);
     Q_INVOKABLE void removeChip(int index);
@@ -471,6 +473,7 @@ private:
     QString m_section = QStringLiteral("home");
     bool m_folderLoading = false;
     quint64 m_folderLoadSeq = 0;
+    QString m_pendingSelectPath;
     mutable QHash<QString, QPair<qint64, QVariantList>> m_listingCache;
     mutable QSet<QString> m_listingPending;
     QString m_folder;

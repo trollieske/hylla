@@ -717,6 +717,12 @@ void Backend::applyView() {
     else
         m_subtitle = tr("%n files", "", list->count()) + QStringLiteral(" · ") + humanSize(list->bytes());
 
+    if (!m_pendingSelectPath.isEmpty()) {
+        const int idx = rowForPath(m_pendingSelectPath);
+        m_pendingSelectPath.clear();
+        if (idx >= 0)
+            m_selected = idx;
+    }
     if (m_selected < 0 && list->count() > 0)
         m_selected = 0;
     else if (m_selected >= list->count())
@@ -1309,7 +1315,29 @@ void Backend::goUp() {
     openFolder(parent, true);
 }
 
+bool Backend::isRemotePath(const QString &path) const {
+    return !remoteMountRoot(path).isEmpty();
+}
+
+void Backend::navigateAndSelect(const QString &folderPath, const QString &itemPath) {
+    const QString cleanFolder = QDir::cleanPath(folderPath);
+    m_pendingSelectPath = itemPath;
+    if (m_section == QLatin1String("folder") && QDir::cleanPath(m_folder) == cleanFolder) {
+        const int idx = rowForPath(itemPath);
+        if (idx >= 0) {
+            select(idx);
+            m_pendingSelectPath.clear();
+        }
+        return;
+    }
+    if (m_section != QLatin1String("folder"))
+        m_cameFrom = m_section;
+    m_forward.clear();
+    openFolder(cleanFolder, true);
+}
+
 void Backend::navigate(const QString &path) {
+    m_pendingSelectPath.clear();
     const QString clean = QDir::cleanPath(path);
     if (remoteMountRoot(clean) != clean) {
         const QFileInfo info(clean);
