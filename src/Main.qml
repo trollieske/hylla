@@ -1337,7 +1337,8 @@ ApplicationWindow {
                 objectName: "inspector"
                 Layout.preferredWidth: 296
                 Layout.fillHeight: true
-                visible: backend.inspector && backend.view === "library" && backend.fileCount > 0 && backend.selectedIndex >= 0 && win.width >= (win.splitOpen ? 1380 : 820)
+                visible: backend.inspector && backend.view === "library" && backend.fileCount > 0 && backend.selectedIndex >= 0
+                         && win.width >= (win.splitOpen ? 1380 : backend.layout === "columns" ? 1060 : 820)
                 onQuickLookAsked: quickLook.open()
                 onBrowseArchiveAsked: path => win.openArchive(path)
             }

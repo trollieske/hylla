@@ -42,13 +42,26 @@ QString cacheKey(const QString &path, const QSize &size) {
     return QString::fromLatin1(QCryptographicHash::hash(stamp.toUtf8(), QCryptographicHash::Sha1).toHex());
 }
 
+bool isRemoteFilesystemPath(const QString &path) {
+    return path.contains(QStringLiteral("/.cache/hylla/cloud/"))
+        || path.contains(QStringLiteral("/gvfs/"));
+}
+
 bool runTool(const QString &program, const QStringList &arguments) {
     QProcess process;
     process.setProcessChannelMode(QProcess::MergedChannels);
     process.start(program, arguments);
-    if (!process.waitForStarted(5000))
+    if (!process.waitForStarted(5000)) {
+        process.kill();
+        process.waitForFinished(1000);
         return false;
-    return process.waitForFinished(20000) && process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
+    }
+    if (!process.waitForFinished(15000)) {
+        process.kill();
+        process.waitForFinished(1000);
+        return false;
+    }
+    return process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
 }
 
 // Videos and PDFs get their thumbnail from a command line tool, which knows how
@@ -77,6 +90,9 @@ QString ThumbnailProvider::cacheDirectory() {
 }
 
 QImage ThumbnailProvider::makeThumbnail(const QString &path, const QSize &requestedSize) {
+    // Never pull entire cloud/network files just to generate preview thumbnails.
+    if (isRemoteFilesystemPath(path))
+        return {};
     const QFileInfo info(path);
     if (!info.isFile() || !info.isReadable())
         return {};

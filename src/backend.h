@@ -44,6 +44,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString subtitle READ subtitle NOTIFY viewChanged)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY viewChanged)
     Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY viewChanged)
+    Q_PROPERTY(bool folderLoading READ folderLoading NOTIFY viewChanged)
     Q_PROPERTY(QString downloadsPath READ downloadsPath CONSTANT)
     Q_PROPERTY(QString homePath READ homePath CONSTANT)
     Q_PROPERTY(QString query READ query NOTIFY queryChanged)
@@ -133,6 +134,7 @@ public:
     QString subtitle() const { return m_subtitle; }
     bool canGoBack() const { return !m_history.isEmpty(); }
     bool canGoForward() const { return m_section == QLatin1String("folder") && !m_forward.isEmpty(); }
+    bool folderLoading() const { return m_folderLoading; }
     QString downloadsPath() const;
     QString homePath() const;
     QString query() const { return m_query; }
@@ -424,6 +426,7 @@ signals:
     void preferencesChanged();
     void archiveChanged();
     void workspacesChanged();
+    void listingReady(const QString &path);
 
 private:
     // One step back for the last thing done to the files, the way every file
@@ -466,6 +469,10 @@ private:
     qint64 m_diskFree = 0;
     QString m_view = QStringLiteral("home");
     QString m_section = QStringLiteral("home");
+    bool m_folderLoading = false;
+    quint64 m_folderLoadSeq = 0;
+    mutable QHash<QString, QPair<qint64, QVariantList>> m_listingCache;
+    mutable QSet<QString> m_listingPending;
     QString m_folder;
     QStringList m_history; // the folders before this one, for Backspace
     // The section a folder was opened from, so Back returns there instead of

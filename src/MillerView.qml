@@ -146,6 +146,7 @@ Item {
         function onIndexChanged() { view.rebuild(); }
         function onShowHiddenChanged() { view.rebuild(); }
         function onSelectedChanged() { view.updatePreview(); }
+        function onListingReady() { view.rebuild(); }
     }
 
     onVisibleChanged: if (visible) rebuild()
@@ -172,12 +173,15 @@ Item {
                 readonly property string dropPath: column.modelData.path
                 readonly property bool isColumnDrop: win.dropTargetPath === column.modelData.path
                 readonly property bool hasCustomWidth: view.customWidths[column.index] !== undefined
-                visible: view.width >= 440 || column.index >= view.columns.length - 2
+                // Adapt visible ancestor columns to available width so the
+                // active rightmost column is NEVER clipped off the window edge.
+                readonly property int maxVisibleCols: view.width < 380 ? 1 : view.width < 560 ? 2 : 3
+                visible: column.index >= view.columns.length - maxVisibleCols
 
                 Layout.fillWidth: !hasCustomWidth
-                Layout.minimumWidth: hasCustomWidth ? view.columnWidthFor(column.index, 220) : 140
+                Layout.minimumWidth: hasCustomWidth ? view.columnWidthFor(column.index, 220) : 130
                 Layout.preferredWidth: view.columnWidthFor(column.index, 230)
-                Layout.maximumWidth: hasCustomWidth ? view.columnWidthFor(column.index, 220) : 300
+                Layout.maximumWidth: hasCustomWidth ? view.columnWidthFor(column.index, 220) : 340
                 Layout.fillHeight: true
 
                 // Subtle highlight when dropping onto empty space of a column.
@@ -561,12 +565,12 @@ Item {
                     }
                 }
 
-                // Calm empty-folder indicator.
+                // Calm empty-folder or cloud-loading indicator.
                 Text {
                     anchors.centerIn: parent
                     anchors.verticalCenterOffset: 15
                     visible: column.modelData.rows.length === 0
-                    text: qsTr("Empty")
+                    text: column.modelData.last && backend.folderLoading ? qsTr("Loading…") : qsTr("Empty")
                     font.pixelSize: 11
                     color: Style.muted
                 }
@@ -608,10 +612,10 @@ Item {
             }
         }
 
-        // Subfolder preview column in folder mode.
+        // Subfolder preview column in folder mode (only when there is plenty of room).
         Item {
             id: previewColumn
-            visible: view.preview.path !== "" && view.width >= 520
+            visible: view.preview.path !== "" && view.width >= 720
             Layout.fillWidth: true
             Layout.minimumWidth: 130
             Layout.preferredWidth: 220
@@ -724,7 +728,7 @@ Item {
 
         // Fill remaining space nicely when no subfolder preview is open.
         Item {
-            visible: !(view.preview.path !== "" && view.width >= 520)
+            visible: !(view.preview.path !== "" && view.width >= 720)
             Layout.fillWidth: true
             Layout.fillHeight: true
         }

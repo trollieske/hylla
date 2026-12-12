@@ -1209,7 +1209,83 @@ void Backend::goForward() {
     }
 }
 
+namespace {
+
+// Returns the mount root if `path` lives inside a cloud (rclone) or GVfs
+// network mount so Hylla roots breadcrumbs/columns at the mount itself and
+// avoids blocking the GUI thread on network FUSE calls.
+QString remoteMountRoot(const QString &rawPath) {
+    const QString path = QDir::cleanPath(rawPath);
+    const QString cloudBase = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/cloud/");
+    if (path.startsWith(cloudBase)) {
+        const QString rest = path.mid(cloudBase.size());
+        const QString name = rest.section(QLatin1Char('/'), 0, 0);
+        if (!name.isEmpty())
+            return cloudBase + name;
+    }
+    const int altCloud = path.indexOf(QStringLiteral("/.cache/hylla/cloud/"));
+    if (altCloud >= 0) {
+        const QString prefix = path.left(altCloud + 20);
+        const QString rest = path.mid(altCloud + 20);
+        const QString name = rest.section(QLatin1Char('/'), 0, 0);
+        if (!name.isEmpty())
+            return prefix + name;
+    }
+    const int gvfsIdx = path.indexOf(QStringLiteral("/gvfs/"));
+    if (gvfsIdx >= 0) {
+        const QString prefix = path.left(gvfsIdx + 6);
+        const QString rest = path.mid(gvfsIdx + 6);
+        const QString share = rest.section(QLatin1Char('/'), 0, 0);
+        if (!share.isEmpty())
+            return prefix + share;
+    }
+    return {};
+}
+
+QVariantList buildListingRows(const QString &path, bool showHidden, bool remote) {
+    QVariantList rows;
+    const QFileInfo folder(path);
+    if (!folder.isDir())
+        return rows;
+    QDir::Filters filters = QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks;
+    if (showHidden)
+        filters |= QDir::Hidden;
+    QFileInfoList items = QDir(folder.absoluteFilePath()).entryInfoList(filters, QDir::DirsFirst | QDir::Name);
+    if (items.size() > 400)
+        items = items.mid(0, 400);
+    for (const QFileInfo &info : items) {
+        Entry entry;
+        entry.path = info.filePath();
+        entry.name = info.fileName();
+        entry.folder = info.absolutePath();
+        entry.suffix = info.suffix().toLower();
+        entry.category = categoryForSuffix(entry.suffix);
+        entry.isDir = info.isDir();
+        entry.size = entry.isDir ? 0 : info.size();
+        entry.modified = info.lastModified().toMSecsSinceEpoch();
+        rows.append(QVariantMap{
+            {QStringLiteral("path"), entry.path},
+            {QStringLiteral("name"), entry.name},
+            {QStringLiteral("isDir"), entry.isDir},
+            {QStringLiteral("isApp"), false},
+            {QStringLiteral("kind"), entry.isDir ? Backend::tr("Folder") : entry.suffix.toUpper()},
+            {QStringLiteral("sizeText"), entry.isDir ? QString() : humanSize(entry.size)},
+            {QStringLiteral("dateText"), humanDate(entry.modified)},
+            {QStringLiteral("preview"), entry.isDir ? QStringLiteral("folder")
+                : entry.category == Category::Images ? QStringLiteral("image")
+                : entry.category == Category::Videos ? QStringLiteral("video")
+                : entry.category == Category::Music ? QStringLiteral("audio")
+                : QStringLiteral("none")},
+            {QStringLiteral("thumb"), remote ? QString() : thumbOf(entry)},
+        });
+    }
+    return rows;
+}
+
+} // namespace
+
 void Backend::refresh() {
+    m_listingCache.clear();
     if (m_section == QLatin1String("folder") && !m_folder.isEmpty())
         openFolder(m_folder, false);
     startScan();
@@ -1222,30 +1298,33 @@ int Backend::childCount(const QString &path) const {
 void Backend::goUp() {
     if (m_section != QLatin1String("folder") || m_folder.isEmpty())
         return;
+    const QString mountRoot = remoteMountRoot(m_folder);
+    if (!mountRoot.isEmpty() && QDir::cleanPath(m_folder) == QDir::cleanPath(mountRoot)) {
+        goBack();
+        return;
+    }
     const QString parent = QFileInfo(m_folder).absolutePath();
     if (parent == m_folder || !QFileInfo(parent).isDir())
         return;
-    // Up is a step you can come back from, so the folder being left is kept.
     openFolder(parent, true);
 }
 
 void Backend::navigate(const QString &path) {
-    const QFileInfo info(path);
-    if (!info.isDir()) {
-        openPath(path);
-        return;
+    const QString clean = QDir::cleanPath(path);
+    if (remoteMountRoot(clean) != clean) {
+        const QFileInfo info(clean);
+        if (!info.isDir()) {
+            openPath(clean);
+            return;
+        }
     }
-    // Entering folder browsing from somewhere else remembers where from, so
-    // Back can return there once the folders are walked out of.
     if (m_section != QLatin1String("folder"))
         m_cameFrom = m_section;
     m_forward.clear();
-    openFolder(info.absoluteFilePath(), true);
+    openFolder(clean, true);
 }
 
 void Backend::openFolder(const QString &clean, bool remember) {
-    m_folderEntries = readFolder(clean, m_showHidden);
-    invalidateModelSource();
     if (remember && !m_folder.isEmpty() && m_folder != clean) {
         m_history.append(m_folder);
         if (m_history.size() > 64)
@@ -1257,6 +1336,67 @@ void Backend::openFolder(const QString &clean, bool remember) {
     m_cleanupTitle.clear();
     m_query.clear();
     m_selected = 0;
+
+    // Cloud/network FUSE mounts read asynchronously off the GUI thread so the
+    // window never freezes ("Application Not Responding") on slow network I/O.
+    if (!remoteMountRoot(clean).isEmpty()) {
+        const quint64 seq = ++m_folderLoadSeq;
+        m_folderLoading = true;
+        m_folderEntries.clear();
+        invalidateModelSource();
+        m_title = QFileInfo(clean).fileName();
+        if (m_title.isEmpty())
+            m_title = clean;
+        m_subtitle = tr("Loading…");
+        emit viewChanged();
+
+        const bool showHidden = m_showHidden;
+        QPointer<Backend> self(this);
+        QThreadPool::globalInstance()->start([self, clean, showHidden, seq] {
+            QEventLoopLocker locker;
+            QVector<Entry> entries = readFolder(clean, showHidden);
+            QVariantList cachedRows;
+            cachedRows.reserve(entries.size());
+            for (const Entry &entry : entries) {
+                cachedRows.append(QVariantMap{
+                    {QStringLiteral("path"), entry.path},
+                    {QStringLiteral("name"), entry.name},
+                    {QStringLiteral("isDir"), entry.isDir},
+                    {QStringLiteral("isApp"), false},
+                    {QStringLiteral("kind"), entry.isDir ? Backend::tr("Folder") : entry.suffix.toUpper()},
+                    {QStringLiteral("sizeText"), entry.isDir ? QString() : humanSize(entry.size)},
+                    {QStringLiteral("dateText"), humanDate(entry.modified)},
+                    {QStringLiteral("preview"), entry.isDir ? QStringLiteral("folder")
+                        : entry.category == Category::Images ? QStringLiteral("image")
+                        : entry.category == Category::Videos ? QStringLiteral("video")
+                        : entry.category == Category::Music ? QStringLiteral("audio")
+                        : QStringLiteral("none")},
+                    {QStringLiteral("thumb"), QString()},
+                });
+            }
+            if (!self)
+                return;
+            QMetaObject::invokeMethod(
+                self,
+                [self, clean, seq, entries = std::move(entries), cachedRows = std::move(cachedRows)]() mutable {
+                    if (!self || self->m_folderLoadSeq != seq)
+                        return;
+                    self->m_folderLoading = false;
+                    self->m_folderEntries = std::move(entries);
+                    self->m_listingCache.insert(clean, {QDateTime::currentMSecsSinceEpoch(), std::move(cachedRows)});
+                    self->invalidateModelSource();
+                    self->applyView();
+                    emit self->listingReady(clean);
+                },
+                Qt::QueuedConnection);
+        });
+        return;
+    }
+
+    ++m_folderLoadSeq;
+    m_folderLoading = false;
+    m_folderEntries = readFolder(clean, m_showHidden);
+    invalidateModelSource();
     applyView();
 }
 
@@ -1447,9 +1587,11 @@ QVariantMap Backend::detailsFor(int row) const {
     }
     map.insert(QStringLiteral("modifiedText"), humanDate(entry->modified));
     map.insert(QStringLiteral("addedText"), humanDate(entry->added));
+    const bool remote = !remoteMountRoot(entry->path).isEmpty();
     if (entry->isDir) {
         map.insert(QStringLiteral("sizeText"), entry->sizeKnown ? humanSize(entry->size) : QString());
-        map.insert(QStringLiteral("children"), childCount(entry->path));
+        if (!remote)
+            map.insert(QStringLiteral("children"), childCount(entry->path));
     } else if (!entry->isApp) {
         map.insert(QStringLiteral("sizeText"), humanSize(entry->size));
         map.insert(QStringLiteral("bytes"), entry->size);
@@ -1468,11 +1610,13 @@ QVariantMap Backend::detailsFor(int row) const {
                        .contains(entry->suffix)
                    ? QStringLiteral("text")
                    : QStringLiteral("none"));
-    const QVariantMap media = mediaDetails(entry->path, entry->suffix);
-    for (auto it = media.begin(); it != media.end(); ++it)
-        map.insert(it.key(), it.value());
-    if (map.value(QStringLiteral("preview")).toString() == QLatin1String("text"))
-        map.insert(QStringLiteral("text"), readTextPreview(entry->path));
+    if (!remote) {
+        const QVariantMap media = mediaDetails(entry->path, entry->suffix);
+        for (auto it = media.begin(); it != media.end(); ++it)
+            map.insert(it.key(), it.value());
+        if (map.value(QStringLiteral("preview")).toString() == QLatin1String("text"))
+            map.insert(QStringLiteral("text"), readTextPreview(entry->path));
+    }
     if (!entry->text.isEmpty() && !entry->isApp)
         map.insert(QStringLiteral("fileText"), entry->text.left(4000));
     return map;
@@ -3368,60 +3512,69 @@ QString Backend::homePath() const {
 }
 
 QVariantList Backend::listing(const QString &path) const {
-    QVariantList rows;
-    const QFileInfo folder(path);
-    if (!folder.isDir())
-        return rows;
-    QDir::Filters filters = QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks;
-    if (m_showHidden)
-        filters |= QDir::Hidden;
-    QFileInfoList items = QDir(folder.absoluteFilePath()).entryInfoList(filters, QDir::DirsFirst | QDir::Name);
-    if (items.size() > 400)
-        items = items.mid(0, 400);
-    for (const QFileInfo &info : items) {
-        Entry entry;
-        entry.path = info.filePath();
-        entry.name = info.fileName();
-        entry.folder = info.absolutePath();
-        entry.suffix = info.suffix().toLower();
-        entry.category = categoryForSuffix(entry.suffix);
-        entry.isDir = info.isDir();
-        entry.size = entry.isDir ? 0 : info.size();
-        entry.modified = info.lastModified().toMSecsSinceEpoch();
-        rows.append(QVariantMap{
-            {QStringLiteral("path"), entry.path},
-            {QStringLiteral("name"), entry.name},
-            {QStringLiteral("isDir"), entry.isDir},
-            {QStringLiteral("isApp"), false},
-            {QStringLiteral("kind"), entry.isDir ? tr("Folder") : entry.suffix.toUpper()},
-            {QStringLiteral("sizeText"), entry.isDir ? QString() : humanSize(entry.size)},
-            {QStringLiteral("dateText"), humanDate(entry.modified)},
-            {QStringLiteral("preview"), entry.isDir ? QStringLiteral("folder")
-                : entry.category == Category::Images ? QStringLiteral("image")
-                : entry.category == Category::Videos ? QStringLiteral("video")
-                : entry.category == Category::Music ? QStringLiteral("audio")
-                : QStringLiteral("none")},
-            {QStringLiteral("thumb"), thumbOf(entry)},
-        });
+    const QString clean = QDir::cleanPath(path);
+    const bool remote = !remoteMountRoot(clean).isEmpty();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 ttl = remote ? 30000 : 1500;
+    if (const auto it = m_listingCache.constFind(clean); it != m_listingCache.constEnd() && (now - it.value().first) < ttl)
+        return it.value().second;
+
+    if (remote) {
+        if (!m_listingPending.contains(clean)) {
+            m_listingPending.insert(clean);
+            const bool showHidden = m_showHidden;
+            QPointer<Backend> self(const_cast<Backend *>(this));
+            QThreadPool::globalInstance()->start([self, clean, showHidden] {
+                QEventLoopLocker locker;
+                QVariantList rows = buildListingRows(clean, showHidden, true);
+                if (!self)
+                    return;
+                QMetaObject::invokeMethod(
+                    self,
+                    [self, clean, rows = std::move(rows)]() mutable {
+                        if (!self)
+                            return;
+                        self->m_listingPending.remove(clean);
+                        self->m_listingCache.insert(clean, {QDateTime::currentMSecsSinceEpoch(), std::move(rows)});
+                        emit self->listingReady(clean);
+                    },
+                    Qt::QueuedConnection);
+            });
+        }
+        return {};
     }
+
+    QVariantList rows = buildListingRows(clean, m_showHidden, false);
+    m_listingCache.insert(clean, {now, rows});
     return rows;
 }
 
 QVariantList Backend::folderChain() const {
     QVariantList chain;
     QStringList parts;
-    const QString here = m_section == QLatin1String("folder") && !m_folder.isEmpty() ? m_folder : QDir::homePath();
-    const QStringList all = QDir::cleanPath(here).split(QLatin1Char('/'), Qt::SkipEmptyParts);
-    QString path;
-    for (const QString &part : all) {
-        path += QLatin1Char('/') + part;
-        parts.append(path);
+    const QString here = QDir::cleanPath(m_section == QLatin1String("folder") && !m_folder.isEmpty() ? m_folder : QDir::homePath());
+    const QString mountRoot = remoteMountRoot(here);
+
+    if (!mountRoot.isEmpty()) {
+        // Root cloud/GVfs mounts at the drive itself — never expose ~/.cache/hylla/cloud!
+        parts.append(mountRoot);
+        const QString rel = here.mid(mountRoot.size());
+        QString cur = mountRoot;
+        for (const QString &seg : rel.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+            cur += QLatin1Char('/') + seg;
+            parts.append(cur);
+        }
+    } else {
+        const QStringList all = here.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        QString path;
+        for (const QString &part : all) {
+            path += QLatin1Char('/') + part;
+            parts.append(path);
+        }
+        if (parts.isEmpty() || parts.first() != QLatin1String("/"))
+            parts.prepend(QStringLiteral("/"));
     }
-    // The root is a column of its own when the path is shallow.
-    if (parts.isEmpty() || parts.first() != QLatin1String("/"))
-        parts.prepend(QStringLiteral("/"));
-    // The last two folders above the one being looked at, then that one: three
-    // columns is what a Finder window shows without scrolling sideways.
+
     for (int i = qMax(0, parts.size() - 3); i < parts.size(); ++i) {
         const QString &segment = parts.at(i);
         const QString label = segment == QLatin1String("/") ? QStringLiteral("/") : segment.section(QLatin1Char('/'), -1);
@@ -4044,7 +4197,8 @@ void Backend::openCloudService(const QString &kind, const QString &target) {
             QEventLoopLocker locker;
             QProcess proc;
             proc.start(rclone, {QStringLiteral("mount"), target, mountPoint, QStringLiteral("--vfs-cache-mode"),
-                                QStringLiteral("writes"), QStringLiteral("--daemon")});
+                                QStringLiteral("writes"), QStringLiteral("--dir-cache-time"), QStringLiteral("5m"),
+                                QStringLiteral("--attr-timeout"), QStringLiteral("1m"), QStringLiteral("--daemon")});
             const bool ok = proc.waitForFinished(12000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
             if (!self)
                 return;
