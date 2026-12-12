@@ -420,6 +420,7 @@ signals:
     void columnsChanged();
     void networkChanged();
     void cloudAuthChanged();
+    void cloudAuthSucceeded(const QString &name);
     void preferencesChanged();
     void archiveChanged();
     void workspacesChanged();

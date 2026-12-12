@@ -4132,6 +4132,7 @@ void Backend::connectCloudOAuth(const QString &label, const QString &provider) {
             emit networkChanged();
         }
         setMessage(tr("Connected %1 — mounting…").arg(remoteName));
+        emit cloudAuthSucceeded(remoteName);
         openCloudService(QStringLiteral("rclone"), remoteName + QLatin1Char(':'));
     });
 
@@ -4205,6 +4206,7 @@ void Backend::connectCloudCredentials(const QString &label, const QString &provi
             emit networkChanged();
         }
         setMessage(tr("Connected %1 — mounting…").arg(remoteName));
+        emit cloudAuthSucceeded(remoteName);
         openCloudService(QStringLiteral("rclone"), remoteName + QLatin1Char(':'));
     });
 

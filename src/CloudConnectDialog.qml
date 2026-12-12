@@ -59,10 +59,8 @@ Item {
 
     Connections {
         target: backend
-        function onCloudAuthChanged() {
-            // Close automatically once sign-in succeeds and starts mounting.
-            if (!backend.cloudAuthRunning && backend.cloudAuthStatus === "" && backend.message.indexOf("Connected") >= 0)
-                cloudDlg.closeAsked();
+        function onCloudAuthSucceeded() {
+            cloudDlg.closeAsked();
         }
     }
 
