@@ -165,7 +165,7 @@ Item {
                                 Layout.preferredHeight: 30; Layout.preferredWidth: chkTxt.implicitWidth + 18; radius: Style.smallRadius
                                 color: Style.control; border.width: 1; border.color: Style.border
                                 Text { id: chkTxt; anchors.centerIn: parent; text: qsTr("Check again"); font.pixelSize: 11; color: theme.foreground }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.refreshNetwork() }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.checkRclone() }
                             }
                         }
                     }
@@ -229,6 +229,11 @@ Item {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: cloudDlg.pickProvider(modelData.key)
+                                onDoubleClicked: {
+                                    cloudDlg.pickProvider(modelData.key);
+                                    if (modelData.mode === "oauth")
+                                        cloudDlg.submit();
+                                }
                             }
                         }
                     }

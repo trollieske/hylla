@@ -402,7 +402,7 @@
   "Review": "Review",
   "Review →": "Review →",
   "Rotate": "Rotate",
-  "Run: omarchy-pkg-add rclone": "Run: omarchy-pkg-add rclone",
+  "Run: sudo pacman -Sy rclone": "Run: sudo pacman -Sy rclone",
   "SEARCHES": "SEARCHES",
   "SMB / Windows shares, SFTP, WebDAV and FTP via GVfs": "SMB / Windows shares, SFTP, WebDAV and FTP via GVfs",
   "SMB, SFTP, WebDAV or FTP via GVfs": "SMB, SFTP, WebDAV or FTP via GVfs",
@@ -534,6 +534,8 @@
   "put back what you still want": "put back what you still want",
   "rclone is needed to sign in and mount cloud drives directly.": "rclone is needed to sign in and mount cloud drives directly.",
   "rclone is not installed": "rclone is not installed",
+  "rclone is ready — pick a cloud drive to sign in": "rclone is ready — pick a cloud drive to sign in",
+  "rclone is still not installed": "rclone is still not installed",
   "screenshots over 2 mb": "screenshots over 2 mb",
   "writing apps": "writing apps",
   "↵ open · esc close": "↵ open · esc close"

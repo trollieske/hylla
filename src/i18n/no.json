@@ -402,7 +402,7 @@
   "Review": "Se gjennom",
   "Review →": "Se gjennom →",
   "Rotate": "Roter",
-  "Run: omarchy-pkg-add rclone": "Kjør: omarchy-pkg-add rclone",
+  "Run: sudo pacman -Sy rclone": "Kjør: sudo pacman -Sy rclone",
   "SEARCHES": "SØK",
   "SMB / Windows shares, SFTP, WebDAV and FTP via GVfs": "SMB / Windows-delinger, SFTP, WebDAV og FTP via GVfs",
   "SMB, SFTP, WebDAV or FTP via GVfs": "SMB, SFTP, WebDAV eller FTP via GVfs",
@@ -534,6 +534,8 @@
   "put back what you still want": "legg tilbake det du vil beholde",
   "rclone is needed to sign in and mount cloud drives directly.": "rclone trengs for å logge inn og montere skydisker direkte.",
   "rclone is not installed": "rclone er ikke installert",
+  "rclone is ready — pick a cloud drive to sign in": "rclone er klar — velg en skydisk for å logge inn",
+  "rclone is still not installed": "rclone er fortsatt ikke installert",
   "screenshots over 2 mb": "skjermbilder over 2 mb",
   "writing apps": "skriveapper",
   "↵ open · esc close": "↵ åpne · esc lukk"

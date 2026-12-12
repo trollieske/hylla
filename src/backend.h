@@ -364,6 +364,7 @@ public:
     Q_INVOKABLE void unmountCloudService(const QString &name);
     Q_INVOKABLE void removeCloudService(const QString &target);
     Q_INVOKABLE void installRcloneInTerminal();
+    Q_INVOKABLE void checkRclone();
     Q_INVOKABLE void goToPath(const QString &path);
     Q_INVOKABLE void setShowHidden(bool show);
     Q_INVOKABLE void dismissWelcome();

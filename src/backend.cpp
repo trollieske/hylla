@@ -4284,13 +4284,32 @@ void Backend::removeCloudService(const QString &target) {
 
 void Backend::installRcloneInTerminal() {
     const QString term = QStandardPaths::findExecutable(QStringLiteral("xdg-terminal-exec"));
-    const QString cmd = QStringLiteral("echo 'Installing rclone for Hylla cloud drives…' && "
-                                       "(command -v omarchy-pkg-add >/dev/null && omarchy-pkg-add rclone || sudo pacman -S --needed rclone) && "
-                                       "echo 'Done! Return to Hylla and click Check again.' && read -n 1 -s -r -p 'Press any key to close…'");
+    const QString cmd = QStringLiteral(
+        "echo 'Installing rclone for Hylla cloud drives…'; "
+        "if (command -v omarchy-pkg-add >/dev/null && omarchy-pkg-add rclone) || sudo pacman -Sy --needed rclone; then "
+        "  echo ''; echo 'Done! Return to Hylla and click Check again.'; "
+        "else "
+        "  echo ''; echo 'Install failed. Try running: sudo pacman -Syu rclone'; "
+        "fi; "
+        "read -n 1 -s -r -p 'Press any key to close…'");
     if (!term.isEmpty()) {
         QProcess::startDetached(term, {QStringLiteral("bash"), QStringLiteral("-c"), cmd});
         setMessage(tr("Opening terminal to install rclone…"));
         return;
     }
-    setMessage(tr("Run: omarchy-pkg-add rclone"));
+    setMessage(tr("Run: sudo pacman -Sy rclone"));
+}
+
+void Backend::checkRclone() {
+    emit networkChanged();
+    if (rcloneAvailable()) {
+        m_cloudAuthStatus.clear();
+        emit cloudAuthChanged();
+        setMessage(tr("rclone is ready — pick a cloud drive to sign in"));
+        refreshNetwork();
+    } else {
+        m_cloudAuthStatus = tr("rclone is still not installed");
+        emit cloudAuthChanged();
+        setMessage(m_cloudAuthStatus);
+    }
 }
