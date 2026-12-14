@@ -3021,33 +3021,58 @@ void Backend::extractArchiveWithOptions(const QString &path, bool intoSubfolder,
             }
         }
     }
+    auto state = QSharedPointer<TaskState>::create();
+    m_task = state;
     m_taskRunning = true;
-    m_taskProgress = 25;
+    m_taskProgress = 0;
     m_taskLabel = tr("Unpacking %1…").arg(primary.fileName());
     emit taskChanged();
 
     QPointer<Backend> self(this);
-    QThreadPool::globalInstance()->start([self, primaryPath = meta.primaryPath, destination, password] {
+    QThreadPool::globalInstance()->start([self, primaryPath = meta.primaryPath, destination, password, state] {
         QEventLoopLocker locker;
         QString err;
-        const bool ok = extractArchiveTo(primaryPath, destination, password, &err);
+        auto onProgress = [self](int pct) {
+            if (!self)
+                return;
+            QMetaObject::invokeMethod(
+                self,
+                [self, pct] {
+                    if (!self)
+                        return;
+                    if (self->m_taskProgress != pct) {
+                        self->m_taskProgress = pct;
+                        emit self->taskChanged();
+                    }
+                },
+                Qt::QueuedConnection);
+        };
+        const bool ok = extractArchiveTo(primaryPath, destination, password, &err, onProgress, &state->cancel);
         if (!self)
             return;
         QMetaObject::invokeMethod(
             self,
-            [self, ok, destination, err] {
+            [self, ok, destination, err, state] {
                 if (!self)
                     return;
                 self->m_taskRunning = false;
                 self->m_taskProgress = ok ? 100 : 0;
+                self->m_task.clear();
                 emit self->taskChanged();
                 if (!ok) {
-                    self->setMessage(err.isEmpty() ? tr("Couldn't unpack it") : err);
+                    self->setMessage(state->cancel.load() ? tr("Stopped")
+                                     : (err.isEmpty() ? tr("Couldn't unpack it") : err));
                     return;
                 }
-                self->setMessage(tr("Unpacked into %1").arg(QFileInfo(destination).fileName()));
-                if (self->m_section == QLatin1String("folder"))
+                const QString folderName = QFileInfo(destination).fileName();
+                self->setMessage(tr("Unpacked into %1").arg(folderName) + QStringLiteral(" ✓"));
+                if (self->m_section == QLatin1String("folder")) {
+                    self->m_listingCache.clear();
                     self->openFolder(self->m_folder, false);
+                    const int row = self->rowForPath(destination);
+                    if (row >= 0)
+                        self->select(row);
+                }
                 self->startScan();
             },
             Qt::QueuedConnection);

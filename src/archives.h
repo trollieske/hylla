@@ -5,6 +5,9 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <atomic>
+#include <functional>
+
 // Universal archive inspection and extraction — handles ZIP, 7Z, TAR (gz/xz/zst/bz2),
 // ISO, CAB, and both modern (.part1.rar) and legacy (.rar + .r00/.r01) multi-part RARs.
 
@@ -19,4 +22,5 @@ struct ArchiveMeta {
 bool isArchiveFile(const QString &path);
 ArchiveMeta inspectArchiveVolumes(const QString &path);
 QVariantMap listArchiveContents(const QString &path, const QString &password = {});
-bool extractArchiveTo(const QString &path, const QString &destination, const QString &password, QString *errorOut);
+bool extractArchiveTo(const QString &path, const QString &destination, const QString &password, QString *errorOut,
+                      const std::function<void(int)> &onProgress = {}, std::atomic_bool *cancel = nullptr);

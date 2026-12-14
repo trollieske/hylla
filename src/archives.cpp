@@ -411,7 +411,67 @@ QVariantMap listArchiveContents(const QString &path, const QString &password) {
     return result;
 }
 
-bool extractArchiveTo(const QString &path, const QString &destination, const QString &password, QString *errorOut) {
+namespace {
+
+// Runs an archive extractor while streaming live 0..100% progress from stdout
+// (unrar and `7z -bsp1` both print `NN%`) and honoring cooperative cancellation
+// with no artificial short timeout on multi-GB archives.
+bool runWithProgress(const QString &program, const QStringList &args,
+                     const std::function<void(int)> &onProgress, std::atomic_bool *cancel,
+                     QString *stderrOut) {
+    QProcess proc;
+    proc.start(program, args);
+    if (!proc.waitForStarted(5000)) {
+        if (stderrOut)
+            *stderrOut = QStringLiteral("Couldn't start ") + program;
+        return false;
+    }
+    static const QRegularExpression pctRe(QStringLiteral("(\\d{1,3})%"));
+    int lastPct = -1;
+    QByteArray errBuf;
+    auto drain = [&] {
+        const QByteArray out = proc.readAllStandardOutput();
+        if (!out.isEmpty() && onProgress) {
+            const QString chunk = QString::fromUtf8(out);
+            auto it = pctRe.globalMatch(chunk);
+            int latest = -1;
+            while (it.hasNext()) {
+                const int val = it.next().captured(1).toInt();
+                if (val >= 0 && val <= 100)
+                    latest = val;
+            }
+            if (latest >= 0 && latest != lastPct) {
+                lastPct = latest;
+                onProgress(latest);
+            }
+        }
+        errBuf += proc.readAllStandardError();
+    };
+
+    while (proc.state() != QProcess::NotRunning) {
+        if (cancel && cancel->load()) {
+            proc.kill();
+            proc.waitForFinished(3000);
+            if (stderrOut)
+                *stderrOut = QStringLiteral("Stopped");
+            return false;
+        }
+        proc.waitForReadyRead(150);
+        drain();
+    }
+    drain();
+    if (stderrOut)
+        *stderrOut = QString::fromUtf8(errBuf).trimmed();
+    const bool ok = proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+    if (ok && onProgress)
+        onProgress(100);
+    return ok;
+}
+
+} // namespace
+
+bool extractArchiveTo(const QString &path, const QString &destination, const QString &password, QString *errorOut,
+                      const std::function<void(int)> &onProgress, std::atomic_bool *cancel) {
     const ArchiveMeta meta = inspectArchiveVolumes(path);
     if (!meta.isArchive) {
         if (errorOut)
@@ -432,12 +492,12 @@ bool extractArchiveTo(const QString &path, const QString &destination, const QSt
 
     // Compound tarballs extract cleanly in one pass with bsdtar.
     if (isCompoundTar && !bsdtar.isEmpty()) {
-        QProcess proc;
-        proc.start(bsdtar, {QStringLiteral("-xf"), meta.primaryPath, QStringLiteral("-C"), destination});
-        if (proc.waitForFinished(180000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0)
+        QString err;
+        if (runWithProgress(bsdtar, {QStringLiteral("-xf"), meta.primaryPath, QStringLiteral("-C"), destination},
+                            onProgress, cancel, &err))
             return true;
         if (errorOut)
-            *errorOut = QString::fromUtf8(proc.readAllStandardError()).trimmed();
+            *errorOut = err;
         return false;
     }
 
@@ -449,11 +509,9 @@ bool extractArchiveTo(const QString &path, const QString &destination, const QSt
         else
             uargs << QStringLiteral("-p-");
         uargs << meta.primaryPath << (destination + QLatin1Char('/'));
-        QProcess uproc;
-        uproc.start(unrar, uargs);
-        if (uproc.waitForFinished(180000) && uproc.exitStatus() == QProcess::NormalExit && uproc.exitCode() == 0)
+        QString uerr;
+        if (runWithProgress(unrar, uargs, onProgress, cancel, &uerr))
             return true;
-        const QString uerr = QString::fromUtf8(uproc.readAllStandardError()).trimmed();
         if (uerr.contains(QStringLiteral("password"), Qt::CaseInsensitive)) {
             if (errorOut)
                 *errorOut = QStringLiteral("Wrong password");
@@ -471,36 +529,21 @@ bool extractArchiveTo(const QString &path, const QString &destination, const QSt
         return false;
     }
 
-    // 3. 7-Zip for 7z, ZIP, ISO, CAB, split .001, and RAR fallback.
+    // 3. 7-Zip (`-bsp1` emits live percentage on stdout) for 7z, ZIP, ISO, CAB, split .001.
     if (!sevenZip.isEmpty()) {
-        QStringList args{QStringLiteral("x"), QStringLiteral("-y"), QStringLiteral("-o") + destination};
+        QStringList args{QStringLiteral("x"), QStringLiteral("-y"), QStringLiteral("-bsp1"), QStringLiteral("-o") + destination};
         if (!password.isEmpty())
             args << (QStringLiteral("-p") + password);
         else
             args << QStringLiteral("-p");
         args << meta.primaryPath;
-        QProcess proc;
-        proc.start(sevenZip, args);
-        if (proc.waitForFinished(180000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0)
+        QString err;
+        if (runWithProgress(sevenZip, args, onProgress, cancel, &err))
             return true;
-        const QString err = QString::fromUtf8(proc.readAllStandardError()).trimmed();
         if (err.contains(QStringLiteral("Wrong password"), Qt::CaseInsensitive)) {
             if (errorOut)
                 *errorOut = QStringLiteral("Wrong password");
             return false;
-        }
-        // If 7z couldn't handle a legacy/proprietary RAR feature, try unrar if installed.
-        if (meta.format == QLatin1String("RAR") && !unrar.isEmpty()) {
-            QStringList uargs{QStringLiteral("x"), QStringLiteral("-y")};
-            if (!password.isEmpty())
-                uargs << (QStringLiteral("-p") + password);
-            else
-                uargs << QStringLiteral("-p-");
-            uargs << meta.primaryPath << (destination + QLatin1Char('/'));
-            QProcess uproc;
-            uproc.start(unrar, uargs);
-            if (uproc.waitForFinished(180000) && uproc.exitStatus() == QProcess::NormalExit && uproc.exitCode() == 0)
-                return true;
         }
         if (errorOut)
             *errorOut = err;
@@ -508,16 +551,16 @@ bool extractArchiveTo(const QString &path, const QString &destination, const QSt
     }
 
     if (!bsdtar.isEmpty()) {
-        QProcess proc;
-        proc.start(bsdtar, {QStringLiteral("-xf"), meta.primaryPath, QStringLiteral("-C"), destination});
-        if (proc.waitForFinished(180000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0)
+        QString err;
+        if (runWithProgress(bsdtar, {QStringLiteral("-xf"), meta.primaryPath, QStringLiteral("-C"), destination},
+                            onProgress, cancel, &err))
             return true;
         if (errorOut)
-            *errorOut = QString::fromUtf8(proc.readAllStandardError()).trimmed();
+            *errorOut = err;
         return false;
     }
 
     if (errorOut)
-        *errorOut = QStringLiteral("No archive extractor (7z or bsdtar) found");
+        *errorOut = QStringLiteral("No archive extractor (unrar, 7z or bsdtar) found");
     return false;
 }

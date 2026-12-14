@@ -2345,7 +2345,7 @@ ApplicationWindow {
 
         Timer {
             running: backend.message !== ""
-            interval: 2600
+            interval: 4200
             onTriggered: backend.clearMessage()
         }
     }
