@@ -341,6 +341,7 @@ public:
     Q_INVOKABLE bool isArchive(const QString &path) const;
     Q_INVOKABLE void inspectArchive(const QString &path, const QString &password = {});
     Q_INVOKABLE void extractArchiveWithOptions(const QString &path, bool intoSubfolder, const QString &password = {});
+    Q_INVOKABLE void installArchiveToolsInTerminal();
     // Batch rename with live preview (replace, affix, sequence).
     Q_INVOKABLE QVariantList previewBatchRename(const QStringList &paths, const QString &mode, const QString &a,
                                                 const QString &b, int startNumber = 1, int padWidth = 3,

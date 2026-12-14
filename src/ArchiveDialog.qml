@@ -264,6 +264,45 @@ Item {
             Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: Style.hairline }
         }
 
+        // Helpful 1-click install banner when unrar / 7zip is missing for RAR / 7Z / split archives.
+        Rectangle {
+            visible: !backend.archiveBusy && (sheet.info.missingTool || "") !== ""
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? missCol.implicitHeight + 24 : 0
+            color: Style.accentSoft
+
+            ColumnLayout {
+                id: missCol
+                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 14
+                spacing: 8
+
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Install unrar and 7zip to browse and unpack RAR, multi-part RAR and 7Z archives.")
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    color: theme.foreground
+                    wrapMode: Text.Wrap
+                }
+                RowLayout {
+                    spacing: 8
+                    Rectangle {
+                        Layout.preferredHeight: 30; Layout.preferredWidth: instATxt.implicitWidth + 20; radius: Style.smallRadius
+                        color: theme.accent
+                        Text { id: instATxt; anchors.centerIn: parent; text: qsTr("Install unrar & 7zip in terminal"); font.pixelSize: 11; font.weight: Font.DemiBold; color: theme.accentForeground }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.installArchiveToolsInTerminal() }
+                    }
+                    Rectangle {
+                        Layout.preferredHeight: 30; Layout.preferredWidth: retATxt.implicitWidth + 18; radius: Style.smallRadius
+                        color: Style.control; border.width: 1; border.color: Style.border
+                        Text { id: retATxt; anchors.centerIn: parent; text: qsTr("Retry"); font.pixelSize: 11; color: theme.foreground }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.inspectArchive(sheet.archivePath, pwField.text) }
+                    }
+                }
+            }
+            Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: Style.hairline }
+        }
+
         // File listing inside the archive.
         Item {
             Layout.fillWidth: true

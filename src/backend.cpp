@@ -4764,6 +4764,24 @@ void Backend::installRcloneInTerminal() {
     setMessage(tr("Run: sudo pacman -Sy rclone"));
 }
 
+void Backend::installArchiveToolsInTerminal() {
+    const QString term = QStandardPaths::findExecutable(QStringLiteral("xdg-terminal-exec"));
+    const QString cmd = QStringLiteral(
+        "echo 'Installing unrar and 7zip for Hylla archive support…'; "
+        "if (command -v omarchy-pkg-add >/dev/null && omarchy-pkg-add unrar 7zip) || sudo pacman -Sy --needed unrar 7zip; then "
+        "  echo ''; echo 'Done! Return to Hylla and click Retry.'; "
+        "else "
+        "  echo ''; echo 'Install failed. Try running: sudo pacman -Syu unrar 7zip'; "
+        "fi; "
+        "read -n 1 -s -r -p 'Press any key to close…'");
+    if (!term.isEmpty()) {
+        QProcess::startDetached(term, {QStringLiteral("bash"), QStringLiteral("-c"), cmd});
+        setMessage(tr("Opening terminal to install unrar & 7zip…"));
+        return;
+    }
+    setMessage(tr("Run: sudo pacman -Sy unrar 7zip"));
+}
+
 void Backend::checkRclone() {
     emit networkChanged();
     if (rcloneAvailable()) {

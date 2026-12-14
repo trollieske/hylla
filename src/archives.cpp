@@ -16,12 +16,17 @@ const QRegularExpression &partRarRe() {
 }
 
 const QRegularExpression &legacyRarPartRe() {
-    static const QRegularExpression re(QStringLiteral("^(.+)\\.[rs](\\d{2})$"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression re(QStringLiteral("^(.+)\\.[r-z](\\d{2})$"), QRegularExpression::CaseInsensitiveOption);
     return re;
 }
 
 const QRegularExpression &numericSplitRe() {
     static const QRegularExpression re(QStringLiteral("^(.+\\.(?:7z|zip|tar|rar))\\.(\\d{3})$"), QRegularExpression::CaseInsensitiveOption);
+    return re;
+}
+
+const QRegularExpression &plainNumericSplitRe() {
+    static const QRegularExpression re(QStringLiteral("^(.+)\\.(\\d{3})$"));
     return re;
 }
 
@@ -42,6 +47,10 @@ QString find7z() {
     return exe;
 }
 
+QString findUnrar() {
+    return QStandardPaths::findExecutable(QStringLiteral("unrar"));
+}
+
 } // namespace
 
 bool isArchiveFile(const QString &path) {
@@ -50,8 +59,8 @@ bool isArchiveFile(const QString &path) {
         return false;
     const QString name = info.fileName();
     if (partRarRe().match(name).hasMatch() || legacyRarPartRe().match(name).hasMatch()
-        || numericSplitRe().match(name).hasMatch() || zipSplitRe().match(name).hasMatch()
-        || compoundTarRe().match(name).hasMatch())
+        || numericSplitRe().match(name).hasMatch() || plainNumericSplitRe().match(name).hasMatch()
+        || zipSplitRe().match(name).hasMatch() || compoundTarRe().match(name).hasMatch())
         return true;
     static const QSet<QString> exts{
         "zip", "rar", "7z", "tar", "tgz", "tbz", "tbz2", "txz", "tzst", "gz", "bz2", "xz", "zst", "iso", "cab", "lzma", "cpio"};
@@ -82,7 +91,7 @@ ArchiveMeta inspectArchiveVolumes(const QString &path) {
         return meta;
     }
 
-    // 2. Legacy multi-part RAR: foo.rar + foo.r00, foo.r01, …, foo.s00…
+    // 2. Legacy multi-part RAR: foo.rar + foo.r00..r99, foo.s00..z99
     if (const auto m = legacyRarPartRe().match(name); m.hasMatch()) {
         const QString stem = m.captured(1);
         meta.baseName = stem;
@@ -90,7 +99,8 @@ ArchiveMeta inspectArchiveVolumes(const QString &path) {
         const QString masterRar = dir.filePath(stem + QStringLiteral(".rar"));
         if (QFileInfo::exists(masterRar))
             meta.volumes.append(masterRar);
-        const QFileInfoList rParts = dir.entryInfoList({stem + QStringLiteral(".r[0-9][0-9]"), stem + QStringLiteral(".s[0-9][0-9]")}, QDir::Files, QDir::Name);
+        const QFileInfoList rParts = dir.entryInfoList(
+            {stem + QStringLiteral(".[r-zR-Z][0-9][0-9]")}, QDir::Files, QDir::Name);
         for (const QFileInfo &s : rParts)
             meta.volumes.append(s.absoluteFilePath());
         if (!meta.volumes.isEmpty())
@@ -104,7 +114,8 @@ ArchiveMeta inspectArchiveVolumes(const QString &path) {
         meta.baseName = stem;
         meta.format = QStringLiteral("RAR");
         meta.volumes.append(info.absoluteFilePath());
-        const QFileInfoList rParts = dir.entryInfoList({stem + QStringLiteral(".r[0-9][0-9]"), stem + QStringLiteral(".s[0-9][0-9]")}, QDir::Files, QDir::Name);
+        const QFileInfoList rParts = dir.entryInfoList(
+            {stem + QStringLiteral(".[r-zR-Z][0-9][0-9]")}, QDir::Files, QDir::Name);
         for (const QFileInfo &s : rParts)
             meta.volumes.append(s.absoluteFilePath());
         return meta;
@@ -116,6 +127,19 @@ ArchiveMeta inspectArchiveVolumes(const QString &path) {
         meta.baseName = QFileInfo(fullBase).completeBaseName();
         meta.format = QFileInfo(fullBase).suffix().toUpper();
         const QFileInfoList parts = dir.entryInfoList({fullBase + QStringLiteral(".[0-9][0-9][0-9]")}, QDir::Files, QDir::Name);
+        for (const QFileInfo &s : parts)
+            meta.volumes.append(s.absoluteFilePath());
+        if (!meta.volumes.isEmpty())
+            meta.primaryPath = meta.volumes.first();
+        return meta;
+    }
+
+    // 3b. Plain numeric split archives: foo.001, foo.002, ...
+    if (const auto m = plainNumericSplitRe().match(name); m.hasMatch()) {
+        const QString stem = m.captured(1);
+        meta.baseName = stem;
+        meta.format = QStringLiteral("SPLIT");
+        const QFileInfoList parts = dir.entryInfoList({stem + QStringLiteral(".[0-9][0-9][0-9]")}, QDir::Files, QDir::Name);
         for (const QFileInfo &s : parts)
             meta.volumes.append(s.absoluteFilePath());
         if (!meta.volumes.isEmpty())
@@ -180,14 +204,88 @@ QVariantMap listArchiveContents(const QString &path, const QString &password) {
     bool encrypted = false;
 
     const QString sevenZip = find7z();
+    const QString unrar = findUnrar();
+    const bool isRar = meta.format == QLatin1String("RAR");
+    const bool isMultiPart = meta.volumes.size() > 1;
     const bool isCompoundTar = meta.format.startsWith(QLatin1String("TAR."))
         || meta.format == QLatin1String("TGZ") || meta.format == QLatin1String("TXZ")
         || meta.format == QLatin1String("TBZ") || meta.format == QLatin1String("TZST");
 
-    // bsdtar handles compound tarballs (tar.gz/tar.xz/tar.zst) in one step
-    // (7z only sees the outer .tar inside a .tar.gz). For RAR, split RAR, 7z,
-    // ZIP, ISO and CAB, 7z is king.
-    if (!isCompoundTar && !sevenZip.isEmpty()) {
+    // 1. Official RARLAB `unrar` is the gold standard for ALL RAR formats
+    // (RAR3/RAR4/RAR5, solid, encrypted headers, .part1.rar and legacy .r00/.r01).
+    if (isRar && !unrar.isEmpty()) {
+        QStringList args{QStringLiteral("vt")};
+        if (!password.isEmpty())
+            args << (QStringLiteral("-p") + password);
+        else
+            args << QStringLiteral("-p-");
+        args << meta.primaryPath;
+
+        QProcess proc;
+        proc.start(unrar, args);
+        if (proc.waitForFinished(15000)) {
+            const QString out = QString::fromUtf8(proc.readAllStandardOutput());
+            const QString err = QString::fromUtf8(proc.readAllStandardError());
+            if (err.contains(QStringLiteral("password"), Qt::CaseInsensitive)
+                || out.contains(QStringLiteral("encrypted"), Qt::CaseInsensitive))
+                encrypted = true;
+
+            QString curName;
+            qint64 curSize = 0;
+            bool curDir = false;
+            bool curEnc = false;
+            auto commit = [&] {
+                if (curName.isEmpty())
+                    return;
+                if (curEnc)
+                    encrypted = true;
+                if (curDir)
+                    ++folderCount;
+                else {
+                    ++fileCount;
+                    unpackedTotal += curSize;
+                }
+                if (entries.size() < 1500) {
+                    const QString clean = curName.endsWith(QLatin1Char('/')) ? curName.chopped(1) : curName;
+                    const QString base = clean.section(QLatin1Char('/'), -1);
+                    const QString folder = clean.contains(QLatin1Char('/')) ? clean.section(QLatin1Char('/'), 0, -2) : QString();
+                    entries.append(QVariantMap{
+                        {QStringLiteral("path"), clean},
+                        {QStringLiteral("name"), base},
+                        {QStringLiteral("folder"), folder},
+                        {QStringLiteral("isDir"), curDir},
+                        {QStringLiteral("size"), curSize},
+                        {QStringLiteral("sizeText"), curDir ? QString() : humanSize(curSize)},
+                        {QStringLiteral("encrypted"), curEnc},
+                    });
+                }
+                curName.clear();
+                curSize = 0;
+                curDir = false;
+                curEnc = false;
+            };
+
+            for (const QString &rawLine : out.split(QLatin1Char('\n'))) {
+                const QString line = rawLine.trimmed();
+                if (line.isEmpty()) {
+                    commit();
+                    continue;
+                }
+                if (line.startsWith(QLatin1String("Name: ")))
+                    curName = line.mid(6).trimmed();
+                else if (line.startsWith(QLatin1String("Size: ")))
+                    curSize = line.mid(6).trimmed().toLongLong();
+                else if (line.startsWith(QLatin1String("Type: ")))
+                    curDir = line.mid(6).trimmed().compare(QLatin1String("Directory"), Qt::CaseInsensitive) == 0;
+                else if (line.startsWith(QLatin1String("Flags: ")) && line.contains(QStringLiteral("encrypted"), Qt::CaseInsensitive))
+                    curEnc = true;
+            }
+            commit();
+        }
+    }
+
+    // 2. 7-Zip for 7z, ZIP, ISO, CAB, split .001, and RAR fallback when unrar is absent.
+    if (entries.isEmpty() && !encrypted && !isCompoundTar && !sevenZip.isEmpty()) {
         QStringList args{QStringLiteral("l"), QStringLiteral("-slt"), QStringLiteral("-ba")};
         if (!password.isEmpty())
             args << (QStringLiteral("-p") + password);
@@ -258,8 +356,9 @@ QVariantMap listArchiveContents(const QString &path, const QString &password) {
         }
     }
 
-    // Fallback (and primary for tar.*): bsdtar -tf / -tvf
-    if (entries.isEmpty() && !encrypted) {
+    // 3. Fallback (and primary for tar.*): bsdtar (skip for multi-part RAR/split,
+    // which libarchive cannot decode).
+    if (entries.isEmpty() && !encrypted && !(isRar && isMultiPart) && meta.format != QLatin1String("SPLIT")) {
         const QString bsdtar = QStandardPaths::findExecutable(QStringLiteral("bsdtar"));
         if (!bsdtar.isEmpty()) {
             QProcess proc;
@@ -289,6 +388,17 @@ QVariantMap listArchiveContents(const QString &path, const QString &password) {
                     }
                 }
             }
+        }
+    }
+
+    // Flag cleanly when unrar / 7zip is needed so the UI offers a 1-click install!
+    if (entries.isEmpty() && !encrypted) {
+        if (isRar && unrar.isEmpty()) {
+            result[QStringLiteral("missingTool")] = QStringLiteral("unrar");
+            result[QStringLiteral("error")] = QStringLiteral("Install unrar to browse and unpack RAR / multi-part RAR archives");
+        } else if ((meta.format == QLatin1String("7Z") || meta.format == QLatin1String("SPLIT") || isMultiPart) && sevenZip.isEmpty()) {
+            result[QStringLiteral("missingTool")] = QStringLiteral("7zip");
+            result[QStringLiteral("error")] = QStringLiteral("Install 7zip to browse and unpack 7Z / multi-part archives");
         }
     }
 
@@ -331,8 +441,37 @@ bool extractArchiveTo(const QString &path, const QString &destination, const QSt
         return false;
     }
 
-    // For RAR (including legacy .r00/.r01 and modern .part1.rar), 7z, ZIP, ISO,
-    // CAB, split .001 archives: prefer 7z, falling back to unrar / bsdtar.
+    // 1. Official `unrar` FIRST for all RAR archives (RAR3/4/5, .part1.rar, legacy .r00/.r01).
+    if (meta.format == QLatin1String("RAR") && !unrar.isEmpty()) {
+        QStringList uargs{QStringLiteral("x"), QStringLiteral("-o+"), QStringLiteral("-y")};
+        if (!password.isEmpty())
+            uargs << (QStringLiteral("-p") + password);
+        else
+            uargs << QStringLiteral("-p-");
+        uargs << meta.primaryPath << (destination + QLatin1Char('/'));
+        QProcess uproc;
+        uproc.start(unrar, uargs);
+        if (uproc.waitForFinished(180000) && uproc.exitStatus() == QProcess::NormalExit && uproc.exitCode() == 0)
+            return true;
+        const QString uerr = QString::fromUtf8(uproc.readAllStandardError()).trimmed();
+        if (uerr.contains(QStringLiteral("password"), Qt::CaseInsensitive)) {
+            if (errorOut)
+                *errorOut = QStringLiteral("Wrong password");
+            return false;
+        }
+        if (errorOut)
+            *errorOut = uerr;
+        return false;
+    }
+
+    // 2. If it's a multi-part RAR and neither unrar nor 7z is installed, say so clearly!
+    if (meta.format == QLatin1String("RAR") && meta.volumes.size() > 1 && unrar.isEmpty() && sevenZip.isEmpty()) {
+        if (errorOut)
+            *errorOut = QStringLiteral("Install unrar to extract multi-part RAR archives");
+        return false;
+    }
+
+    // 3. 7-Zip for 7z, ZIP, ISO, CAB, split .001, and RAR fallback.
     if (!sevenZip.isEmpty()) {
         QStringList args{QStringLiteral("x"), QStringLiteral("-y"), QStringLiteral("-o") + destination};
         if (!password.isEmpty())
