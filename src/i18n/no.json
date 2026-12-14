@@ -143,6 +143,7 @@
     "one": "Kunne ikke flytte %n fil til papirkurven",
     "other": "Kunne ikke flytte %n filer til papirkurven"
   },
+  "Couldn't open %1": "Kunne ikke åpne %1",
   "Couldn't open a terminal in %1": "Kunne ikke åpne terminal i %1",
   "Couldn't pack %n files": {
     "one": "Kunne ikke pakke %n fil",
@@ -308,12 +309,13 @@
   "New tab or close tab": "Ny fane eller lukk fane",
   "Newest first": "Nyeste først",
   "Next view: grid, list, columns": "Neste visning: rutenett, liste, kolonner",
+  "No app installed for .%1 files": "Ingen app er installert for .%1-filer",
+  "No app installed to open %1": "Ingen app er installert for å åpne %1",
   "No copies found": "Fant ingen kopier",
   "No files to show": "Ingen filer å vise",
   "Not %1": "Ikke %1",
   "Not looked for yet": "Ikke undersøkt ennå",
   "Nothing in your library is there twice": "Ingenting i biblioteket finnes to ganger",
-  "Nothing is set up to open %1": "Ingenting er satt opp til å åpne %1",
   "Nothing matches “%1”": "Ingenting passer med «%1»",
   "Nothing to clear out": "Ingenting å rydde",
   "Nothing to measure yet": "Ingenting å måle ennå",

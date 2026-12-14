@@ -342,6 +342,10 @@ ApplicationWindow {
             win.pathEditMode = false;
             win.syncActiveTab();
         }
+        function onNoDefaultApp(path, suffix) {
+            openWithDialog.targetPath = path;
+            openWithDialog.open();
+        }
     }
 
     // Optional over-the-top Hollywood movie-hacker HUD (off by default, 0% cost).
@@ -1850,6 +1854,7 @@ ApplicationWindow {
     Dialog {
         id: openWithDialog
         objectName: "openWithDialog"
+        property string targetPath: ""
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(480, win.width - 80)
@@ -1858,6 +1863,7 @@ ApplicationWindow {
         title: qsTr("Open with")
         Material.roundedScale: theme.radius
         padding: 0
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.35 : 0.58) }
         background: Rectangle {
             color: theme.background
             border.width: 1
@@ -1935,7 +1941,8 @@ ApplicationWindow {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            backend.openWith(appRow.modelData.path, backend.current.path || "");
+                            backend.openWith(appRow.modelData.path, openWithDialog.targetPath !== "" ? openWithDialog.targetPath : (backend.current.path || ""));
+                            openWithDialog.targetPath = "";
                             openWithDialog.close();
                         }
                     }

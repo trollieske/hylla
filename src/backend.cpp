@@ -20,6 +20,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMimeData>
+#include <QMimeDatabase>
 #include <QProcess>
 #include <QSaveFile>
 #include <QSettings>
@@ -1983,8 +1984,60 @@ void Backend::openPath(const QString &path) {
         setMessage(tr("That file is gone"));
         return;
     }
-    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
-        setMessage(tr("Nothing is set up to open %1").arg(info.fileName()));
+
+    // Never call blocking QDesktopServices::openUrl() on the GUI thread: when
+    // no handler exists for a file (e.g. .torrent), xdg-desktop-portal-gtk pops
+    // up a modal "Open With / Find in gnome-software" dialog that freezes the
+    // app on Arch/Omarchy. Instead, check the MIME handler asynchronously and
+    // either launch detached via gio/xdg-open or open Hylla's own Open With UI.
+    const QString filePath = info.absoluteFilePath();
+    const QString suffix = info.suffix().toLower();
+    const QString fileName = info.fileName();
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, filePath, suffix, fileName] {
+        QEventLoopLocker locker;
+        const QString mime = QMimeDatabase().mimeTypeForFile(filePath).name();
+        QString handler;
+        const QString xdgMime = QStandardPaths::findExecutable(QStringLiteral("xdg-mime"));
+        if (!xdgMime.isEmpty() && !mime.isEmpty()) {
+            QProcess proc;
+            proc.start(xdgMime, {QStringLiteral("query"), QStringLiteral("default"), mime});
+            if (proc.waitForFinished(3000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0)
+                handler = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
+        }
+        if (!self)
+            return;
+        if (!handler.isEmpty()) {
+            const QString gio = QStandardPaths::findExecutable(QStringLiteral("gio"));
+            const QString xdgOpen = QStandardPaths::findExecutable(QStringLiteral("xdg-open"));
+            bool started = false;
+            if (!gio.isEmpty())
+                started = QProcess::startDetached(gio, {QStringLiteral("open"), filePath});
+            else if (!xdgOpen.isEmpty())
+                started = QProcess::startDetached(xdgOpen, {filePath});
+            if (!started) {
+                QMetaObject::invokeMethod(
+                    self,
+                    [self, fileName] {
+                        if (self)
+                            self->setMessage(tr("Couldn't open %1").arg(fileName));
+                    },
+                    Qt::QueuedConnection);
+            }
+            return;
+        }
+        QMetaObject::invokeMethod(
+            self,
+            [self, filePath, suffix, fileName] {
+                if (!self)
+                    return;
+                self->setMessage(suffix.isEmpty()
+                                     ? tr("No app installed to open %1").arg(fileName)
+                                     : tr("No app installed for .%1 files").arg(suffix));
+                emit self->noDefaultApp(filePath, suffix);
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 void Backend::reveal(int row) {

@@ -143,6 +143,7 @@
     "one": "Couldn't move %n file to the trash",
     "other": "Couldn't move %n files to the trash"
   },
+  "Couldn't open %1": "Couldn't open %1",
   "Couldn't open a terminal in %1": "Couldn't open a terminal in %1",
   "Couldn't pack %n files": {
     "one": "Couldn't pack %n file",
@@ -308,12 +309,13 @@
   "New tab or close tab": "New tab or close tab",
   "Newest first": "Newest first",
   "Next view: grid, list, columns": "Next view: grid, list, columns",
+  "No app installed for .%1 files": "No app installed for .%1 files",
+  "No app installed to open %1": "No app installed to open %1",
   "No copies found": "No copies found",
   "No files to show": "No files to show",
   "Not %1": "Not %1",
   "Not looked for yet": "Not looked for yet",
   "Nothing in your library is there twice": "Nothing in your library is there twice",
-  "Nothing is set up to open %1": "Nothing is set up to open %1",
   "Nothing matches “%1”": "Nothing matches “%1”",
   "Nothing to clear out": "Nothing to clear out",
   "Nothing to measure yet": "Nothing to measure yet",

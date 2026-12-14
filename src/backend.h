@@ -447,6 +447,7 @@ signals:
     void archiveChanged();
     void workspacesChanged();
     void listingReady(const QString &path);
+    void noDefaultApp(const QString &path, const QString &suffix);
 
 private:
     // One step back for the last thing done to the files, the way every file
