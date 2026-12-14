@@ -53,10 +53,16 @@ Most Linux file managers make you choose between **"pretty but missing half the 
 
 ## Install
 
-### Arch Linux & Omarchy (1 command from source / PKGBUILD)
+### Arch Linux & Omarchy (3-second prebuilt package — no compiling)
 
 ```bash
-git clone https://github.com/trollieske/hylla /tmp/hylla && cd /tmp/hylla/packaging/aur && makepkg -si
+sudo pacman -U https://github.com/trollieske/hylla/releases/download/v2.0.0/hylla-2.0.0-1-x86_64.pkg.tar.zst
+```
+
+### Build from PKGBUILD (x86_64 & aarch64)
+
+```bash
+git clone --depth 1 https://github.com/trollieske/hylla /tmp/hylla && cd /tmp/hylla/packaging/aur && makepkg -si && rm -rf /tmp/hylla
 ```
 
 ### Build directly from source
