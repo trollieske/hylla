@@ -2279,19 +2279,7 @@ void Backend::clearClipboard() {
 }
 
 void Backend::copyPaths(const QStringList &paths) {
-    if (paths.isEmpty())
-        return;
-    QStringList urls;
-    for (const QString &path : paths)
-        urls.append(QUrl::fromLocalFile(path).toString());
-    QProcess copy;
-    copy.start(QStringLiteral("wl-copy"), {"--type", "text/uri-list"});
-    if (!copy.waitForStarted(2000))
-        return;
-    copy.write(urls.join(QLatin1Char('\n')).toUtf8());
-    copy.closeWriteChannel();
-    copy.waitForFinished(2000);
-    setMessage(paths.size() == 1 ? tr("Copied the file") : tr("Copied %n files", "", int(paths.size())));
+    copyToClipboard(paths);
 }
 
 void Backend::copyPath(const QString &path) {
@@ -4012,6 +4000,46 @@ QString Backend::downloadsPath() const {
 
 QString Backend::homePath() const {
     return QDir::homePath();
+}
+
+QVariantList Backend::subfolders(const QString &path) const {
+    QVariantList rows;
+    QString clean = path.trimmed();
+    if (clean == QLatin1String("~") || clean.startsWith(QLatin1String("~/")))
+        clean = QDir::homePath() + clean.mid(1);
+    const QFileInfo folder(clean);
+    if (!folder.isDir())
+        return rows;
+    QDir::Filters filters = QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks;
+    if (m_showHidden)
+        filters |= QDir::Hidden;
+    QFileInfoList items = QDir(folder.absoluteFilePath()).entryInfoList(filters, QDir::Name | QDir::IgnoreCase);
+    if (items.size() > 500)
+        items = items.mid(0, 500);
+    for (const QFileInfo &info : items) {
+        if (!info.isReadable())
+            continue;
+        rows.append(QVariantMap{
+            {QStringLiteral("name"), info.fileName()},
+            {QStringLiteral("path"), info.absoluteFilePath()},
+        });
+    }
+    return rows;
+}
+
+bool Backend::createFolderIn(const QString &parentPath, const QString &name) {
+    const QString cleanName = name.trimmed();
+    if (cleanName.isEmpty() || cleanName.contains(QLatin1Char('/')) || !QFileInfo(parentPath).isDir())
+        return false;
+    const QString full = QDir::cleanPath(parentPath) + QLatin1Char('/') + cleanName;
+    if (QFileInfo::exists(full))
+        return false;
+    if (!QDir().mkdir(full))
+        return false;
+    m_listingCache.clear();
+    rememberUndo({QStringLiteral("folder"), {full}, {}, {}}, tr("New folder"));
+    setMessage(tr("Created %1").arg(cleanName));
+    return true;
 }
 
 QVariantList Backend::listing(const QString &path) const {

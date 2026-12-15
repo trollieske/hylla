@@ -13,6 +13,7 @@ Rectangle {
     property var file: backend.current
     signal quickLookAsked()
     signal browseArchiveAsked(string path)
+    signal transferAsked()
 
     color: Style.sunken
     implicitWidth: 296
@@ -274,7 +275,30 @@ Rectangle {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: backend.copyPaths([inspector.file.path])
+                        onClicked: backend.copyToClipboard(win.pickedPaths())
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 28
+                    radius: Style.smallRadius
+                    color: moveHover.containsMouse ? Style.controlHover : Style.control
+                    border.width: 1
+                    border.color: Style.border
+                    Text {
+                        anchors.centerIn: parent
+                        text: qsTr("Transfer…")
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: theme.foreground
+                    }
+                    MouseArea {
+                        id: moveHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: inspector.transferAsked()
                     }
                 }
 

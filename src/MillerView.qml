@@ -444,9 +444,13 @@ Item {
                         height: 30
                         readonly property bool picked: row.modelData.path === column.leadsTo
                         readonly property bool multiPicked: win.pathIsPicked(row.modelData.path)
-                        // Two-tier macOS Finder highlight: active column uses vibrant
-                        // accent pill; ancestor trail columns use calm neutral selection.
-                        readonly property bool activeAccent: (row.picked && column.modelData.last) || row.multiPicked
+                        // Honest two-tier selection: when multi-selecting, ONLY
+                        // items in win.picked highlight so unselecting 1 file
+                        // after Ctrl+A immediately turns off its highlight!
+                        readonly property bool activeAccent: column.modelData.last
+                            ? (win.selectedCount > 0 ? row.multiPicked : row.picked)
+                            : false
+                        readonly property bool ancestorTrail: !column.modelData.last && row.picked
                         readonly property string dropPath: row.modelData.isDir ? row.modelData.path : ""
                         readonly property bool isDropTarget: row.modelData.isDir && (win.dropTargetPath === row.modelData.path || rowDrop.containsDrag)
 
@@ -459,17 +463,54 @@ Item {
                             radius: Style.smallRadius
                             color: row.isDropTarget ? Style.dropFill
                                  : row.activeAccent ? theme.accent
-                                 : row.picked ? Style.selection
+                                 : row.ancestorTrail ? Style.selection
                                  : rowPointer.containsMouse ? Style.hover : "transparent"
                             border.width: row.isDropTarget ? 1.5 : 0
                             border.color: theme.accent
                             Behavior on color { ColorAnimation { duration: 90 } }
 
+                            // 1-click multi-select checkbox in active column when multi-selecting or hovered
+                            Rectangle {
+                                id: colCheck
+                                visible: column.modelData.last && (win.selectedCount > 1 || rowPointer.containsMouse)
+                                anchors.left: parent.left
+                                anchors.leftMargin: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: visible ? 16 : 0
+                                height: 16
+                                radius: 8
+                                z: 20
+                                color: row.multiPicked
+                                       ? (row.activeAccent ? Qt.rgba(theme.accentForeground.r, theme.accentForeground.g, theme.accentForeground.b, 0.25) : theme.accent)
+                                       : "transparent"
+                                border.width: row.multiPicked ? 0 : 1.5
+                                border.color: row.activeAccent ? theme.accentForeground : Style.muted
+
+                                Glyph {
+                                    anchors.centerIn: parent
+                                    visible: row.multiPicked
+                                    name: "check"
+                                    size: 10
+                                    color: theme.accentForeground
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -5
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        const idx = backend.rowForPath(row.modelData.path);
+                                        if (idx >= 0)
+                                            win.toggleRowPicked(idx);
+                                    }
+                                }
+                            }
+
                             // Crisp 20x20 thumbnail or icon.
                             Item {
                                 id: rowIconBox
-                                anchors.left: parent.left
-                                anchors.leftMargin: 7
+                                anchors.left: colCheck.visible ? colCheck.right : parent.left
+                                anchors.leftMargin: colCheck.visible ? 5 : 7
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 20
                                 height: 20
@@ -556,14 +597,16 @@ Item {
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onPressed: mouse => {
+                                const dragList = row.multiPicked && win.selectedCount > 1 ? win.pickedPaths() : [row.modelData.path];
                                 if (mouse.modifiers & Qt.AltModifier) {
-                                    backend.startExternalDrag(win, [row.modelData.path]);
+                                    backend.startExternalDrag(win, dragList);
                                     return;
                                 }
-                                win.beginDrag(row.modelData.name,
-                                              row.modelData.isDir ? qsTr("Folder") : row.modelData.kind + (row.modelData.sizeText ? " · " + row.modelData.sizeText : ""),
+                                win.beginDrag(dragList.length > 1 ? qsTr("%n files", "", dragList.length) : row.modelData.name,
+                                              dragList.length > 1 ? backend.sizeForPaths(dragList)
+                                                  : (row.modelData.isDir ? qsTr("Folder") : row.modelData.kind + (row.modelData.sizeText ? " · " + row.modelData.sizeText : "")),
                                               view.iconFor(row.modelData),
-                                              row, [row.modelData.path]);
+                                              row, dragList);
                             }
                             onPositionChanged: mouse => {
                                 if (!rowPointer.drag.active)
@@ -592,13 +635,13 @@ Item {
                                     return;
                                 }
                                 const index = backend.rowForPath(row.modelData.path);
-                                if (index >= 0)
-                                    win.pickRow(index, mouse.button === Qt.RightButton ? Qt.NoModifier : mouse.modifiers);
                                 if (mouse.button === Qt.RightButton) {
                                     if (index >= 0)
                                         win.openContextMenu(index);
                                     return;
                                 }
+                                if (index >= 0)
+                                    win.pickRow(index, mouse.modifiers);
                                 if (row.modelData.isDir && !(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)))
                                     backend.navigate(row.modelData.path);
                             }
@@ -1204,7 +1247,8 @@ Item {
                     width: entriesList.width
                     height: 34
 
-                    readonly property bool active: itemRow.modelData.row === backend.selectedIndex || win.pathIsPicked(itemRow.modelData.path)
+                    readonly property bool multiPicked: win.pathIsPicked(itemRow.modelData.path)
+                    readonly property bool active: win.selectedCount > 0 ? itemRow.multiPicked : (itemRow.modelData.row === backend.selectedIndex)
                     readonly property string dropPath: itemRow.modelData.isDir ? itemRow.modelData.path : ""
                     readonly property bool isDropTarget: itemRow.modelData.isDir && win.dropTargetPath === itemRow.modelData.path
 
@@ -1291,14 +1335,15 @@ Item {
                         onPressed: mouse => {
                             if (itemRow.modelData.isApp)
                                 return;
+                            const dragList = itemRow.multiPicked && win.selectedCount > 1 ? win.pickedPaths() : [itemRow.modelData.path];
                             if (mouse.modifiers & Qt.AltModifier) {
-                                backend.startExternalDrag(win, [itemRow.modelData.path]);
+                                backend.startExternalDrag(win, dragList);
                                 return;
                             }
-                            win.beginDrag(itemRow.modelData.name,
-                                          itemRow.modelData.kind + (itemRow.modelData.sizeText ? " · " + itemRow.modelData.sizeText : ""),
+                            win.beginDrag(dragList.length > 1 ? qsTr("%n files", "", dragList.length) : itemRow.modelData.name,
+                                          dragList.length > 1 ? backend.sizeForPaths(dragList) : (itemRow.modelData.kind + (itemRow.modelData.sizeText ? " · " + itemRow.modelData.sizeText : "")),
                                           view.iconFor(itemRow.modelData),
-                                          itemRow, [itemRow.modelData.path]);
+                                          itemRow, dragList);
                         }
                         onPositionChanged: mouse => {
                             if (!itemPointer.drag.active)
@@ -1314,9 +1359,11 @@ Item {
                             backend.setDragPaths([]);
                         }
                         onClicked: mouse => {
-                            win.pickRow(itemRow.modelData.row, mouse.button === Qt.RightButton ? Qt.NoModifier : mouse.modifiers);
-                            if (mouse.button === Qt.RightButton)
+                            if (mouse.button === Qt.RightButton) {
                                 win.openContextMenu(itemRow.modelData.row);
+                                return;
+                            }
+                            win.pickRow(itemRow.modelData.row, mouse.modifiers);
                         }
                         onDoubleClicked: {
                             if (backend.isArchive(itemRow.modelData.path))

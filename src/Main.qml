@@ -29,7 +29,8 @@ ApplicationWindow {
     readonly property bool typing: searchField.activeFocus || pathEditField.activeFocus || win.renameRow >= 0
                                    || connectServerDialog.opened || settingsPopup.opened || commandPalette.opened
                                    || archivePopup.opened || batchRenamePopup.opened || saveWorkspaceDialog.opened
-                                   || cloudConnectPopup.opened || saveSearchDialog.opened || openWithDialog.opened
+                                   || transferPopup.opened || cloudConnectPopup.opened
+                                   || saveSearchDialog.opened || openWithDialog.opened
     readonly property int selectedCount: Object.keys(picked).length
     // Inline rename, split pane, tabs, editable path bar, and drag state.
     property int renameRow: -1
@@ -76,25 +77,52 @@ ApplicationWindow {
         win.picked = next;
     }
 
-    function pickRow(row, modifiers) {
+    function toggleRowPicked(row) {
         win.closeSearch();
         const path = backend.pathAt(row);
         if (path === "")
             return;
         let next = Object.assign({}, win.picked);
+        // If only a single item was focused via backend.selectedIndex before
+        // multi-selecting, include it so toggling another file adds to it.
+        if (Object.keys(next).length === 0 && backend.selectedIndex >= 0 && backend.selectedIndex !== row) {
+            const cur = backend.pathAt(backend.selectedIndex);
+            if (cur !== "")
+                next[cur] = true;
+        }
+        if (next[path]) {
+            delete next[path];
+            win.picked = next;
+            if (backend.selectedIndex === row) {
+                const remaining = Object.keys(next);
+                backend.select(remaining.length > 0 ? backend.rowForPath(remaining[0]) : -1);
+            }
+        } else {
+            next[path] = true;
+            win.picked = next;
+            backend.select(row);
+        }
+    }
+
+    function pickRow(row, modifiers) {
+        win.closeSearch();
+        const path = backend.pathAt(row);
+        if (path === "")
+            return;
+        if (modifiers & Qt.ControlModifier) {
+            win.toggleRowPicked(row);
+            return;
+        }
+        let next = Object.assign({}, win.picked);
         if (modifiers & Qt.ShiftModifier) {
-            const from = Math.min(backend.selectedIndex, row);
-            const to = Math.max(backend.selectedIndex, row);
+            const anchor = backend.selectedIndex >= 0 ? backend.selectedIndex : row;
+            const from = Math.min(anchor, row);
+            const to = Math.max(anchor, row);
             for (let i = from; i <= to; ++i) {
                 const one = backend.pathAt(i);
                 if (one !== "")
                     next[one] = true;
             }
-        } else if (modifiers & Qt.ControlModifier) {
-            if (next[path])
-                delete next[path];
-            else
-                next[path] = true;
         } else {
             next = {};
             next[path] = true;
@@ -108,8 +136,15 @@ ApplicationWindow {
         return paths.length > 0 ? paths : (backend.current.path ? [backend.current.path] : []);
     }
 
-    // The menu that fits what was right-clicked, with no rows that don't.
+    // Preserves an existing multi-selection when right-clicking one of the
+    // picked files; otherwise switches selection to the right-clicked file.
     function openContextMenu(row) {
+        const path = backend.pathAt(row);
+        if (path !== "" && win.picked[path] !== true) {
+            let single = {};
+            single[path] = true;
+            win.picked = single;
+        }
         backend.select(row);
         if (backend.inTrash) {
             trashMenu.row = row;
@@ -121,6 +156,14 @@ ApplicationWindow {
             fileMenu.row = row;
             fileMenu.popup();
         }
+    }
+
+    function openTransfer(copyMode) {
+        const paths = win.pickedPaths();
+        if (paths.length === 0)
+            return;
+        transferDialog.openFor(paths, copyMode === true);
+        transferPopup.open();
     }
 
     // The drag picture: set up where the card is, then follow the pointer
@@ -1345,6 +1388,7 @@ ApplicationWindow {
                          && win.width >= (win.splitOpen ? 1380 : backend.layout === "columns" ? 1060 : 820)
                 onQuickLookAsked: quickLook.open()
                 onBrowseArchiveAsked: path => win.openArchive(path)
+                onTransferAsked: win.openTransfer(false)
             }
         }
 
@@ -1378,6 +1422,13 @@ ApplicationWindow {
                         }
                         Rectangle {
                             width: 1; height: 14; color: Style.hairline; anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Rectangle {
+                            height: 24; width: mtrText.implicitWidth + 14; radius: Style.chipRadius
+                            color: mtrHover.containsMouse ? Qt.lighter(theme.accent, 1.07) : theme.accent
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text { id: mtrText; anchors.centerIn: parent; text: qsTr("Transfer…"); font.pixelSize: 11; font.weight: Font.DemiBold; color: theme.accentForeground }
+                            MouseArea { id: mtrHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.openTransfer(false) }
                         }
                         Rectangle {
                             height: 24; width: mcText.implicitWidth + 14; radius: Style.chipRadius
@@ -2246,15 +2297,29 @@ ApplicationWindow {
             onTriggered: backend.calculateSize(backend.current.path || "")
         }
         AppMenuSeparator {}
+        AppMenuItem {
+            text: win.selectedCount > 1 ? qsTr("Transfer %n files to folder…", "", win.selectedCount) : qsTr("Transfer to folder…")
+            onTriggered: win.openTransfer(false)
+        }
         AppMenuItem { text: qsTr("Rename…"); onTriggered: win.askRename() }
-        AppMenuItem { text: qsTr("Copy"); onTriggered: backend.copyPaths(win.pickedPaths()) }
+        AppMenuItem {
+            text: win.selectedCount > 1 ? qsTr("Copy (%n)", "", win.selectedCount) : qsTr("Copy")
+            onTriggered: backend.copyToClipboard(win.pickedPaths())
+        }
+        AppMenuItem {
+            text: win.selectedCount > 1 ? qsTr("Cut (%n)", "", win.selectedCount) : qsTr("Cut")
+            onTriggered: backend.cutToClipboard(win.pickedPaths())
+        }
         AppMenuItem { text: qsTr("Copy path"); onTriggered: backend.copyPath(backend.current.path || "") }
         AppMenuItem { text: qsTr("Pin the folder"); onTriggered: backend.pinPath(backend.current.folder || "") }
         AppMenuSeparator {}
         AppMenuItem { text: qsTr("Paste here"); onTriggered: backend.pasteInto(backend.current.folder || backend.folder) }
         AppMenuItem { text: qsTr("New folder here"); onTriggered: backend.newFolder() }
         AppMenuSeparator {}
-        AppMenuItem { text: qsTr("Move to the trash"); onTriggered: backend.trashPaths(win.pickedPaths()) }
+        AppMenuItem {
+            text: win.selectedCount > 1 ? qsTr("Move %n files to the trash", "", win.selectedCount) : qsTr("Move to the trash")
+            onTriggered: backend.trashPaths(win.pickedPaths())
+        }
     }
 
     AppMenu {
@@ -2414,6 +2479,7 @@ ApplicationWindow {
             { id: "settings", icon: "settings", label: qsTr("Open Settings"), keys: "Ctrl+," },
             { id: "path", icon: "edit", label: qsTr("Type a path"), keys: "Ctrl+L" },
             { id: "newfolder", icon: "folder", label: qsTr("New folder here"), keys: "Ctrl+Shift+N" },
+            { id: "transfer", icon: "forward", label: qsTr("Transfer to folder…"), keys: "" },
             { id: "batchrename", icon: "edit", label: qsTr("Batch rename…"), keys: "F2" },
             { id: "savews", icon: "split", label: qsTr("Save workspace…"), keys: "" },
             { id: "terminal", icon: "terminal", label: qsTr("Open in terminal"), keys: "Ctrl+Alt+T" },
@@ -2448,6 +2514,7 @@ ApplicationWindow {
             else if (id === "settings") win.openSettings(0);
             else if (id === "path") win.openPathEditor();
             else if (id === "newfolder") backend.newFolder();
+            else if (id === "transfer") win.openTransfer(false);
             else if (id === "batchrename") win.openBatchRename();
             else if (id === "savews") saveWorkspaceDialog.open();
             else if (id === "terminal") backend.openTerminal(backend.current.folder || backend.folder);
@@ -2733,6 +2800,34 @@ ApplicationWindow {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: saveWorkspaceDialog.submit() }
                 }
             }
+        }
+    }
+
+    // Full-filesystem Transfer to Folder picker popup.
+    Popup {
+        id: transferPopup
+        objectName: "transferPopup"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(720, win.width - 64)
+        height: Math.min(560, win.height - 64)
+        padding: 0
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.35 : 0.58) }
+        background: Rectangle {
+            color: theme.background
+            border.width: 1
+            border.color: Style.border
+            radius: Math.max(16, Style.radius)
+            clip: true
+        }
+
+        TransferDialog {
+            id: transferDialog
+            anchors.fill: parent
+            onCloseAsked: transferPopup.close()
         }
     }
 

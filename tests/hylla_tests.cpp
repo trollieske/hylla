@@ -1616,6 +1616,40 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(featDir.path() + "/sample-rotated.png"), 10000);
         QVERIFY(QFileInfo::exists(imgSrc)); // original untouched
 
+        // Multi-select: Ctrl+A -> uncheck 1 file via toggleRowPicked -> right-click
+        // keeps the full multi-selection intact and Copy copies ALL picked files!
+        QTemporaryDir multiDir;
+        const QString mf1 = makeFile(multiDir.path(), "one.txt", 64);
+        const QString mf2 = makeFile(multiDir.path(), "two.txt", 64);
+        const QString mf3 = makeFile(multiDir.path(), "three.txt", 64);
+        backend.navigate(multiDir.path());
+        QTRY_COMPARE(backend.fileCount(), 3);
+        QMetaObject::invokeMethod(root, "setPickedPaths", Q_ARG(QVariant, QVariant::fromValue(QStringList{mf1, mf2, mf3})), Q_ARG(QVariant, false));
+        QCOMPARE(root->property("selectedCount").toInt(), 3);
+        // Uncheck row 0 -> drops cleanly to 2 selected files and moves highlight off row 0.
+        const int rowOne = backend.rowForPath(mf1);
+        QMetaObject::invokeMethod(root, "toggleRowPicked", Q_ARG(QVariant, rowOne));
+        QCOMPARE(root->property("selectedCount").toInt(), 2);
+        QVERIFY(backend.selectedIndex() != rowOne);
+        // Right-clicking one of the remaining picked files keeps BOTH files selected!
+        const int rowTwo = backend.rowForPath(mf2);
+        QMetaObject::invokeMethod(root, "openContextMenu", Q_ARG(QVariant, rowTwo));
+        QCOMPARE(root->property("selectedCount").toInt(), 2);
+        QVariant pickedResult;
+        QMetaObject::invokeMethod(root, "pickedPaths", Q_RETURN_ARG(QVariant, pickedResult));
+        QCOMPARE(pickedResult.toStringList().size(), 2);
+        backend.copyPaths(pickedResult.toStringList());
+        QCOMPARE(backend.clipboardPaths().size(), 2);
+        auto *fmClose = window->findChild<QObject *>("fileMenu");
+        if (fmClose)
+            QMetaObject::invokeMethod(fmClose, "close");
+
+        // Transfer picker helpers: subfolders() and createFolderIn().
+        QVERIFY(backend.createFolderIn(multiDir.path(), "TargetBox"));
+        const QVariantList subs = backend.subfolders(multiDir.path());
+        QCOMPARE(subs.size(), 1);
+        QCOMPARE(subs.first().toMap().value("name").toString(), QString("TargetBox"));
+
         // A menu opens with only the rows that apply in it: an item that is
         // hidden must take no room, or the menu shows a hole.
         backend.setSection("images");

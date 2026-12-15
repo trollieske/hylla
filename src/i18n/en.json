@@ -88,6 +88,7 @@
   "Checking network & cloud…": "Checking network & cloud…",
   "Choose a file": "Choose a file",
   "Choose a service": "Choose a service",
+  "Choose any folder on this machine": "Choose any folder on this machine",
   "Choose the order and visibility of sections in your sidebar. Changes apply immediately.": "Choose the order and visibility of sections in your sidebar. Changes apply immediately.",
   "Clean Up": "Clean Up",
   "Clean Up →": "Clean Up →",
@@ -123,9 +124,13 @@
     "one": "Copied %n file",
     "other": "Copied %n files"
   },
-  "Copied the file": "Copied the file",
   "Copied the path": "Copied the path",
   "Copy": "Copy",
+  "Copy (%n)": {
+    "one": "Copy (%n)",
+    "other": "Copy (%n)"
+  },
+  "Copy here": "Copy here",
   "Copy or cut what is picked": "Copy or cut what is picked",
   "Copy path": "Copy path",
   "Copying %n files": {
@@ -164,12 +169,20 @@
   "Couldn't start %1": "Couldn't start %1",
   "Couldn't unpack it": "Couldn't unpack it",
   "Counting what is in %1…": "Counting what is in %1…",
+  "Create": "Create",
+  "Created %1": "Created %1",
   "Ctrl+H": "Ctrl+H",
+  "Cut": "Cut",
   "Cut %1": "Cut %1",
   "Cut %n files": {
     "one": "Cut %n file",
     "other": "Cut %n files"
   },
+  "Cut (%n)": {
+    "one": "Cut (%n)",
+    "other": "Cut (%n)"
+  },
+  "DRIVES & CLOUD": "DRIVES & CLOUD",
   "Date": "Date",
   "Date, newest first": "Date, newest first",
   "Date, oldest first": "Date, oldest first",
@@ -275,7 +288,13 @@
   "Model": "Model",
   "Mount": "Mount",
   "Mounting %1…": "Mounting %1…",
+  "Move": "Move",
+  "Move %n files to the trash": {
+    "one": "Move %n file to the trash",
+    "other": "Move %n files to the trash"
+  },
   "Move down": "Move down",
+  "Move here": "Move here",
   "Move it to the trash": "Move it to the trash",
   "Move through the shelf": "Move through the shelf",
   "Move to %1": "Move to %1",
@@ -315,6 +334,7 @@
   "New folder": "New folder",
   "New folder %1": "New folder %1",
   "New folder here": "New folder here",
+  "New folder name…": "New folder name…",
   "New tab or close tab": "New tab or close tab",
   "Newest first": "Newest first",
   "Next view: grid, list, columns": "Next view: grid, list, columns",
@@ -322,6 +342,8 @@
   "No app installed to open %1": "No app installed to open %1",
   "No copies found": "No copies found",
   "No files to show": "No files to show",
+  "No matching folders": "No matching folders",
+  "No subfolders — transfer directly into this folder": "No subfolders — transfer directly into this folder",
   "Not %1": "Not %1",
   "Not looked for yet": "Not looked for yet",
   "Not mounted": "Not mounted",
@@ -361,6 +383,7 @@
   "Other": "Other",
   "Over %1": "Over %1",
   "Over-the-top movie-hacker scanlines, Matrix rain, neon telemetry & ACCESS GRANTED flashes (Ctrl+Shift+H)": "Over-the-top movie-hacker scanlines, Matrix rain, neon telemetry & ACCESS GRANTED flashes (Ctrl+Shift+H)",
+  "PLACES": "PLACES",
   "Packed %1": "Packed %1",
   "Packed %n files": {
     "one": "Packed %n file",
@@ -377,6 +400,7 @@
   },
   "Path": "Path",
   "Pick every file in the section": "Pick every file in the section",
+  "Pictures": "Pictures",
   "Pin the folder": "Pin the folder",
   "Pin this folder": "Pin this folder",
   "Pin to Favorites": "Pin to Favorites",
@@ -526,6 +550,17 @@
   "Toggle Hollywood Mode": "Toggle Hollywood Mode",
   "Toggle split pane": "Toggle split pane",
   "Tools": "Tools",
+  "Transfer %n files": {
+    "one": "Transfer %n file",
+    "other": "Transfer %n files"
+  },
+  "Transfer %n files to folder…": {
+    "one": "Transfer %n file to folder…",
+    "other": "Transfer %n files to folder…"
+  },
+  "Transfer to folder…": "Transfer to folder…",
+  "Transfer “%1”": "Transfer “%1”",
+  "Transfer…": "Transfer…",
   "Trash": "Trash",
   "Trash all": "Trash all",
   "Trash the rest": "Trash the rest",

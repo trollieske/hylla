@@ -88,6 +88,7 @@
   "Checking network & cloud…": "Sjekker nettverk og sky…",
   "Choose a file": "Velg en fil",
   "Choose a service": "Velg tjeneste",
+  "Choose any folder on this machine": "Velg hvilken som helst mappe på maskinen",
   "Choose the order and visibility of sections in your sidebar. Changes apply immediately.": "Velg rekkefølge og synlighet for seksjonene i sidepanelet. Endringene trer i kraft med én gang.",
   "Clean Up": "Rydd opp",
   "Clean Up →": "Rydd opp →",
@@ -123,9 +124,13 @@
     "one": "Kopierte %n fil",
     "other": "Kopierte %n filer"
   },
-  "Copied the file": "Kopierte filen",
   "Copied the path": "Kopierte stien",
   "Copy": "Kopier",
+  "Copy (%n)": {
+    "one": "Kopier (%n)",
+    "other": "Kopier (%n)"
+  },
+  "Copy here": "Kopier hit",
   "Copy or cut what is picked": "Kopier eller klipp ut det som er valgt",
   "Copy path": "Kopier sti",
   "Copying %n files": {
@@ -164,12 +169,20 @@
   "Couldn't start %1": "Kunne ikke starte %1",
   "Couldn't unpack it": "Kunne ikke pakke den ut",
   "Counting what is in %1…": "Teller det som ligger i %1…",
+  "Create": "Opprett",
+  "Created %1": "Opprettet %1",
   "Ctrl+H": "Ctrl+H",
+  "Cut": "Klipp ut",
   "Cut %1": "Klippet ut %1",
   "Cut %n files": {
     "one": "Klippet ut %n fil",
     "other": "Klippet ut %n filer"
   },
+  "Cut (%n)": {
+    "one": "Klipp ut (%n)",
+    "other": "Klipp ut (%n)"
+  },
+  "DRIVES & CLOUD": "DISKER OG SKY",
   "Date": "Dato",
   "Date, newest first": "Dato, nyeste først",
   "Date, oldest first": "Dato, eldste først",
@@ -275,7 +288,13 @@
   "Model": "Modell",
   "Mount": "Monter",
   "Mounting %1…": "Monterer %1…",
+  "Move": "Flytt",
+  "Move %n files to the trash": {
+    "one": "Flytt %n fil til papirkurven",
+    "other": "Flytt %n filer til papirkurven"
+  },
   "Move down": "Flytt ned",
+  "Move here": "Flytt hit",
   "Move it to the trash": "Flytt den til papirkurven",
   "Move through the shelf": "Beveg deg gjennom hyllen",
   "Move to %1": "Flytt til %1",
@@ -315,6 +334,7 @@
   "New folder": "Ny mappe",
   "New folder %1": "Ny mappe %1",
   "New folder here": "Ny mappe her",
+  "New folder name…": "Navn på ny mappe…",
   "New tab or close tab": "Ny fane eller lukk fane",
   "Newest first": "Nyeste først",
   "Next view: grid, list, columns": "Neste visning: rutenett, liste, kolonner",
@@ -322,6 +342,8 @@
   "No app installed to open %1": "Ingen app er installert for å åpne %1",
   "No copies found": "Fant ingen kopier",
   "No files to show": "Ingen filer å vise",
+  "No matching folders": "Ingen matchende mapper",
+  "No subfolders — transfer directly into this folder": "Ingen undermapper — overfør direkte til denne mappen",
   "Not %1": "Ikke %1",
   "Not looked for yet": "Ikke undersøkt ennå",
   "Not mounted": "Ikke montert",
@@ -361,6 +383,7 @@
   "Other": "Annet",
   "Over %1": "Over %1",
   "Over-the-top movie-hacker scanlines, Matrix rain, neon telemetry & ACCESS GRANTED flashes (Ctrl+Shift+H)": "Overdreven film-hacker-HUD med skannelinjer, Matrix-regn, neon-telemetri og ACCESS GRANTED-blits (Ctrl+Shift+H)",
+  "PLACES": "STEDER",
   "Packed %1": "Pakket %1",
   "Packed %n files": {
     "one": "Pakket %n fil",
@@ -377,6 +400,7 @@
   },
   "Path": "Sti",
   "Pick every file in the section": "Velg alle filene i seksjonen",
+  "Pictures": "Bilder",
   "Pin the folder": "Fest mappen",
   "Pin this folder": "Fest denne mappen",
   "Pin to Favorites": "Fest til favoritter",
@@ -526,6 +550,17 @@
   "Toggle Hollywood Mode": "Slå av/på Hollywood-modus",
   "Toggle split pane": "Vis eller skjul delt visning",
   "Tools": "Verktøy",
+  "Transfer %n files": {
+    "one": "Overfør %n fil",
+    "other": "Overfør %n filer"
+  },
+  "Transfer %n files to folder…": {
+    "one": "Overfør %n fil til mappe…",
+    "other": "Overfør %n filer til mappe…"
+  },
+  "Transfer to folder…": "Overfør til mappe…",
+  "Transfer “%1”": "Overfør «%1»",
+  "Transfer…": "Overfør…",
   "Trash": "Papirkurv",
   "Trash all": "Kast alle",
   "Trash the rest": "Kast resten",

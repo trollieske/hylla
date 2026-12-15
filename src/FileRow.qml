@@ -36,6 +36,7 @@ Item {
 
     readonly property color panel: Style.panel
     readonly property bool hasThumb: thumb !== ""
+    readonly property bool isHighlighted: win.selectedCount > 0 ? row.picked : row.current
     readonly property bool isDropTarget: row.isDir && (win.dropTargetPath === row.path || rowDrop.containsDrag)
 
     Drag.active: pointer.drag.active
@@ -60,7 +61,7 @@ Item {
         anchors.bottomMargin: 1
         radius: Style.controlRadius
         color: row.isDropTarget ? Style.dropFill
-             : row.current || row.picked ? Style.selection
+             : row.isHighlighted ? Style.selection
              : hover.hovered ? Style.hover : "transparent"
         border.width: row.isDropTarget ? 1.5 : 0
         border.color: theme.accent
@@ -72,6 +73,38 @@ Item {
         anchors.leftMargin: 22
         anchors.rightMargin: 24
         spacing: 12
+
+        // Clean 1-click multi-select checkbox (visible when multi-selecting or hovered)
+        Item {
+            visible: win.selectedCount > 1 || hover.hovered || row.picked
+            Layout.preferredWidth: visible ? 18 : 0
+            Layout.preferredHeight: 18
+            z: 10
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: 17; height: 17; radius: 8.5
+                color: row.picked ? theme.accent : "transparent"
+                border.width: row.picked ? 0 : 1.5
+                border.color: rowChkMouse.containsMouse ? theme.accent : Style.muted
+
+                Glyph {
+                    anchors.centerIn: parent
+                    visible: row.picked
+                    name: "check"
+                    size: 11
+                    color: theme.accentForeground
+                }
+            }
+            MouseArea {
+                id: rowChkMouse
+                anchors.fill: parent
+                anchors.margins: -6
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: win.toggleRowPicked(row.entryRow)
+            }
+        }
 
         Item {
             Layout.preferredWidth: row.edge
@@ -115,7 +148,7 @@ Item {
             text: row.name
             elide: Text.ElideMiddle
             font.pixelSize: 13
-            font.weight: row.current || row.picked ? Font.DemiBold : Font.Normal
+            font.weight: row.isHighlighted ? Font.DemiBold : Font.Normal
             color: theme.foreground
         }
 
@@ -241,9 +274,11 @@ Item {
             backend.setDragPaths([]);
         }
         onClicked: mouse => {
-            row.clicked(mouse.modifiers);
-            if (mouse.button === Qt.RightButton)
+            if (mouse.button === Qt.RightButton) {
                 row.contextAsked();
+            } else {
+                row.clicked(mouse.modifiers);
+            }
         }
         onDoubleClicked: row.activated()
     }

@@ -37,6 +37,7 @@ Item {
     height: edge + 54
 
     readonly property bool hasThumb: thumb !== ""
+    readonly property bool isHighlighted: win.selectedCount > 0 ? card.picked : card.current
     readonly property bool isDropTarget: card.isDir && (win.dropTargetPath === card.path || folderDrop.containsDrag)
 
     readonly property color kindColor: {
@@ -75,11 +76,11 @@ Item {
         width: card.edge
         height: card.edge
         radius: Style.radius
-        color: card.current || card.picked ? Style.selection : Style.panel
-        border.width: card.current || card.picked ? 2 : 1
-        border.color: card.current || card.picked ? theme.accent : Style.border
+        color: card.isHighlighted ? Style.selection : Style.panel
+        border.width: card.isHighlighted ? 2 : 1
+        border.color: card.isHighlighted ? theme.accent : Style.border
         clip: true
-        scale: hover.hovered && !card.current && !card.picked ? 1.015 : 1
+        scale: hover.hovered && !card.isHighlighted ? 1.015 : 1
         Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
         Behavior on border.color { ColorAnimation { duration: 110 } }
 
@@ -134,8 +135,42 @@ Item {
             anchors.fill: parent
             radius: tile.radius
             color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.04)
-            opacity: hover.hovered && !card.current && !card.picked ? 1 : 0
+            opacity: hover.hovered && !card.isHighlighted ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 110 } }
+        }
+
+        // Clean multi-select checkbox circle: appears on hover or while multi-selecting
+        // so removing 1 file after Ctrl+A is a single click without needing Ctrl.
+        Rectangle {
+            id: cardCheck
+            visible: hover.hovered || win.selectedCount > 1 || card.picked
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.margins: 8
+            width: 22
+            height: 22
+            radius: 11
+            z: 10
+            color: card.picked ? theme.accent : Qt.rgba(theme.background.r, theme.background.g, theme.background.b, 0.78)
+            border.width: card.picked ? 0 : 1.5
+            border.color: cardCheckMouse.containsMouse ? theme.accent : Style.border
+
+            Glyph {
+                anchors.centerIn: parent
+                visible: card.picked
+                name: "check"
+                size: 13
+                color: theme.accentForeground
+            }
+
+            MouseArea {
+                id: cardCheckMouse
+                anchors.fill: parent
+                anchors.margins: -4
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: win.toggleRowPicked(card.entryRow)
+            }
         }
     }
 
@@ -145,22 +180,22 @@ Item {
         anchors.top: tile.bottom
         anchors.topMargin: 7
         anchors.horizontalCenter: tile.horizontalCenter
-        width: Math.min(card.edge, nameText.implicitWidth + (card.current || card.picked ? 14 : 4))
+        width: Math.min(card.edge, nameText.implicitWidth + (card.isHighlighted ? 14 : 4))
         height: 20
         radius: Style.smallRadius
         visible: win.renameRow !== card.entryRow
-        color: card.current || card.picked ? theme.accent : "transparent"
+        color: card.isHighlighted ? theme.accent : "transparent"
         Behavior on color { ColorAnimation { duration: 110 } }
 
         Text {
             id: nameText
             anchors.centerIn: parent
-            width: Math.min(implicitWidth, card.edge - (card.current || card.picked ? 14 : 4))
+            width: Math.min(implicitWidth, card.edge - (card.isHighlighted ? 14 : 4))
             horizontalAlignment: Text.AlignHCenter
             text: card.name
             font.pixelSize: 12
-            font.weight: card.current || card.picked ? Font.DemiBold : Font.Medium
-            color: card.current || card.picked ? theme.accentForeground : theme.foreground
+            font.weight: card.isHighlighted ? Font.DemiBold : Font.Medium
+            color: card.isHighlighted ? theme.accentForeground : theme.foreground
             elide: Text.ElideMiddle
             maximumLineCount: 1
             wrapMode: Text.NoWrap
@@ -279,9 +314,11 @@ Item {
             backend.setDragPaths([]);
         }
         onClicked: mouse => {
-            card.clicked(mouse.modifiers);
-            if (mouse.button === Qt.RightButton)
+            if (mouse.button === Qt.RightButton) {
                 card.contextAsked();
+            } else {
+                card.clicked(mouse.modifiers);
+            }
         }
         onDoubleClicked: card.activated()
     }

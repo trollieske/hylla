@@ -304,6 +304,8 @@ public:
     Q_INVOKABLE QVariantList treemap(qreal width, qreal height) const;
     Q_INVOKABLE void zoomBy(qreal factor);
     Q_INVOKABLE void newFolder();
+    Q_INVOKABLE bool createFolderIn(const QString &parentPath, const QString &name);
+    Q_INVOKABLE QVariantList subfolders(const QString &path) const;
     Q_INVOKABLE bool renamePath(const QString &path, const QString &newName);
     Q_INVOKABLE void pasteInto(const QString &folder);
     // Dropping files on a folder: the move or the copy a file manager is
