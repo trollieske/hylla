@@ -2057,12 +2057,21 @@ int Backend::rowForPath(const QString &path) const {
 
 QString Backend::sizeForPaths(const QStringList &paths) const {
     qint64 bytes = 0;
-    for (const QString &path : paths)
-        for (const Entry &entry : std::as_const(m_all))
+    for (const QString &path : paths) {
+        bool found = false;
+        for (const Entry &entry : std::as_const(m_all)) {
             if (entry.path == path) {
                 bytes += entry.size;
+                found = true;
                 break;
             }
+        }
+        if (!found) {
+            const QFileInfo info(path);
+            if (info.isFile())
+                bytes += info.size();
+        }
+    }
     return humanSize(bytes);
 }
 

@@ -2479,7 +2479,7 @@ ApplicationWindow {
             { id: "settings", icon: "settings", label: qsTr("Open Settings"), keys: "Ctrl+," },
             { id: "path", icon: "edit", label: qsTr("Type a path"), keys: "Ctrl+L" },
             { id: "newfolder", icon: "folder", label: qsTr("New folder here"), keys: "Ctrl+Shift+N" },
-            { id: "transfer", icon: "forward", label: qsTr("Transfer to folder…"), keys: "" },
+            { id: "transfer", icon: "forward", label: qsTr("Transfer to folder…"), keys: "Ctrl+M" },
             { id: "batchrename", icon: "edit", label: qsTr("Batch rename…"), keys: "F2" },
             { id: "savews", icon: "split", label: qsTr("Save workspace…"), keys: "" },
             { id: "terminal", icon: "terminal", label: qsTr("Open in terminal"), keys: "Ctrl+Alt+T" },
@@ -2901,6 +2901,7 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+Return"; enabled: !win.typing && !quickLook.opened; onActivated: backend.reveal(backend.selectedIndex) }
     Shortcut { sequence: "Delete"; enabled: !win.typing && !quickLook.opened; onActivated: backend.trashPaths(win.pickedPaths()) }
     Shortcut { sequence: "Ctrl+V"; enabled: !win.typing; onActivated: backend.pasteInto(backend.folder) }
+    Shortcut { sequence: "Ctrl+M"; enabled: !win.typing && win.pickedPaths().length > 0; onActivated: win.openTransfer(false) }
     Shortcut { sequence: "Ctrl+Shift+N"; enabled: !win.typing; onActivated: backend.newFolder() }
     Shortcut { sequence: "F2"; enabled: !win.typing && !backend.current.isApp; onActivated: win.askRename() }
     // The menu key, for the keyboard: the same menu the right button opens.
@@ -2997,12 +2998,15 @@ ApplicationWindow {
     Shortcut { sequence: "+"; enabled: !win.typing; onActivated: backend.zoom(40) }
     Shortcut { sequence: "-"; enabled: !win.typing; onActivated: backend.zoom(-40) }
     Shortcut {
-        sequences: [StandardKey.SelectAll]
+        sequence: "Ctrl+A"
         enabled: !win.typing
         onActivated: {
             let all = {};
-            for (let i = 0; i < backend.fileCount; ++i)
-                all[backend.pathAt(i)] = true;
+            for (let i = 0; i < backend.fileCount; ++i) {
+                const p = backend.pathAt(i);
+                if (p !== "")
+                    all[p] = true;
+            }
             win.picked = all;
         }
     }

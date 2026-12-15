@@ -240,7 +240,7 @@ Rectangle {
                     label: qsTr("Trash")
                     icon: "trash"
                     danger: true
-                    onClicked: backend.trashPaths([inspector.file.path])
+                    onClicked: backend.trashPaths(win.pickedPaths())
                 }
                 QuickActionTile {
                     visible: backend.inTrash
@@ -250,10 +250,10 @@ Rectangle {
                 }
             }
 
-            // Secondary utility strip: Copy, Copy path, and contextual Extract/Compress.
+            // Secondary utility strip: Copy, Transfer, Copy path, and contextual Extract/Compress.
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: 4
                 visible: !inspector.isApp && !backend.inTrash
 
                 Rectangle {
@@ -265,8 +265,11 @@ Rectangle {
                     border.color: Style.border
                     Text {
                         anchors.centerIn: parent
+                        width: parent.width - 6
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
                         text: qsTr("Copy")
-                        font.pixelSize: 11
+                        font.pixelSize: 10
                         font.weight: Font.Medium
                         color: theme.foreground
                     }
@@ -288,8 +291,11 @@ Rectangle {
                     border.color: Style.border
                     Text {
                         anchors.centerIn: parent
+                        width: parent.width - 6
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
                         text: qsTr("Transfer…")
-                        font.pixelSize: 11
+                        font.pixelSize: 10
                         font.weight: Font.Medium
                         color: theme.foreground
                     }
@@ -311,8 +317,11 @@ Rectangle {
                     border.color: Style.border
                     Text {
                         anchors.centerIn: parent
+                        width: parent.width - 6
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
                         text: qsTr("Path")
-                        font.pixelSize: 11
+                        font.pixelSize: 10
                         font.weight: Font.Medium
                         color: theme.foreground
                     }
@@ -334,8 +343,11 @@ Rectangle {
                     border.color: Style.border
                     Text {
                         anchors.centerIn: parent
+                        width: parent.width - 6
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
                         text: inspector.isArchive ? qsTr("Browse") : qsTr("Compress")
-                        font.pixelSize: 11
+                        font.pixelSize: 10
                         font.weight: Font.Medium
                         color: theme.foreground
                     }
