@@ -369,6 +369,8 @@ public:
     Q_INVOKABLE void removeSearch(const QString &name);
     Q_INVOKABLE void openSearch(const QString &query);
     Q_INVOKABLE void refreshPlaces();
+    Q_INVOKABLE void mountDevice(const QString &device);
+    Q_INVOKABLE void ejectDevice(const QString &device);
     // Opt-in Network shares, Tailnet peers, and Cloud services.
     Q_INVOKABLE void setNetworkEnabled(bool on);
     Q_INVOKABLE void setTailnetEnabled(bool on);
@@ -449,6 +451,9 @@ signals:
     void workspacesChanged();
     void listingReady(const QString &path);
     void noDefaultApp(const QString &path, const QString &suffix);
+
+private slots:
+    void onUdisksChanged();
 
 private:
     // One step back for the last thing done to the files, the way every file
@@ -600,4 +605,5 @@ private:
     QFutureWatcher<void> m_textWatcher;
     bool m_readingText = false;
     QTimer *m_refilter = nullptr;
+    QTimer *m_placesDebounce = nullptr;
 };

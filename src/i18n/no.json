@@ -10,6 +10,7 @@
   "%1 of %2": "%1 av %2",
   "%1 shares · %2 Tailnet peers · %3 cloud": "%1 delinger · %2 Tailnet-enheter · %3 sky",
   "%1 to get back": "%1 å hente tilbake",
+  "%1 · Click to mount": "%1 · Klikk for å montere",
   "%n applications": {
     "one": "%n application",
     "other": "%n applications"
@@ -135,10 +136,12 @@
   "Couldn't connect to server": "Kunne ikke koble til tjeneren",
   "Couldn't convert image": "Kunne ikke konvertere bildet",
   "Couldn't disconnect": "Kunne ikke koble fra",
+  "Couldn't eject drive": "Kunne ikke løse ut disken",
   "Couldn't empty the trash": "Kunne ikke tømme papirkurven",
   "Couldn't finish that": "Kunne ikke fullføre det",
   "Couldn't make a folder in %1": "Kunne ikke lage mappe i %1",
   "Couldn't mount cloud remote": "Kunne ikke montere skytjenesten",
+  "Couldn't mount drive": "Kunne ikke montere disken",
   "Couldn't move %n files to the trash": {
     "one": "Kunne ikke flytte %n fil til papirkurven",
     "other": "Kunne ikke flytte %n filer til papirkurven"
@@ -180,9 +183,12 @@
   "Documents": "Dokumenter",
   "Downloaded from": "Lastet ned fra",
   "Downloads": "Nedlastinger",
+  "Drive mounted": "Disk montert",
   "Drop a folder here": "Slipp en mappe her",
   "Dropbox, Nextcloud, OneDrive, Google Drive, Proton, iCloud, rclone, Tailscale & SMB/SFTP — off until enabled.": "Dropbox, Nextcloud, OneDrive, Google Drive, Proton, iCloud, rclone, Tailscale og SMB/SFTP — av til du slår dem på.",
   "Duplicates": "Duplikater",
+  "Eject": "Løs ut",
+  "Ejecting %1…": "Løser ut %1…",
   "Email or username": "E-post eller brukernavn",
   "Empty": "Tom",
   "Empty the trash": "Tøm papirkurven",
@@ -267,6 +273,7 @@
   "Made %1": "Lagde %1",
   "Mega email and password": "Mega-epost og passord",
   "Model": "Modell",
+  "Mount": "Monter",
   "Mounting %1…": "Monterer %1…",
   "Move down": "Flytt ned",
   "Move it to the trash": "Flytt den til papirkurven",
@@ -317,6 +324,7 @@
   "No files to show": "Ingen filer å vise",
   "Not %1": "Ikke %1",
   "Not looked for yet": "Ikke undersøkt ennå",
+  "Not mounted": "Ikke montert",
   "Nothing in your library is there twice": "Ingenting i biblioteket finnes to ganger",
   "Nothing matches “%1”": "Ingenting passer med «%1»",
   "Nothing to clear out": "Ingenting å rydde",
@@ -425,6 +433,7 @@
   "SEARCHES": "SØK",
   "SMB / Windows shares, SFTP, WebDAV and FTP via GVfs": "SMB / Windows-delinger, SFTP, WebDAV og FTP via GVfs",
   "SMB, SFTP, WebDAV or FTP via GVfs": "SMB, SFTP, WebDAV eller FTP via GVfs",
+  "Safe to remove drive": "Trygt å koble fra disken",
   "Save": "Lagre",
   "Save file": "Lagre fil",
   "Save this search": "Lagre dette søket",
@@ -561,6 +570,7 @@
   "rclone is ready — pick a cloud drive to sign in": "rclone er klar — velg en skydisk for å logge inn",
   "rclone is still not installed": "rclone er fortsatt ikke installert",
   "screenshots over 2 mb": "skjermbilder over 2 mb",
+  "udisksctl is not installed": "udisksctl er ikke installert",
   "writing apps": "skriveapper",
   "↵ open · esc close": "↵ åpne · esc lukk"
 }

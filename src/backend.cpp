@@ -8,6 +8,7 @@
 #include <QClipboard>
 #include <QCollator>
 #include <QCryptographicHash>
+#include <QDBusConnection>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDirIterator>
@@ -392,6 +393,26 @@ Backend::Backend(QObject *parent, const QString &settingsFile, const QStringList
         if (!m_query.isEmpty())
             applyView();
     });
+
+    // Event-driven USB / SD / external drive hot-plug watching via UDisks2
+    // on the system D-Bus (zero polling).
+    m_placesDebounce = new QTimer(this);
+    m_placesDebounce->setSingleShot(true);
+    m_placesDebounce->setInterval(250);
+    connect(m_placesDebounce, &QTimer::timeout, this, &Backend::refreshPlaces);
+    if (QGuiApplication::platformName() != QLatin1String("offscreen")) {
+        auto bus = QDBusConnection::systemBus();
+        bus.connect(QStringLiteral("org.freedesktop.UDisks2"), QStringLiteral("/org/freedesktop/UDisks2"),
+                    QStringLiteral("org.freedesktop.DBus.ObjectManager"), QStringLiteral("InterfacesAdded"),
+                    this, SLOT(onUdisksChanged()));
+        bus.connect(QStringLiteral("org.freedesktop.UDisks2"), QStringLiteral("/org/freedesktop/UDisks2"),
+                    QStringLiteral("org.freedesktop.DBus.ObjectManager"), QStringLiteral("InterfacesRemoved"),
+                    this, SLOT(onUdisksChanged()));
+        bus.connect(QStringLiteral("org.freedesktop.UDisks2"), QString(),
+                    QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("PropertiesChanged"),
+                    this, SLOT(onUdisksChanged()));
+    }
+
     const QStorageInfo storage(QDir::homePath());
     if (storage.isValid()) {
         m_diskTotal = storage.bytesTotal();
@@ -995,6 +1016,97 @@ DriveHardware detectDriveHardware(const QStorageInfo &storage, const QString &ki
 
 } // namespace
 
+void Backend::onUdisksChanged() {
+    if (m_placesDebounce)
+        m_placesDebounce->start();
+}
+
+void Backend::mountDevice(const QString &device) {
+    if (device.isEmpty())
+        return;
+    const QString udisks = QStandardPaths::findExecutable(QStringLiteral("udisksctl"));
+    if (udisks.isEmpty()) {
+        setMessage(tr("udisksctl is not installed"));
+        return;
+    }
+    setMessage(tr("Mounting %1…").arg(QFileInfo(device).fileName()));
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, udisks, device] {
+        QEventLoopLocker locker;
+        QProcess proc;
+        proc.start(udisks, {QStringLiteral("mount"), QStringLiteral("-b"), device, QStringLiteral("--no-user-interaction")});
+        const bool ok = proc.waitForFinished(15000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+        const QString out = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
+        const QString err = QString::fromUtf8(proc.readAllStandardError()).trimmed();
+        QString mountPoint;
+        if (ok) {
+            const int atIdx = out.indexOf(QStringLiteral(" at "));
+            if (atIdx > 0) {
+                mountPoint = out.mid(atIdx + 4).trimmed();
+                if (mountPoint.endsWith(QLatin1Char('.')))
+                    mountPoint.chop(1);
+            }
+        }
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, ok, mountPoint, err] {
+                if (!self)
+                    return;
+                self->refreshPlaces();
+                if (ok && !mountPoint.isEmpty() && QFileInfo(mountPoint).isDir()) {
+                    self->navigate(mountPoint);
+                } else if (ok) {
+                    self->setMessage(tr("Drive mounted"));
+                } else {
+                    self->setMessage(err.isEmpty() ? tr("Couldn't mount drive") : err);
+                }
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Backend::ejectDevice(const QString &device) {
+    if (device.isEmpty())
+        return;
+    const QString udisks = QStandardPaths::findExecutable(QStringLiteral("udisksctl"));
+    if (udisks.isEmpty()) {
+        setMessage(tr("udisksctl is not installed"));
+        return;
+    }
+    const QString baseDev = stripPartition(QFileInfo(device).fileName());
+    const QString parentDisk = QStringLiteral("/dev/") + baseDev;
+    setMessage(tr("Ejecting %1…").arg(QFileInfo(device).fileName()));
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, udisks, device, parentDisk] {
+        QEventLoopLocker locker;
+        QProcess proc;
+        proc.start(udisks, {QStringLiteral("unmount"), QStringLiteral("-b"), device, QStringLiteral("--no-user-interaction")});
+        const bool ok = proc.waitForFinished(15000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+        const QString err = QString::fromUtf8(proc.readAllStandardError()).trimmed();
+        if (ok && QFileInfo::exists(parentDisk)) {
+            QProcess pwr;
+            pwr.start(udisks, {QStringLiteral("power-off"), QStringLiteral("-b"), parentDisk, QStringLiteral("--no-user-interaction")});
+            pwr.waitForFinished(8000);
+        }
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(
+            self,
+            [self, ok, err] {
+                if (!self)
+                    return;
+                self->refreshPlaces();
+                if (ok)
+                    self->setMessage(tr("Safe to remove drive"));
+                else
+                    self->setMessage(err.isEmpty() ? tr("Couldn't eject drive") : err);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
 void Backend::refreshPlaces() {
     // Run QStorageInfo::mountedVolumes() off the GUI thread: statvfs() on an
     // idle or offline rclone / SMB / GVfs FUSE mount can block for several
@@ -1015,6 +1127,8 @@ void Backend::refreshPlaces() {
                 {QStringLiteral("name"), name},
                 {QStringLiteral("path"), path},
                 {QStringLiteral("kind"), kind},
+                {QStringLiteral("mounted"), true},
+                {QStringLiteral("ejectable"), kind == QLatin1String("external")},
                 {QStringLiteral("driveType"), hw.type},
                 {QStringLiteral("driveBadge"), hw.badge},
                 {QStringLiteral("driveModel"), hw.model},
@@ -1103,6 +1217,66 @@ void Backend::refreshPlaces() {
             add(name, path, external ? QStringLiteral("external") : QStringLiteral("system"), storage);
             if (!device.isEmpty())
                 seenDevices.insert(device);
+        }
+
+        // Also detect unmounted removable USB / SD partitions via `lsblk -J`
+        // so plugged-in drives appear right away with a 1-click Mount button.
+        const QString lsblk = QStandardPaths::findExecutable(QStringLiteral("lsblk"));
+        if (!lsblk.isEmpty()) {
+            QProcess proc;
+            proc.start(lsblk, {QStringLiteral("-J"), QStringLiteral("-b"), QStringLiteral("-o"),
+                               QStringLiteral("NAME,PATH,SIZE,FSTYPE,LABEL,MOUNTPOINT,RM,HOTPLUG,TRAN,MODEL")});
+            if (proc.waitForFinished(3000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0) {
+                const QJsonArray devices = QJsonDocument::fromJson(proc.readAllStandardOutput()).object()
+                                               .value(QStringLiteral("blockdevices")).toArray();
+                static const QSet<QString> skipFs{"swap", "crypto_LUKS", "LVM2_member", "linux_raid_member"};
+                std::function<void(const QJsonObject &, bool, const QString &, const QString &)> inspectNode =
+                    [&](const QJsonObject &obj, bool parentRemovable, const QString &parentTran, const QString &parentModel) {
+                        const QString tran = !obj.value(QStringLiteral("tran")).toString().isEmpty()
+                            ? obj.value(QStringLiteral("tran")).toString().toLower() : parentTran;
+                        const QString model = !obj.value(QStringLiteral("model")).toString().trimmed().isEmpty()
+                            ? obj.value(QStringLiteral("model")).toString().trimmed() : parentModel;
+                        const bool rm = parentRemovable || obj.value(QStringLiteral("rm")).toBool()
+                            || obj.value(QStringLiteral("hotplug")).toBool()
+                            || tran == QLatin1String("usb") || tran == QLatin1String("mmc");
+                        const QJsonArray children = obj.value(QStringLiteral("children")).toArray();
+                        if (!children.isEmpty()) {
+                            for (const QJsonValue &child : children)
+                                inspectNode(child.toObject(), rm, tran, model);
+                            return;
+                        }
+                        const QString devPath = obj.value(QStringLiteral("path")).toString();
+                        const QString fs = obj.value(QStringLiteral("fstype")).toString();
+                        const QString mp = obj.value(QStringLiteral("mountpoint")).toString();
+                        const qint64 bytes = qint64(obj.value(QStringLiteral("size")).toDouble());
+                        if (!rm || devPath.isEmpty() || fs.isEmpty() || skipFs.contains(fs) || !mp.isEmpty()
+                            || seenDevices.contains(devPath) || bytes <= 0)
+                            return;
+                        seenDevices.insert(devPath);
+                        const QString label = obj.value(QStringLiteral("label")).toString().trimmed();
+                        const QString displayName = !label.isEmpty() ? label : (!model.isEmpty() ? model : obj.value(QStringLiteral("name")).toString());
+                        const bool isSd = tran == QLatin1String("mmc") || obj.value(QStringLiteral("name")).toString().startsWith(QLatin1String("mmcblk"));
+                        places.append(QVariantMap{
+                            {QStringLiteral("name"), displayName},
+                            {QStringLiteral("path"), QString()},
+                            {QStringLiteral("kind"), QStringLiteral("external")},
+                            {QStringLiteral("mounted"), false},
+                            {QStringLiteral("ejectable"), true},
+                            {QStringLiteral("driveType"), isSd ? QStringLiteral("sd") : QStringLiteral("usb")},
+                            {QStringLiteral("driveBadge"), isSd ? QStringLiteral("SD Card") : QStringLiteral("USB Drive")},
+                            {QStringLiteral("driveModel"), model},
+                            {QStringLiteral("device"), devPath},
+                            {QStringLiteral("type"), fs},
+                            {QStringLiteral("total"), bytes},
+                            {QStringLiteral("free"), qint64(0)},
+                            {QStringLiteral("sizeText"), humanSize(bytes)},
+                            {QStringLiteral("freeText"), QString()},
+                            {QStringLiteral("usedShare"), 0.0},
+                        });
+                    };
+                for (const QJsonValue &dev : devices)
+                    inspectNode(dev.toObject(), false, {}, {});
+            }
         }
 
         if (!self)

@@ -10,6 +10,7 @@
   "%1 of %2": "%1 of %2",
   "%1 shares · %2 Tailnet peers · %3 cloud": "%1 shares · %2 Tailnet peers · %3 cloud",
   "%1 to get back": "%1 to get back",
+  "%1 · Click to mount": "%1 · Click to mount",
   "%n applications": {
     "one": "%n application",
     "other": "%n applications"
@@ -135,10 +136,12 @@
   "Couldn't connect to server": "Couldn't connect to server",
   "Couldn't convert image": "Couldn't convert image",
   "Couldn't disconnect": "Couldn't disconnect",
+  "Couldn't eject drive": "Couldn't eject drive",
   "Couldn't empty the trash": "Couldn't empty the trash",
   "Couldn't finish that": "Couldn't finish that",
   "Couldn't make a folder in %1": "Couldn't make a folder in %1",
   "Couldn't mount cloud remote": "Couldn't mount cloud remote",
+  "Couldn't mount drive": "Couldn't mount drive",
   "Couldn't move %n files to the trash": {
     "one": "Couldn't move %n file to the trash",
     "other": "Couldn't move %n files to the trash"
@@ -180,9 +183,12 @@
   "Documents": "Documents",
   "Downloaded from": "Downloaded from",
   "Downloads": "Downloads",
+  "Drive mounted": "Drive mounted",
   "Drop a folder here": "Drop a folder here",
   "Dropbox, Nextcloud, OneDrive, Google Drive, Proton, iCloud, rclone, Tailscale & SMB/SFTP — off until enabled.": "Dropbox, Nextcloud, OneDrive, Google Drive, Proton, iCloud, rclone, Tailscale & SMB/SFTP — off until enabled.",
   "Duplicates": "Duplicates",
+  "Eject": "Eject",
+  "Ejecting %1…": "Ejecting %1…",
   "Email or username": "Email or username",
   "Empty": "Empty",
   "Empty the trash": "Empty the trash",
@@ -267,6 +273,7 @@
   "Made %1": "Made %1",
   "Mega email and password": "Mega email and password",
   "Model": "Model",
+  "Mount": "Mount",
   "Mounting %1…": "Mounting %1…",
   "Move down": "Move down",
   "Move it to the trash": "Move it to the trash",
@@ -317,6 +324,7 @@
   "No files to show": "No files to show",
   "Not %1": "Not %1",
   "Not looked for yet": "Not looked for yet",
+  "Not mounted": "Not mounted",
   "Nothing in your library is there twice": "Nothing in your library is there twice",
   "Nothing matches “%1”": "Nothing matches “%1”",
   "Nothing to clear out": "Nothing to clear out",
@@ -425,6 +433,7 @@
   "SEARCHES": "SEARCHES",
   "SMB / Windows shares, SFTP, WebDAV and FTP via GVfs": "SMB / Windows shares, SFTP, WebDAV and FTP via GVfs",
   "SMB, SFTP, WebDAV or FTP via GVfs": "SMB, SFTP, WebDAV or FTP via GVfs",
+  "Safe to remove drive": "Safe to remove drive",
   "Save": "Save",
   "Save file": "Save file",
   "Save this search": "Save this search",
@@ -561,6 +570,7 @@
   "rclone is ready — pick a cloud drive to sign in": "rclone is ready — pick a cloud drive to sign in",
   "rclone is still not installed": "rclone is still not installed",
   "screenshots over 2 mb": "screenshots over 2 mb",
+  "udisksctl is not installed": "udisksctl is not installed",
   "writing apps": "writing apps",
   "↵ open · esc close": "↵ open · esc close"
 }

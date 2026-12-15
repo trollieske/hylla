@@ -393,6 +393,8 @@ Flickable {
                         id: place
                         required property var modelData
                         readonly property string dropPath: modelData.path
+                        readonly property bool isMounted: place.modelData.mounted !== false
+                        readonly property bool isEjectable: place.modelData.ejectable === true
                         readonly property string driveType: place.modelData.driveType || "nvme"
                         readonly property string driveBadge: place.modelData.driveBadge || "SSD"
                         readonly property color driveTint: place.modelData.kind === "home" ? theme.accent
@@ -403,8 +405,10 @@ Flickable {
 
                         width: placesGrid.cardWidth
                         height: 112
+                        opacity: place.isMounted || placePointer.containsMouse ? 1.0 : 0.78
                         scale: placePointer.containsMouse ? 1.012 : 1
                         Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: 130 } }
 
                         // === LEFT HARDWARE CONNECTOR (adapts to real drive type) ===
                         Item {
@@ -609,7 +613,7 @@ Flickable {
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: place.modelData.path
+                                        text: place.isMounted ? place.modelData.path : (place.modelData.device + " · " + qsTr("Not mounted"))
                                         font.pixelSize: 10
                                         font.family: "monospace"
                                         color: Style.muted
@@ -621,13 +625,41 @@ Flickable {
                                     spacing: 6
                                     Layout.alignment: Qt.AlignVCenter
 
+                                    // 1-click Mount pill for unmounted USB / SD drives
                                     Rectangle {
+                                        visible: !place.isMounted
+                                        width: mntBtnTxt.implicitWidth + 16
+                                        height: 24
+                                        radius: Style.smallRadius
+                                        color: mntHover.containsMouse ? Qt.lighter(theme.accent, 1.07) : theme.accent
+                                        z: 8
+                                        Text { id: mntBtnTxt; anchors.centerIn: parent; text: qsTr("Mount"); font.pixelSize: 10; font.weight: Font.DemiBold; color: theme.accentForeground }
+                                        MouseArea { id: mntHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.mountDevice(place.modelData.device) }
+                                    }
+
+                                    // 1-click Safe Eject button for mounted USB / SD drives
+                                    Rectangle {
+                                        visible: place.isMounted && place.isEjectable && place.modelData.device !== ""
+                                        width: 24; height: 24; radius: 12
+                                        color: uejH.containsMouse ? Style.controlHover : Style.control
+                                        border.width: 1; border.color: Style.border
+                                        z: 8
+                                        Glyph { anchors.centerIn: parent; name: "eject"; size: 11; color: Style.secondary }
+                                        ToolTip.visible: uejH.containsMouse
+                                        ToolTip.text: qsTr("Eject")
+                                        ToolTip.delay: 350
+                                        MouseArea { id: uejH; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.ejectDevice(place.modelData.device) }
+                                    }
+
+                                    Rectangle {
+                                        visible: place.isMounted
                                         width: 7; height: 7; radius: 3.5
                                         anchors.verticalCenter: parent.verticalCenter
                                         color: place.driveTint
                                         opacity: placePointer.containsMouse ? 1 : 0.78
                                     }
                                     Text {
+                                        visible: place.isMounted
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: Math.round(place.usedRatio * 100) + "%"
                                         font.pixelSize: 12
@@ -679,7 +711,9 @@ Flickable {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     Text {
-                                        text: qsTr("%1 free of %2").arg(place.modelData.freeText).arg(place.modelData.sizeText)
+                                        text: place.isMounted
+                                              ? qsTr("%1 free of %2").arg(place.modelData.freeText).arg(place.modelData.sizeText)
+                                              : qsTr("%1 · Click to mount").arg(place.modelData.sizeText)
                                         font.pixelSize: 10
                                         color: home.muted
                                     }
@@ -746,10 +780,15 @@ Flickable {
                         MouseArea {
                             id: placePointer
                             anchors.fill: parent
+                            anchors.rightMargin: place.isEjectable ? 56 : 0
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onClicked: mouse => {
+                                if (!place.isMounted) {
+                                    backend.mountDevice(place.modelData.device);
+                                    return;
+                                }
                                 if (mouse.button === Qt.RightButton)
                                     home.context(place.modelData);
                                 else
