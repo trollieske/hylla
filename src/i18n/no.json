@@ -60,6 +60,7 @@
   "Added": "Lagt til",
   "Address": "Adresse",
   "All": "Alle",
+  "Another task is already running": "En annen oppgave kjører allerede",
   "App": "App",
   "Applications": "Apper",
   "Applied across shelves and folders": "Brukes på tvers av hyller og mapper",
@@ -82,6 +83,7 @@
   "Browser": "Nettleser",
   "Calculate size": "Beregn størrelse",
   "Cancel": "Avbryt",
+  "Cannot transfer a folder into itself": "Kan ikke overføre en mappe inn i seg selv",
   "Change what it is sorted by": "Endre sorteringen",
   "Changed": "Endret",
   "Check again": "Sjekk på nytt",
@@ -120,6 +122,7 @@
   "Connecting to %1…": "Kobler til %1…",
   "Contains": "Inneholder",
   "Copied %1": "Kopierte %1",
+  "Copied %1, %2 failed": "Kopierte %1, %2 feilet",
   "Copied %n files": {
     "one": "Kopierte %n fil",
     "other": "Kopierte %n filer"
@@ -164,9 +167,12 @@
     "one": "Kunne ikke legge tilbake %n fil",
     "other": "Kunne ikke legge tilbake %n filer"
   },
+  "Couldn't remove folder — it is not empty": "Kan ikke fjerne mappen — den er ikke tom",
   "Couldn't rename it": "Kunne ikke gi nytt navn",
   "Couldn't rotate image": "Kunne ikke rotere bildet",
   "Couldn't start %1": "Kunne ikke starte %1",
+  "Couldn't undo that": "Klarte ikke angre det",
+  "Couldn't undo — original path is occupied": "Kan ikke angre — den opprinnelige stien er opptatt",
   "Couldn't unpack it": "Kunne ikke pakke den ut",
   "Counting what is in %1…": "Teller det som ligger i %1…",
   "Create": "Opprett",
@@ -302,6 +308,7 @@
   "Move up": "Flytt opp",
   "Moved %1": "Flyttet %1",
   "Moved %1 · Ctrl+Z to undo": "Flyttet %1 · Ctrl+Z for å angre",
+  "Moved %1, %2 failed": "Flyttet %1, %2 feilet",
   "Moved %n files": {
     "one": "Flyttet %n fil",
     "other": "Flyttet %n filer"
@@ -348,6 +355,7 @@
   "Not looked for yet": "Ikke undersøkt ennå",
   "Not mounted": "Ikke montert",
   "Nothing in your library is there twice": "Ingenting i biblioteket finnes to ganger",
+  "Nothing left to undo": "Ingenting igjen å angre",
   "Nothing matches “%1”": "Ingenting passer med «%1»",
   "Nothing to clear out": "Ingenting å rydde",
   "Nothing to measure yet": "Ingenting å måle ennå",
@@ -389,6 +397,7 @@
     "one": "Pakket %n fil",
     "other": "Pakket %n filer"
   },
+  "Partially undone — some original paths were occupied": "Delvis angret — noen opprinnelige stier var opptatt",
   "Password": "Passord",
   "Password protected": "Passordbeskyttet",
   "Paste here": "Lim inn her",
@@ -515,6 +524,10 @@
   "Spring-loaded folders": "Auto-åpne mapper ved draing",
   "Stop": "Stopp",
   "Stopped": "Stoppet",
+  "Stopped after %n files": {
+    "one": "Stoppet etter %n fil",
+    "other": "Stoppet etter %n filer"
+  },
   "Storage": "Lagring",
   "Storage map →": "Lagringskart →",
   "Storage mosaic and duplicate finder. Everything goes to the trash and can be put back.": "Lagringsmosaikk og duplikatsøk. Alt flyttes til papirkurven og kan hentes tilbake.",

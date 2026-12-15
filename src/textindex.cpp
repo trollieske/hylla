@@ -180,6 +180,8 @@ QString readTextInFile(const QString &path) {
 void indexFileTexts(const QStringList &paths, const std::function<void(const QString &, const QString &)> &done,
                     const std::function<bool()> &cancelled) {
     int sinceRest = 0;
+    int freshReads = 0;
+    constexpr int kMaxFreshPerPass = 4000;
     for (const QString &path : paths) {
         if (cancelled && cancelled())
             return;
@@ -191,6 +193,9 @@ void indexFileTexts(const QStringList &paths, const std::function<void(const QSt
                 done(path, cached);
             continue;
         }
+        if (freshReads >= kMaxFreshPerPass)
+            continue;
+        ++freshReads;
         const QString text = readTextInFile(path);
         if (!text.isEmpty())
             done(path, text);

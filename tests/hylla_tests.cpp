@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -14,6 +15,8 @@
 #include <QtTest>
 
 #include <string>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "assistant.h"
 #include "backend.h"
@@ -226,6 +229,242 @@ class HyllaTests : public QObject {
 
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
+
+    void transferRejectsDuplicateTargetNames() {
+        QTemporaryDir root, settings;
+        QDir dir(root.path());
+        QVERIFY(dir.mkdir("a") && dir.mkdir("b") && dir.mkdir("out"));
+        const QString a = makeFile(dir.filePath("a"), "same.txt", 10);
+        const QString b = makeFile(dir.filePath("b"), "same.txt", 20);
+        QVERIFY(!a.isEmpty() && !b.isEmpty());
+        Backend backend(nullptr, settings.filePath("settings.ini"), {root.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        // Moving two files with the same basename into one folder must refuse
+        // and leave BOTH originals intact.
+        backend.movePaths({a, b}, dir.filePath("out"));
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.taskRunning(), 15000);
+        QVERIFY(QFileInfo::exists(a) && QFileInfo::exists(b));
+        QCOMPARE(QFileInfo(a).size(), 10);
+        QCOMPARE(QFileInfo(b).size(), 20);
+        QVERIFY(!dir.exists("out/same.txt"));
+
+        // Copying two files with the same basename must also refuse cleanly.
+        backend.copyPathsTo({a, b}, dir.filePath("out"));
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.taskRunning(), 15000);
+        QVERIFY(!dir.exists("out/same.txt"));
+    }
+
+    void zipUsesSelectedFilesAcrossFolders() {
+        QTemporaryDir root, settings;
+        QDir dir(root.path());
+        QVERIFY(dir.mkdir("a") && dir.mkdir("b"));
+        const QString first = makeFile(dir.filePath("a"), "first.txt");
+        const QString selected = makeFile(dir.filePath("b"), "second.txt", 20);
+        QVERIFY(!makeFile(dir.filePath("a"), "second.txt", 10).isEmpty());
+        QVERIFY(!first.isEmpty() && !selected.isEmpty());
+        Backend backend(nullptr, settings.filePath("settings.ini"), {root.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        backend.compressPaths({first, selected});
+        QTRY_VERIFY_WITH_TIMEOUT(backend.message().contains("Packed"), 10000);
+        QProcess unzip;
+        unzip.start("unzip", {"-p", dir.filePath("a/a.zip"), "second.txt"});
+        QVERIFY(unzip.waitForFinished() && unzip.exitCode() == 0);
+        QCOMPARE(unzip.readAllStandardOutput(), QByteArray(20, 'x'));
+    }
+
+    void zipAcrossFoldersHandlesNameCollision() {
+        QTemporaryDir root, settings;
+        QDir dir(root.path());
+        QVERIFY(dir.mkdir("a") && dir.mkdir("b"));
+        const QString aSame = makeFile(dir.filePath("a"), "note.txt", 10);
+        const QString bSame = makeFile(dir.filePath("b"), "note.txt", 20);
+        Backend backend(nullptr, settings.filePath("settings.ini"), {root.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        backend.compressPaths({aSame, bSame});
+        QTRY_VERIFY_WITH_TIMEOUT(backend.message().contains("Packed"), 10000);
+        QProcess unzipA, unzipB;
+        unzipA.start("unzip", {"-p", dir.filePath("a/a.zip"), "a/note.txt"});
+        QVERIFY(unzipA.waitForFinished() && unzipA.exitCode() == 0);
+        QCOMPARE(unzipA.readAllStandardOutput(), QByteArray(10, 'x'));
+        unzipB.start("unzip", {"-p", dir.filePath("a/a.zip"), "b/note.txt"});
+        QVERIFY(unzipB.waitForFinished() && unzipB.exitCode() == 0);
+        QCOMPARE(unzipB.readAllStandardOutput(), QByteArray(20, 'x'));
+    }
+
+    void copyPreservesLinksInsideFolder() {
+        QTemporaryDir root, settings;
+        QDir dir(root.path());
+        QVERIFY(dir.mkdir("src") && dir.mkdir("out") && dir.mkdir("external"));
+        const QString file = makeFile(dir.filePath("src"), "original.txt");
+        const QString extFile = makeFile(dir.filePath("external"), "keep.txt", 30);
+        QVERIFY(QFile::link(file, dir.filePath("src/link.txt")));
+        // Relative symlink, broken symlink, and directory symlink.
+        QCOMPARE(::symlink("original.txt", QFile::encodeName(dir.filePath("src/rel.txt")).constData()), 0);
+        QCOMPARE(::symlink("does-not-exist.txt", QFile::encodeName(dir.filePath("src/broken.txt")).constData()), 0);
+        QCOMPARE(::symlink(QFile::encodeName(dir.filePath("external")).constData(),
+                           QFile::encodeName(dir.filePath("src/extlink")).constData()),
+                 0);
+
+        Backend backend(nullptr, settings.filePath("settings.ini"), {root.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+        backend.copyPathsTo({dir.filePath("src")}, dir.filePath("out"));
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.taskRunning(), 15000);
+        QVERIFY(dir.exists("out/src/original.txt"));
+        QVERIFY(QFileInfo(dir.filePath("out/src/link.txt")).isSymLink());
+
+        // Verify relative symlink target text and broken symlink are preserved verbatim.
+        char buf[256] = {};
+        ssize_t n = ::readlink(QFile::encodeName(dir.filePath("out/src/rel.txt")).constData(), buf, sizeof(buf) - 1);
+        QVERIFY(n > 0);
+        QCOMPARE(QByteArray(buf, int(n)), QByteArray("original.txt"));
+
+        struct stat st{};
+        QCOMPARE(::lstat(QFile::encodeName(dir.filePath("out/src/broken.txt")).constData(), &st), 0);
+        QVERIFY(S_ISLNK(st.st_mode));
+        QCOMPARE(::lstat(QFile::encodeName(dir.filePath("out/src/extlink")).constData(), &st), 0);
+        QVERIFY(S_ISLNK(st.st_mode));
+        QVERIFY(QFileInfo::exists(extFile));
+    }
+
+    void transferRejectsFolderIntoSelfOrDescendant() {
+        QTemporaryDir root, settings;
+        QDir dir(root.path());
+        QVERIFY(dir.mkpath("A/B") && dir.mkdir("AB"));
+        makeFile(dir.filePath("A"), "inside.txt", 12);
+        QCOMPARE(::symlink(QFile::encodeName(dir.filePath("A/B")).constData(),
+                           QFile::encodeName(dir.filePath("linkToB")).constData()),
+                 0);
+
+        Backend backend(nullptr, settings.filePath("settings.ini"), {root.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        // A -> A/B must be refused.
+        backend.copyPathsTo({dir.filePath("A")}, dir.filePath("A/B"));
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.taskRunning(), 15000);
+        QVERIFY(!dir.exists("A/B/A"));
+
+        // Symlink pointing to A/B must also be refused.
+        backend.copyPathsTo({dir.filePath("A")}, dir.filePath("linkToB"));
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.taskRunning(), 15000);
+        QVERIFY(!dir.exists("A/B/A"));
+
+        // Sibling with shared prefix A -> AB is valid and must succeed!
+        backend.copyPathsTo({dir.filePath("A")}, dir.filePath("AB"));
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.taskRunning(), 15000);
+        QVERIFY(dir.exists("AB/A/inside.txt"));
+    }
+
+    void undoHandlesOccupiedPathsAndNonEmptyFolderSafely() {
+        QTemporaryDir root, settings;
+        QDir dir(root.path());
+        QVERIFY(dir.mkdir("a") && dir.mkdir("b"));
+        const QString f = makeFile(dir.filePath("a"), "doc.txt", 15);
+        Backend backend(nullptr, settings.filePath("settings.ini"), {root.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        // Move a/doc.txt -> b/doc.txt, then create a new file at a/doc.txt.
+        // Undo must NOT overwrite the new file and must keep the undo entry.
+        backend.movePaths({f}, dir.filePath("b"));
+        QVERIFY(dir.exists("b/doc.txt") && !dir.exists("a/doc.txt"));
+        makeFile(dir.filePath("a"), "doc.txt", 42);
+        backend.undo();
+        QCOMPARE(QFileInfo(f).size(), 42);
+        QVERIFY(dir.exists("b/doc.txt"));
+        QVERIFY(!backend.undoLabel().isEmpty());
+
+        // Creating a folder, putting a file inside it, and pressing undo must
+        // refuse to remove the non-empty folder and preserve its content.
+        QVERIFY(backend.createFolderIn(root.path(), "CreatedDir"));
+        const QString keep = makeFile(dir.filePath("CreatedDir"), "keep.txt", 10);
+        backend.undo();
+        QVERIFY(QFileInfo::exists(keep));
+        QVERIFY(!backend.undoLabel().isEmpty());
+    }
+
+    void undoCompressSendsArchiveToTrash() {
+        QTemporaryDir root, settings;
+        const QString item = makeFile(root.path(), "item.txt", 32);
+        FakeTrash trash;
+        Backend backend(nullptr, settings.filePath("settings.ini"), {root.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        backend.compressPaths({item});
+        const QString zipPath = root.filePath("item.zip");
+        QTRY_VERIFY_WITH_TIMEOUT(backend.message().contains("Packed") && QFileInfo::exists(zipPath), 10000);
+        backend.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(zipPath), 10000);
+        QVERIFY(QFileInfo::exists(trash.trashed + "/item.zip"));
+    }
+
+    void undoTrashRestoresOnlyLatestVersion() {
+        QTemporaryDir envDir, root, settings;
+        const QString xdgData = envDir.filePath("xdg");
+        const QString trashFiles = xdgData + "/Trash/files";
+        const QString trashInfo = xdgData + "/Trash/info";
+        QVERIFY(QDir().mkpath(trashFiles) && QDir().mkpath(trashInfo));
+        QVERIFY(QDir().mkpath(envDir.filePath("bin")));
+
+        const QString callsLog = envDir.filePath("calls.log");
+        const QString gioPath = envDir.filePath("bin/gio");
+        // Minimal Freedesktop trash shim inside the temp dir (avoids /tmp tmpfs
+        // mount restrictions and never touches the real user Trash).
+        write(gioPath,
+              "#!/bin/bash\n"
+              "echo \"$@\" >> '" + callsLog.toUtf8() + "'\n"
+              "shift\n"
+              "if [ \"$1\" = '--restore' ]; then\n"
+              "  shift\n"
+              "  for uri in \"$@\"; do\n"
+              "    name=\"${uri#trash:///}\"\n"
+              "    orig=$(sed -n 's/^Path=//p' '" + trashInfo.toUtf8() + "/'\"$name\".trashinfo)\n"
+              "    mv '" + trashFiles.toUtf8() + "/'\"$name\" \"$orig\"\n"
+              "    rm -f '" + trashInfo.toUtf8() + "/'\"$name\".trashinfo\n"
+              "  done\n"
+              "  exit 0\n"
+              "fi\n"
+              "if [ \"$1\" = '--' ]; then shift; fi\n"
+              "for src in \"$@\"; do\n"
+              "  base=$(basename \"$src\")\n"
+              "  name=\"$base\"\n"
+              "  n=2\n"
+              "  while [ -e '" + trashFiles.toUtf8() + "/'\"$name\" ]; do name=\"${base}.${n}\"; n=$((n+1)); done\n"
+              "  mv \"$src\" '" + trashFiles.toUtf8() + "/'\"$name\"\n"
+              "  printf '[Trash Info]\\nPath=%s\\nDeletionDate=2026-12-15T12:00:00\\n' \"$src\" > '" + trashInfo.toUtf8() + "/'\"$name\".trashinfo\n"
+              "done\n");
+        QFile::setPermissions(gioPath, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        const QByteArray oldXdg = qgetenv("XDG_DATA_HOME");
+        const QByteArray oldPath = qgetenv("PATH");
+        qputenv("XDG_DATA_HOME", xdgData.toUtf8());
+        qputenv("PATH", envDir.filePath("bin").toUtf8() + ":" + oldPath);
+        auto restoreEnv = qScopeGuard([&] {
+            if (oldXdg.isEmpty())
+                qunsetenv("XDG_DATA_HOME");
+            else
+                qputenv("XDG_DATA_HOME", oldXdg);
+            qputenv("PATH", oldPath);
+        });
+
+        const QString target = makeFile(root.path(), "report.txt", 11);
+        Backend backend(nullptr, settings.filePath("settings.ini"), {root.path()}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.scanning(), 15000);
+
+        // Trash v1 (11 bytes).
+        backend.trashPaths({target});
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(target) && scanTrash().size() == 1, 10000);
+
+        // Recreate same path with v2 (27 bytes) and trash it.
+        makeFile(root.path(), "report.txt", 27);
+        backend.trashPaths({target});
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(target) && scanTrash().size() == 2, 10000);
+
+        // Undo must restore ONLY v2 (27 bytes), leaving v1 untouched in Trash.
+        backend.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(target), 10000);
+        QCOMPARE(QFileInfo(target).size(), 27);
+        QCOMPARE(scanTrash().size(), 1);
+    }
 
     void scanReadsTheLibrary() {
         QTemporaryDir dir;
@@ -1687,7 +1926,7 @@ private slots:
         QVERIFY(help);
         search->setProperty("focus", false);
         window->requestActivate();
-        QTRY_VERIFY(!window->activeFocusItem() || true);
+        QTRY_VERIFY(!search->property("activeFocus").toBool());
         QTest::keyClick(window, '?');
         QTRY_VERIFY(help->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);

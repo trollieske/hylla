@@ -29,6 +29,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QStorageInfo>
+#include <QTemporaryDir>
 #include <QThreadPool>
 #include <QTimer>
 #include <QTransform>
@@ -36,8 +37,12 @@
 #include <QtConcurrent>
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
+#include <cstdio>
 #include <functional>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace {
 
@@ -2332,8 +2337,16 @@ void Backend::trash(const QStringList &paths) {
             if (entry.path == path)
                 freed += entry.size;
 
+    // Snapshot existing trash entries so Ctrl+Z only restores what THIS trash
+    // call just moved (not older deleted versions that happened to share the
+    // same original path).
+    QSet<QString> trashBefore;
+    for (const Entry &entry : scanTrash())
+        trashBefore.insert(entry.path);
+    const QSet<QString> existingSet(existing.begin(), existing.end());
+
     auto *process = new QProcess(this);
-    connect(process, &QProcess::finished, this, [this, process, existing, freed](int code, QProcess::ExitStatus status) {
+    connect(process, &QProcess::finished, this, [this, process, existing, existingSet, trashBefore, freed](int code, QProcess::ExitStatus status) {
         process->deleteLater();
         if (status != QProcess::NormalExit || code != 0) {
             setMessage(tr("Couldn't move %n files to the trash", "", int(existing.size())));
@@ -2342,9 +2355,8 @@ void Backend::trash(const QStringList &paths) {
         // What went to the trash can be put back, so that is what undo holds.
         QStringList trashed;
         for (const Entry &entry : scanTrash()) {
-            for (const QString &path : std::as_const(existing))
-                if (entry.trashedFrom == path)
-                    trashed.append(entry.path);
+            if (!trashBefore.contains(entry.path) && existingSet.contains(entry.trashedFrom))
+                trashed.append(entry.path);
         }
         if (!trashed.isEmpty())
             rememberUndo({QStringLiteral("trash"), trashed, {}, {}}, tr("Moved to the trash"));
@@ -2525,8 +2537,6 @@ void Backend::indexImageTexts() {
     }
     QStringList readable = std::move(priority);
     readable.append(photos);
-    if (readable.size() > 4000)
-        readable.resize(4000);
     if (readable.isEmpty())
         return;
 
@@ -3110,38 +3120,108 @@ void Backend::openTerminal(const QString &folder) {
 }
 
 void Backend::compressPaths(const QStringList &paths) {
+    auto existsOnDisk = [](const QString &p) {
+        struct stat st{};
+        return ::lstat(QFile::encodeName(p).constData(), &st) == 0;
+    };
     QStringList sources;
     for (const QString &path : paths)
-        if (QFileInfo::exists(path))
-            sources.append(path);
+        if (existsOnDisk(path))
+            sources.append(QFileInfo(path).absoluteFilePath());
     if (sources.isEmpty())
         return;
+
     const QFileInfo first(sources.first());
     const QString parent = first.absolutePath();
     QString name = sources.size() == 1 ? first.completeBaseName() : QFileInfo(parent).fileName();
     if (name.isEmpty())
         name = tr("Archive");
     QString target = parent + QLatin1Char('/') + name + QStringLiteral(".zip");
-    for (int i = 2; QFileInfo::exists(target); ++i)
+    for (int i = 2; existsOnDisk(target); ++i)
         target = parent + QLatin1Char('/') + name + QStringLiteral(" %1.zip").arg(i);
 
-    QStringList arguments{QStringLiteral("-r"), QStringLiteral("-q"), target};
-    for (const QString &source : std::as_const(sources))
-        arguments.append(QFileInfo(source).fileName());
+    bool sameParent = true;
+    for (const QString &source : std::as_const(sources)) {
+        if (QFileInfo(source).absolutePath() != parent) {
+            sameParent = false;
+            break;
+        }
+    }
 
-    auto *process = new QProcess(this);
-    process->setWorkingDirectory(parent);
-    connect(process, &QProcess::finished, this, [this, process, sources](int code, QProcess::ExitStatus status) {
-        process->deleteLater();
-        if (status != QProcess::NormalExit || code != 0) {
+    QString workDir = parent;
+    QStringList arguments{QStringLiteral("-r"), QStringLiteral("-q"), target};
+    QSharedPointer<QTemporaryDir> staging;
+
+    if (sameParent) {
+        for (const QString &source : std::as_const(sources))
+            arguments.append(QFileInfo(source).fileName());
+    } else {
+        // Files span multiple folders: stage explicit symlinks to ONLY the
+        // selected sources so zip never picks up an unselected sibling file
+        // with the same name in another folder. Preserve relative parent names
+        // when two selected sources share the same basename.
+        staging = QSharedPointer<QTemporaryDir>::create();
+        if (!staging->isValid()) {
             setMessage(tr("Couldn't pack %n files", "", int(sources.size())));
             return;
         }
+        QHash<QString, int> nameCounts;
+        for (const QString &source : std::as_const(sources))
+            nameCounts[QFileInfo(source).fileName()] += 1;
+
+        QStringList entries;
+        for (const QString &source : std::as_const(sources)) {
+            const QFileInfo fi(source);
+            const QString base = fi.fileName();
+            QString relEntry = base;
+            if (nameCounts.value(base) > 1) {
+                QString folderTag = QFileInfo(fi.absolutePath()).fileName();
+                if (folderTag.isEmpty())
+                    folderTag = QStringLiteral("folder");
+                QString dirName = folderTag;
+                QString candidate = staging->filePath(dirName + QLatin1Char('/') + base);
+                for (int n = 2; existsOnDisk(candidate); ++n) {
+                    dirName = folderTag + QStringLiteral("_%1").arg(n);
+                    candidate = staging->filePath(dirName + QLatin1Char('/') + base);
+                }
+                if (!QDir().mkpath(staging->filePath(dirName))) {
+                    setMessage(tr("Couldn't pack %n files", "", int(sources.size())));
+                    return;
+                }
+                relEntry = dirName + QLatin1Char('/') + base;
+            }
+            const QString linkPath = staging->filePath(relEntry);
+            if (::symlink(QFile::encodeName(source).constData(), QFile::encodeName(linkPath).constData()) != 0) {
+                setMessage(tr("Couldn't pack %n files", "", int(sources.size())));
+                return;
+            }
+            entries.append(relEntry);
+        }
+        workDir = staging->path();
+        arguments.append(entries);
+    }
+
+    auto *process = new QProcess(this);
+    process->setWorkingDirectory(workDir);
+    connect(process, &QProcess::finished, this, [this, process, sources, target, staging](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        struct stat st{};
+        const bool produced = ::lstat(QFile::encodeName(target).constData(), &st) == 0;
+        if (status != QProcess::NormalExit || code != 0 || !produced) {
+            if (produced)
+                QFile::remove(target);
+            setMessage(tr("Couldn't pack %n files", "", int(sources.size())));
+            return;
+        }
+        rememberUndo({QStringLiteral("compress"), {target}, {}, {}}, tr("Compressed"));
         setMessage(sources.size() == 1 ? tr("Packed %1").arg(QFileInfo(sources.first()).fileName())
                                        : tr("Packed %n files", "", int(sources.size())));
         startScan();
     });
-    rememberUndo({QStringLiteral("compress"), {target}, {}, {}}, tr("Compressed"));
+    connect(process, &QProcess::errorOccurred, this, [this, process, sources, staging](QProcess::ProcessError) {
+        process->deleteLater();
+        setMessage(tr("Couldn't pack %n files", "", int(sources.size())));
+    });
     process->start(QStringLiteral("zip"), arguments);
 }
 
@@ -3178,6 +3258,10 @@ void Backend::inspectArchive(const QString &path, const QString &password) {
 }
 
 void Backend::extractArchiveWithOptions(const QString &path, bool intoSubfolder, const QString &password) {
+    if (m_taskRunning) {
+        setMessage(tr("Another task is already running"));
+        return;
+    }
     const ArchiveMeta meta = inspectArchiveVolumes(path);
     if (!meta.isArchive)
         return;
@@ -3203,13 +3287,13 @@ void Backend::extractArchiveWithOptions(const QString &path, bool intoSubfolder,
     QThreadPool::globalInstance()->start([self, primaryPath = meta.primaryPath, destination, password, state] {
         QEventLoopLocker locker;
         QString err;
-        auto onProgress = [self](int pct) {
+        auto onProgress = [self, state](int pct) {
             if (!self)
                 return;
             QMetaObject::invokeMethod(
                 self,
-                [self, pct] {
-                    if (!self)
+                [self, state, pct] {
+                    if (!self || self->m_task != state)
                         return;
                     if (self->m_taskProgress != pct) {
                         self->m_taskProgress = pct;
@@ -3226,10 +3310,12 @@ void Backend::extractArchiveWithOptions(const QString &path, bool intoSubfolder,
             [self, ok, destination, err, state] {
                 if (!self)
                     return;
-                self->m_taskRunning = false;
-                self->m_taskProgress = ok ? 100 : 0;
-                self->m_task.clear();
-                emit self->taskChanged();
+                if (self->m_task == state) {
+                    self->m_taskRunning = false;
+                    self->m_taskProgress = ok ? 100 : 0;
+                    self->m_task.clear();
+                    emit self->taskChanged();
+                }
                 if (!ok) {
                     self->setMessage(state->cancel.load() ? tr("Stopped")
                                      : (err.isEmpty() ? tr("Couldn't unpack it") : err));
@@ -3514,6 +3600,20 @@ void Backend::cancelChooser() {
 void Backend::restorePaths(const QStringList &paths) {
     if (paths.isEmpty())
         return;
+    // Real `gio trash --restore` requires `trash:///<encoded-name>` URIs rather
+    // than raw ~/.local/share/Trash/files/<name> filesystem paths.
+    QStringList locations;
+    locations.reserve(paths.size());
+    for (const QString &path : paths) {
+        if (path.startsWith(QLatin1String("trash:///"))) {
+            locations.append(path);
+        } else if (path.contains(QLatin1String("/Trash/files/"))) {
+            const QString fileName = QFileInfo(path).fileName();
+            locations.append(QStringLiteral("trash:///") + QString::fromUtf8(QUrl::toPercentEncoding(fileName)));
+        } else {
+            locations.append(path);
+        }
+    }
     auto *process = new QProcess(this);
     connect(process, &QProcess::finished, this, [this, process, paths](int code, QProcess::ExitStatus status) {
         process->deleteLater();
@@ -3529,7 +3629,7 @@ void Backend::restorePaths(const QStringList &paths) {
         if (m_section == QLatin1String("trash"))
             setSection(QStringLiteral("trash"));
     });
-    process->start(QStringLiteral("gio"), QStringList{QStringLiteral("trash"), QStringLiteral("--restore")} + paths);
+    process->start(QStringLiteral("gio"), QStringList{QStringLiteral("trash"), QStringLiteral("--restore")} + locations);
 }
 
 void Backend::emptyTrash() {
@@ -3601,14 +3701,57 @@ void Backend::pasteInto(const QString &folder) {
 
 namespace {
 
-// A move or a copy that refuses to land on top of something: the names that
-// are already there are reported, and nothing is touched.
+bool pathExistsOnDisk(const QString &path) {
+    struct stat st{};
+    return ::lstat(QFile::encodeName(path).constData(), &st) == 0;
+}
+
+bool isSymlinkOnDisk(const QString &path) {
+    struct stat st{};
+    return ::lstat(QFile::encodeName(path).constData(), &st) == 0 && S_ISLNK(st.st_mode);
+}
+
+bool readSymlinkRawTarget(const QString &path, QByteArray *targetOut) {
+    const QByteArray encoded = QFile::encodeName(path);
+    QByteArray buf(4096, '\0');
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        const ssize_t n = ::readlink(encoded.constData(), buf.data(), size_t(buf.size()));
+        if (n < 0)
+            return false;
+        if (n < buf.size()) {
+            buf.resize(int(n));
+            *targetOut = buf;
+            return true;
+        }
+        buf.resize(buf.size() * 2);
+    }
+    return false;
+}
+
+bool isSelfOrDescendantDir(const QString &srcDir, const QString &destDir) {
+    const QString srcCanon = QFileInfo(srcDir).canonicalFilePath();
+    const QString destCanon = QFileInfo(destDir).canonicalFilePath();
+    if (srcCanon.isEmpty() || destCanon.isEmpty())
+        return false;
+    if (destCanon == srcCanon)
+        return true;
+    const QString prefix = srcCanon.endsWith(QLatin1Char('/')) ? srcCanon : (srcCanon + QLatin1Char('/'));
+    return destCanon.startsWith(prefix);
+}
+
+// A move or a copy that refuses to land on top of something: both names that
+// already exist in the destination AND duplicate target names among the
+// selected sources are reported before anything is touched.
 QStringList clashesIn(const QStringList &sources, const QString &destination) {
     QStringList clashes;
+    QSet<QString> seenNames;
     for (const QString &source : sources) {
         const QString name = QFileInfo(source).fileName();
-        if (!name.isEmpty() && QFileInfo::exists(destination + QLatin1Char('/') + name))
+        if (name.isEmpty())
+            continue;
+        if (seenNames.contains(name) || pathExistsOnDisk(destination + QLatin1Char('/') + name))
             clashes.append(name);
+        seenNames.insert(name);
     }
     return clashes;
 }
@@ -3626,54 +3769,162 @@ void Backend::rememberUndo(const UndoOp &op, const QString &label) {
 void Backend::undo() {
     if (m_undo.isEmpty())
         return;
-    const UndoOp op = m_undo.takeLast();
-    m_undoLabel = m_undo.isEmpty() ? QString() : m_undo.last().kind;
-    emit undoChanged();
-
-    if (op.kind == QLatin1String("move") || op.kind == QLatin1String("copy")) {
-        QStringList moved;
-        for (const QString &original : op.paths) {
-            const QString current = op.destination + QLatin1Char('/') + QFileInfo(original).fileName();
-            if (!QFileInfo::exists(current))
-                continue;
-            if (op.kind == QLatin1String("copy")) {
-                moved.append(current);
-                continue;
+    const UndoOp op = m_undo.last();
+    auto popUndo = [&] {
+        if (!m_undo.isEmpty())
+            m_undo.removeLast();
+        m_undoLabel = m_undo.isEmpty() ? QString() : m_undo.last().kind;
+        emit undoChanged();
+    };
+    auto trashWithoutUndo = [this](const QStringList &targets) {
+        auto *process = new QProcess(this);
+        connect(process, &QProcess::finished, this, [this, process](int code, QProcess::ExitStatus status) {
+            process->deleteLater();
+            if (status != QProcess::NormalExit || code != 0) {
+                setMessage(tr("Couldn't undo that"));
+                return;
             }
-            QProcess::startDetached(QStringLiteral("gio"),
-                                    {QStringLiteral("move"), QStringLiteral("--"), current,
-                                     QFileInfo(original).absolutePath()});
-        }
-        if (!moved.isEmpty())
-            trash(moved);
-        setMessage(tr("Undone"));
-        QTimer::singleShot(600, this, [this] {
+            setMessage(tr("Undone"));
             if (m_section == QLatin1String("folder") && !m_folder.isEmpty())
                 openFolder(m_folder, false);
             startScan();
         });
+        process->start(QStringLiteral("gio"), QStringList{QStringLiteral("trash"), QStringLiteral("--")} + targets);
+    };
+
+    if (op.kind == QLatin1String("copy")) {
+        QStringList existingCopies;
+        for (const QString &original : op.paths) {
+            const QString current = op.destination + QLatin1Char('/') + QFileInfo(original).fileName();
+            if (pathExistsOnDisk(current))
+                existingCopies.append(current);
+        }
+        if (existingCopies.isEmpty()) {
+            popUndo();
+            setMessage(tr("Nothing left to undo"));
+            return;
+        }
+        popUndo();
+        trashWithoutUndo(existingCopies);
+        return;
+    }
+    if (op.kind == QLatin1String("move")) {
+        int restored = 0;
+        int conflicts = 0;
+        QList<QPair<QString, QString>> crossFsBack;
+        for (const QString &original : op.paths) {
+            const QString current = op.destination + QLatin1Char('/') + QFileInfo(original).fileName();
+            if (!pathExistsOnDisk(current))
+                continue;
+            if (pathExistsOnDisk(original)) {
+                ++conflicts;
+                continue;
+            }
+            if (::rename(QFile::encodeName(current).constData(), QFile::encodeName(original).constData()) == 0) {
+                ++restored;
+            } else if (errno == EXDEV) {
+                crossFsBack.append({current, original});
+            } else {
+                ++conflicts;
+            }
+        }
+        if (restored == 0 && crossFsBack.isEmpty()) {
+            if (conflicts > 0)
+                setMessage(tr("Couldn't undo — original path is occupied"));
+            else {
+                popUndo();
+                setMessage(tr("Nothing left to undo"));
+            }
+            return;
+        }
+        popUndo();
+        if (!crossFsBack.isEmpty()) {
+            const auto pairs = crossFsBack;
+            QPointer<Backend> self(this);
+            QThreadPool::globalInstance()->start([self, pairs, restored, conflicts] {
+                QEventLoopLocker locker;
+                int movedBack = restored;
+                int failedBack = conflicts;
+                for (const auto &pair : pairs) {
+                    if (pathExistsOnDisk(pair.second)) {
+                        ++failedBack;
+                        continue;
+                    }
+                    QProcess gio;
+                    gio.start(QStringLiteral("gio"), {QStringLiteral("move"), QStringLiteral("--"), pair.first, pair.second});
+                    if (gio.waitForFinished(120000) && gio.exitStatus() == QProcess::NormalExit && gio.exitCode() == 0)
+                        ++movedBack;
+                    else
+                        ++failedBack;
+                }
+                if (!self)
+                    return;
+                QMetaObject::invokeMethod(
+                    self,
+                    [self, movedBack, failedBack] {
+                        if (!self)
+                            return;
+                        self->setMessage(failedBack > 0 && movedBack == 0 ? tr("Couldn't undo that") : tr("Undone"));
+                        if (self->m_section == QLatin1String("folder") && !self->m_folder.isEmpty())
+                            self->openFolder(self->m_folder, false);
+                        self->startScan();
+                    },
+                    Qt::QueuedConnection);
+            });
+            return;
+        }
+        setMessage(conflicts > 0 ? tr("Partially undone — some original paths were occupied") : tr("Undone"));
+        if (m_section == QLatin1String("folder") && !m_folder.isEmpty())
+            openFolder(m_folder, false);
+        startScan();
         return;
     }
     if (op.kind == QLatin1String("rename")) {
-        if (QFileInfo::exists(op.destination) && !QFileInfo::exists(op.paths.first()))
-            QFile::rename(op.destination, op.paths.first());
+        if (op.paths.isEmpty() || !pathExistsOnDisk(op.destination)) {
+            popUndo();
+            setMessage(tr("Nothing left to undo"));
+            return;
+        }
+        if (pathExistsOnDisk(op.paths.first())) {
+            setMessage(tr("Couldn't undo — original path is occupied"));
+            return;
+        }
+        if (::rename(QFile::encodeName(op.destination).constData(), QFile::encodeName(op.paths.first()).constData()) != 0) {
+            setMessage(tr("Couldn't undo that"));
+            return;
+        }
+        popUndo();
         setMessage(tr("Undone"));
         refresh();
         return;
     }
     if (op.kind == QLatin1String("folder")) {
-        QDir().rmdir(op.paths.first());
+        if (op.paths.isEmpty() || !pathExistsOnDisk(op.paths.first())) {
+            popUndo();
+            setMessage(tr("Nothing left to undo"));
+            return;
+        }
+        if (!QDir().rmdir(op.paths.first())) {
+            setMessage(tr("Couldn't remove folder — it is not empty"));
+            return;
+        }
+        popUndo();
         setMessage(tr("Undone"));
         refresh();
         return;
     }
     if (op.kind == QLatin1String("compress")) {
-        QFile::remove(op.paths.first());
-        setMessage(tr("Undone"));
-        refresh();
+        if (op.paths.isEmpty() || !pathExistsOnDisk(op.paths.first())) {
+            popUndo();
+            setMessage(tr("Nothing left to undo"));
+            return;
+        }
+        popUndo();
+        trashWithoutUndo({op.paths.first()});
         return;
     }
     if (op.kind == QLatin1String("trash")) {
+        popUndo();
         restorePaths(op.paths);
         setMessage(tr("Undone"));
         return;
@@ -3682,13 +3933,19 @@ void Backend::undo() {
 
 namespace {
 
-qint64 sizeOfTree(const QString &path) {
+qint64 sizeOfTree(const QString &path, const std::atomic_bool *cancel = nullptr) {
+    if (cancel && cancel->load())
+        return 0;
+    if (isSymlinkOnDisk(path))
+        return 0;
     const QFileInfo info(path);
     if (!info.isDir())
         return info.size();
     qint64 total = 0;
     QDirIterator walk(path, QDir::Files | QDir::NoSymLinks | QDir::Hidden, QDirIterator::Subdirectories);
     while (walk.hasNext()) {
+        if (cancel && cancel->load())
+            return total;
         walk.next();
         total += walk.fileInfo().size();
     }
@@ -3699,39 +3956,80 @@ bool copyTree(const QString &source, const QString &target, qint64 *done, const 
               const std::function<void()> &tick) {
     if (cancel->load())
         return false;
+    // Handle symlinks BEFORE isDir/exists so symlinks to files, symlinks to
+    // directories, relative symlinks and broken symlinks are all preserved as
+    // links instead of silently dropped or dereferenced.
+    if (isSymlinkOnDisk(source)) {
+        if (pathExistsOnDisk(target))
+            return false;
+        QByteArray rawTarget;
+        if (!readSymlinkRawTarget(source, &rawTarget))
+            return false;
+        return ::symlink(rawTarget.constData(), QFile::encodeName(target).constData()) == 0;
+    }
     const QFileInfo info(source);
     if (info.isDir()) {
+        if (pathExistsOnDisk(target))
+            return false;
         if (!QDir().mkpath(target))
             return false;
         const QFileInfoList items =
-            QDir(source).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::NoSymLinks);
+            QDir(source).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
         for (const QFileInfo &item : items)
             if (!copyTree(item.filePath(), target + QLatin1Char('/') + item.fileName(), done, cancel, tick))
                 return false;
         return true;
     }
-    if (!QFileInfo::exists(source))
+    if (!info.exists())
         return false;
     QFile in(source);
     QFile out(target);
-    if (!in.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly))
+    // NewOnly guarantees we can never overwrite an existing file at target.
+    if (!in.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly | QIODevice::NewOnly))
         return false;
+    const qint64 expectedSize = in.size();
+    qint64 written = 0;
     QByteArray buffer(1 << 20, 0);
-    while (!in.atEnd()) {
+    while (true) {
         if (cancel->load()) {
             out.close();
             QFile::remove(target);
             return false;
         }
         const qint64 read = in.read(buffer.data(), buffer.size());
-        if (read <= 0)
-            break;
-        if (out.write(buffer.constData(), read) != read)
+        if (read < 0) {
+            out.close();
+            QFile::remove(target);
             return false;
+        }
+        if (read == 0) {
+            if (in.error() != QFileDevice::NoError) {
+                out.close();
+                QFile::remove(target);
+                return false;
+            }
+            break;
+        }
+        if (out.write(buffer.constData(), read) != read) {
+            out.close();
+            QFile::remove(target);
+            return false;
+        }
+        written += read;
         *done += read;
         tick();
     }
+    if (!out.flush() || out.error() != QFileDevice::NoError || in.error() != QFileDevice::NoError
+        || (expectedSize >= 0 && written != expectedSize)) {
+        out.close();
+        QFile::remove(target);
+        return false;
+    }
     out.close();
+    if (out.error() != QFileDevice::NoError) {
+        QFile::remove(target);
+        return false;
+    }
     QFile::setPermissions(target, in.permissions());
     return true;
 }
@@ -3803,63 +4101,97 @@ void Backend::cancelTask() {
 }
 
 void Backend::startTransfer(const QStringList &sources, const QString &destination, bool moveThem) {
+    if (m_taskRunning) {
+        setMessage(tr("Another task is already running"));
+        return;
+    }
     const QFileInfo target(destination);
     if (!target.isDir()) {
         setMessage(tr("There is no folder called %1").arg(destination));
         return;
     }
+    const QString destPath = target.absoluteFilePath();
     QStringList work;
     for (const QString &source : sources) {
-        const QFileInfo info(source);
-        if (!info.exists() || info.absolutePath() == target.absoluteFilePath()
-            || info.absoluteFilePath() == target.absoluteFilePath())
+        if (!pathExistsOnDisk(source))
             continue;
+        const QFileInfo info(source);
+        if (info.absolutePath() == destPath || info.absoluteFilePath() == destPath)
+            continue;
+        if (!isSymlinkOnDisk(source) && info.isDir() && isSelfOrDescendantDir(source, destPath)) {
+            setMessage(tr("Cannot transfer a folder into itself"));
+            return;
+        }
         work.append(source);
     }
     if (work.isEmpty())
         return;
-    if (const QStringList clashes = clashesIn(work, target.absoluteFilePath()); !clashes.isEmpty()) {
+    if (const QStringList clashes = clashesIn(work, destPath); !clashes.isEmpty()) {
         setMessage(tr("%1 is already there").arg(clashes.first()));
         return;
     }
 
     // A move within one filesystem is a rename: instant, no bar needed.
+    // Only fall back to copyTree on genuine cross-filesystem EXDEV errors —
+    // never on permission or name-collision errors.
+    QStringList renamed;
+    QStringList failed;
     if (moveThem) {
-        QStringList left;
+        QStringList crossFs;
         for (const QString &source : std::as_const(work)) {
-            const QString to = target.absoluteFilePath() + QLatin1Char('/') + QFileInfo(source).fileName();
-            if (!QFile::rename(source, to))
-                left.append(source);
+            const QString to = destPath + QLatin1Char('/') + QFileInfo(source).fileName();
+            if (pathExistsOnDisk(to)) {
+                failed.append(source);
+                continue;
+            }
+            if (::rename(QFile::encodeName(source).constData(), QFile::encodeName(to).constData()) == 0) {
+                renamed.append(source);
+            } else if (errno == EXDEV) {
+                crossFs.append(source);
+            } else {
+                failed.append(source);
+            }
         }
-        if (left.isEmpty()) {
-            rememberUndo({QStringLiteral("move"), work, target.absoluteFilePath(), {}},
-                         work.size() == 1 ? tr("Moved %1").arg(QFileInfo(work.first()).fileName())
-                                          : tr("Moved %n files", "", int(work.size())));
-            setMessage(work.size() == 1 ? tr("Moved %1 · Ctrl+Z to undo").arg(QFileInfo(work.first()).fileName())
-                                        : tr("Moved %n files · Ctrl+Z to undo", "", int(work.size())));
-            if (m_section == QLatin1String("folder"))
-                openFolder(m_folder, false);
-            startScan();
+        if (crossFs.isEmpty()) {
+            if (!renamed.isEmpty()) {
+                rememberUndo({QStringLiteral("move"), renamed, destPath, {}},
+                             renamed.size() == 1 ? tr("Moved %1").arg(QFileInfo(renamed.first()).fileName())
+                                                 : tr("Moved %n files", "", int(renamed.size())));
+                if (m_section == QLatin1String("folder"))
+                    openFolder(m_folder, false);
+                startScan();
+            }
+            if (failed.isEmpty()) {
+                setMessage(renamed.size() == 1 ? tr("Moved %1 · Ctrl+Z to undo").arg(QFileInfo(renamed.first()).fileName())
+                                               : tr("Moved %n files · Ctrl+Z to undo", "", int(renamed.size())));
+            } else if (renamed.isEmpty()) {
+                setMessage(tr("Couldn't finish that"));
+            } else {
+                setMessage(tr("Moved %1, %2 failed").arg(renamed.size()).arg(failed.size()));
+            }
             return;
         }
-        work = left; // the rest crosses filesystems and is copied instead
+        work = crossFs;
     }
 
-    qint64 total = 0;
-    for (const QString &source : std::as_const(work))
-        total += sizeOfTree(source);
-
-    m_task = QSharedPointer<TaskState>::create();
-    const QSharedPointer<TaskState> state = m_task;
+    auto state = QSharedPointer<TaskState>::create();
+    m_task = state;
     m_taskRunning = true;
     m_taskProgress = 0;
     m_taskLabel = moveThem ? tr("Moving %n files", "", int(work.size())) : tr("Copying %n files", "", int(work.size()));
     emit taskChanged();
 
     QPointer<Backend> self(this);
-    const QString dest = target.absoluteFilePath();
-    QThreadPool::globalInstance()->start([self, work, dest, total, moveThem, state] {
+    QThreadPool::globalInstance()->start([self, work, renamed, failed, destPath, moveThem, state] {
         QEventLoopLocker locker;
+        // Count total bytes off the UI thread so large folders never freeze the window.
+        qint64 total = 0;
+        for (const QString &source : work) {
+            if (state->cancel.load())
+                break;
+            total += sizeOfTree(source, &state->cancel);
+        }
+
         qint64 done = 0;
         qint64 lastReport = 0;
         auto report = [&] {
@@ -3872,8 +4204,8 @@ void Backend::startTransfer(const QStringList &sources, const QString &destinati
             const int percent = total > 0 ? int((done * 100) / total) : 0;
             QMetaObject::invokeMethod(
                 self,
-                [self, percent] {
-                    if (!self)
+                [self, state, percent] {
+                    if (!self || self->m_task != state)
                         return;
                     self->m_taskProgress = percent;
                     emit self->taskChanged();
@@ -3881,45 +4213,71 @@ void Backend::startTransfer(const QStringList &sources, const QString &destinati
                 Qt::QueuedConnection);
         };
 
-        bool ok = true;
+        QStringList succeeded = renamed;
+        QStringList failedAll = failed;
+        bool cancelled = false;
         for (const QString &source : work) {
             if (state->cancel.load()) {
-                ok = false;
+                cancelled = true;
                 break;
             }
-            const QString to = dest + QLatin1Char('/') + QFileInfo(source).fileName();
+            const QString to = destPath + QLatin1Char('/') + QFileInfo(source).fileName();
             if (!copyTree(source, to, &done, &state->cancel, report)) {
-                ok = false;
-                break;
+                if (state->cancel.load()) {
+                    cancelled = true;
+                    break;
+                }
+                failedAll.append(source);
+                continue;
             }
             if (moveThem) {
-                QFileInfo(source).isDir() ? QDir(source).removeRecursively() : QFile::remove(source);
+                const bool removed = (!isSymlinkOnDisk(source) && QFileInfo(source).isDir())
+                    ? QDir(source).removeRecursively()
+                    : QFile::remove(source);
+                if (!removed) {
+                    failedAll.append(source);
+                    continue;
+                }
             }
+            succeeded.append(source);
             report();
         }
         if (!self)
             return;
         QMetaObject::invokeMethod(
             self,
-            [self, ok, moveThem, work, dest, state] {
+            [self, cancelled, moveThem, succeeded, failedAll, destPath, state] {
                 if (!self)
                     return;
-                self->m_taskRunning = false;
-                self->m_taskProgress = ok ? 100 : self->m_taskProgress;
-                self->m_task.clear();
-                emit self->taskChanged();
-                if (!ok) {
-                    self->setMessage(state->cancel.load() ? tr("Stopped") : tr("Couldn't finish that"));
+                const bool allOk = !cancelled && failedAll.isEmpty() && !succeeded.isEmpty();
+                if (self->m_task == state) {
+                    self->m_taskRunning = false;
+                    self->m_taskProgress = allOk ? 100 : self->m_taskProgress;
+                    self->m_task.clear();
+                    emit self->taskChanged();
+                }
+                if (!succeeded.isEmpty()) {
+                    self->rememberUndo({moveThem ? QStringLiteral("move") : QStringLiteral("copy"), succeeded, destPath, {}},
+                                       moveThem ? tr("Moved %n files", "", int(succeeded.size()))
+                                                : tr("Copied %n files", "", int(succeeded.size())));
+                    if (self->m_section == QLatin1String("folder"))
+                        self->openFolder(self->m_folder, false);
+                    self->startScan();
+                }
+                if (cancelled) {
+                    self->setMessage(succeeded.isEmpty() ? tr("Stopped")
+                                                         : tr("Stopped after %n files", "", int(succeeded.size())));
                     return;
                 }
-                self->rememberUndo({moveThem ? QStringLiteral("move") : QStringLiteral("copy"), work, dest, {}},
-                                   moveThem ? tr("Moved %n files", "", int(work.size()))
-                                            : tr("Copied %n files", "", int(work.size())));
-                self->setMessage(moveThem ? tr("Moved %n files · Ctrl+Z to undo", "", int(work.size()))
-                                          : tr("Copied %n files", "", int(work.size())));
-                if (self->m_section == QLatin1String("folder"))
-                    self->openFolder(self->m_folder, false);
-                self->startScan();
+                if (!failedAll.isEmpty()) {
+                    self->setMessage(succeeded.isEmpty()
+                                         ? tr("Couldn't finish that")
+                                         : (moveThem ? tr("Moved %1, %2 failed").arg(succeeded.size()).arg(failedAll.size())
+                                                     : tr("Copied %1, %2 failed").arg(succeeded.size()).arg(failedAll.size())));
+                    return;
+                }
+                self->setMessage(moveThem ? tr("Moved %n files · Ctrl+Z to undo", "", int(succeeded.size()))
+                                          : tr("Copied %n files", "", int(succeeded.size())));
             },
             Qt::QueuedConnection);
     });

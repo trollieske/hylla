@@ -60,6 +60,7 @@
   "Added": "Added",
   "Address": "Address",
   "All": "All",
+  "Another task is already running": "Another task is already running",
   "App": "App",
   "Applications": "Applications",
   "Applied across shelves and folders": "Applied across shelves and folders",
@@ -82,6 +83,7 @@
   "Browser": "Browser",
   "Calculate size": "Calculate size",
   "Cancel": "Cancel",
+  "Cannot transfer a folder into itself": "Cannot transfer a folder into itself",
   "Change what it is sorted by": "Change what it is sorted by",
   "Changed": "Changed",
   "Check again": "Check again",
@@ -120,6 +122,7 @@
   "Connecting to %1…": "Connecting to %1…",
   "Contains": "Contains",
   "Copied %1": "Copied %1",
+  "Copied %1, %2 failed": "Copied %1, %2 failed",
   "Copied %n files": {
     "one": "Copied %n file",
     "other": "Copied %n files"
@@ -164,9 +167,12 @@
     "one": "Couldn't put back %n file",
     "other": "Couldn't put back %n files"
   },
+  "Couldn't remove folder — it is not empty": "Couldn't remove folder — it is not empty",
   "Couldn't rename it": "Couldn't rename it",
   "Couldn't rotate image": "Couldn't rotate image",
   "Couldn't start %1": "Couldn't start %1",
+  "Couldn't undo that": "Couldn't undo that",
+  "Couldn't undo — original path is occupied": "Couldn't undo — original path is occupied",
   "Couldn't unpack it": "Couldn't unpack it",
   "Counting what is in %1…": "Counting what is in %1…",
   "Create": "Create",
@@ -302,6 +308,7 @@
   "Move up": "Move up",
   "Moved %1": "Moved %1",
   "Moved %1 · Ctrl+Z to undo": "Moved %1 · Ctrl+Z to undo",
+  "Moved %1, %2 failed": "Moved %1, %2 failed",
   "Moved %n files": {
     "one": "Moved %n file",
     "other": "Moved %n files"
@@ -348,6 +355,7 @@
   "Not looked for yet": "Not looked for yet",
   "Not mounted": "Not mounted",
   "Nothing in your library is there twice": "Nothing in your library is there twice",
+  "Nothing left to undo": "Nothing left to undo",
   "Nothing matches “%1”": "Nothing matches “%1”",
   "Nothing to clear out": "Nothing to clear out",
   "Nothing to measure yet": "Nothing to measure yet",
@@ -389,6 +397,7 @@
     "one": "Packed %n file",
     "other": "Packed %n files"
   },
+  "Partially undone — some original paths were occupied": "Partially undone — some original paths were occupied",
   "Password": "Password",
   "Password protected": "Password protected",
   "Paste here": "Paste here",
@@ -515,6 +524,10 @@
   "Spring-loaded folders": "Spring-loaded folders",
   "Stop": "Stop",
   "Stopped": "Stopped",
+  "Stopped after %n files": {
+    "one": "Stopped after %n file",
+    "other": "Stopped after %n files"
+  },
   "Storage": "Storage",
   "Storage map →": "Storage map →",
   "Storage mosaic and duplicate finder. Everything goes to the trash and can be put back.": "Storage mosaic and duplicate finder. Everything goes to the trash and can be put back.",
